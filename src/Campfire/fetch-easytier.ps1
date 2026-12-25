@@ -22,6 +22,14 @@ $sources = @(
     "https://gh-proxy.com/$github"
 )
 
+# Get-FileHash is not used: Windows PowerShell started from PowerShell 7 (as on CI) may fail to load it.
+function Get-Sha256([string]$Path) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($Path)
+    try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+    finally { $stream.Dispose(); $sha.Dispose() }
+}
+
 New-Item -ItemType Directory -Force $Destination | Out-Null
 $archive = Join-Path $Destination "easytier-$version.zip"
 
@@ -40,7 +48,7 @@ foreach ($source in $sources) {
 
                 $file = Join-Path $Destination $name
                 [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $file, $true)
-                if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $hashes[$name]) { throw "$name failed verification" }
+                if ((Get-Sha256 $file) -ne $hashes[$name]) { throw "$name failed verification" }
 
                 $source_stream = [IO.File]::OpenRead($file)
                 $target_stream = [IO.File]::Create("$file.gz")
