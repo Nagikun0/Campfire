@@ -30,6 +30,25 @@ Campfire Android 版让在手机或平板上游玩 Minecraft 的玩家也能创�
 
 **联机** 页右上角的按钮通往 **应用设置**，其中包含主题设置、语言、更新与公告、支持项目与关于。
 
+<div class="phones">
+  <figure>
+    <img src="../images/android/community.png" alt="社区" />
+    <figcaption>社区</figcaption>
+  </figure>
+  <figure>
+    <img src="../images/android/multiplayer.png" alt="联机" />
+    <figcaption>联机</figcaption>
+  </figure>
+  <figure>
+    <img src="../images/android/friends.png" alt="好友" />
+    <figcaption>好友</figcaption>
+  </figure>
+  <figure>
+    <img src="../images/android/me.png" alt="我的" />
+    <figcaption>我的</figcaption>
+  </figure>
+</div>
+
 ## 创建房间
 
 1. 在 **联机** 页点击 **创建房间**，选择 **Java 版**，再点击 **开始**。分享基岩版的世界时请选择 **基岩版**，见[基岩版房间](#基岩版房间)。
@@ -42,6 +61,13 @@ Android 系统不允许一个应用读取或修改另一个应用的运行状态
 :::
 
 房间页的 **工具** 卡片包含 **房间设置**、**公开到联机大厅**、**白名单**、**语音** 与 **联机诊断**；在玩家列表中可以将玩家移出房间或添加至白名单。房间名称、人数上限与公告的说明见[房间管理](./room)。
+
+<div class="phones single">
+  <figure>
+    <img src="../images/android/create.png" alt="创建房间" />
+    <figcaption>创建房间</figcaption>
+  </figure>
+</div>
 
 ## 加入房间
 
@@ -84,6 +110,17 @@ Android 系统不允许一个应用读取或修改另一个应用的运行状态
 登录 Campfire 账号后，**好友** 标签页会列出你的好友、群聊与最近的消息。收到消息时，系统会弹出通知，点击即可进入聊天。添加方式与隐私选项见[好友与聊天](./friends)。
 
 离开应用后，Campfire 会定时检查新消息，有新消息时才弹出通知，通知可能延迟 10 分钟以上。需要即时送达时，在好友设置中开启 **实时接收消息**。开启后通知栏会显示一条常驻通知，点击 **隐藏常驻通知** 可在系统设置中将其关闭，不影响接收消息。
+
+<div class="phones">
+  <figure>
+    <img src="../images/android/chat.png" alt="单独聊天" />
+    <figcaption>单独聊天</figcaption>
+  </figure>
+  <figure>
+    <img src="../images/android/group.png" alt="群聊" />
+    <figcaption>群聊</figcaption>
+  </figure>
+</div>
 
 ## 语音
 

@@ -30,6 +30,25 @@ Campfire Android 版令喺手機或平板上玩 Minecraft 嘅玩家都可以創�
 
 **聯機** 頁右上角嘅按鈕通往 **應用設置**，入面包含主題設置、語言、更新同公告、支持項目同關於。
 
+<div class="phones">
+  <figure>
+    <img src="../../images/android/community.png" alt="社區" />
+    <figcaption>社區</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/android/multiplayer.png" alt="聯機" />
+    <figcaption>聯機</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/android/friends.png" alt="好友" />
+    <figcaption>好友</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/android/me.png" alt="我的" />
+    <figcaption>我的</figcaption>
+  </figure>
+</div>
+
 ## 創建房間
 
 1. 喺 **聯機** 頁點擊 **創建房間**，揀選 **Java 版**，再點擊 **開始**。分享基岩版嘅世界時請揀選 **基岩版**，見[基岩版房間](#基岩版房間)。
@@ -42,6 +61,13 @@ Android 系統唔容許一個應用讀取或修改另一個應用嘅運行狀態
 :::
 
 房間頁嘅 **工具** 卡片包含 **房間設置**、**公開到聯機大廳**、**白名單**、**語音** 同 **聯機診斷**；喺玩家列表中可以將玩家移出房間或添加至白名單。房間名稱、人數上限同公告嘅說明見[房間管理](./room)。
+
+<div class="phones single">
+  <figure>
+    <img src="../../images/android/create.png" alt="創建房間" />
+    <figcaption>創建房間</figcaption>
+  </figure>
+</div>
 
 ## 加入房間
 
@@ -84,6 +110,17 @@ Android 系統唔容許一個應用讀取或修改另一個應用嘅運行狀態
 登入 Campfire 帳號後，**好友** 標籤頁會列出你嘅好友、群組同最近嘅訊息。收到訊息時，系統會彈出通知，撳一下就可以進入聊天。加好友嘅方法同隱私選項見[好友同聊天](./friends)。
 
 離開應用之後，Campfire 會定時檢查新訊息，有新訊息先會彈出通知，通知可能會遲 10 分鐘以上。需要即時送達嘅話，喺好友設定度開啟 **即時接收訊息**。開啟之後通知欄會顯示一個常駐通知，撳 **隱藏常駐通知** 可以喺系統設定度關閉佢，唔影響接收訊息。
+
+<div class="phones">
+  <figure>
+    <img src="../../images/android/chat.png" alt="單獨傾偈" />
+    <figcaption>單獨傾偈</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/android/group.png" alt="群組傾偈" />
+    <figcaption>群組傾偈</figcaption>
+  </figure>
+</div>
 
 ## 語音
 

@@ -2,6 +2,10 @@
 
 A Campfire account is used for friends, chat and the forum, on both Windows and Android. It is optional: multiplayer and the other features work without signing in.
 
+<p align="center">
+  <img src="../../images/en/screenshot-settings.png" width="640" alt="Account settings" />
+</p>
+
 ## Registering and signing in
 
 Register or sign in under **Settings › Account** on Windows, or at the top of the **Me** tab on Android. You can then set a nickname and a picture; rooms and the lobby show the account nickname.

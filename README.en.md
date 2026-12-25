@@ -27,7 +27,7 @@
 
 <p align="center">
   An integrated toolbox built for Minecraft: Java Edition.<br />
-  Multiplayer across any distance, an open lobby, a complete map workflow, and precise, reversible launcher repair.
+  Multiplayer across any distance, an open lobby, friends and a forum, a complete map workflow, and precise, reversible launcher repair.
 </p>
 
 <p align="center">
@@ -51,6 +51,18 @@
       <img src="docs/images/en/screenshot-maps.png" alt="Online maps" />
       <h3>Online maps</h3>
       Search the CurseForge map catalog, filtered and sorted by category, game version and popularity.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/en/screenshot-friends.png" alt="Friends and group chats" />
+      <h3>Friends and group chats</h3>
+      Add friends, see what they are playing, chat one to one or in groups, and send a room straight to a group.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/en/screenshot-forum.png" alt="Forum" />
+      <h3>Forum</h3>
+      Post, comment and like by board. A post can carry a group chat, which makes finding players easy.
     </td>
   </tr>
   <tr>
@@ -85,7 +97,7 @@
   <tr>
     <td width="33%" valign="top">
       <h3>Invite codes</h3>
-      A singleplayer world is opened to LAN on entry and given an invite code. No public address or port forwarding required. Bedrock Edition for Windows and Android is supported too.
+      A singleplayer world is opened to LAN on entry and given an invite code. No public address or port forwarding required.
     </td>
     <td width="33%" valign="top">
       <h3>Peer-to-peer first</h3>
@@ -110,6 +122,20 @@
       Campfire works with the running game itself, so players on different launchers share the same rooms.
     </td>
   </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>Bedrock Edition</h3>
+      Bedrock Edition on Windows and Android can share rooms, joined by invite code or from the lobby.
+    </td>
+    <td width="33%" valign="top">
+      <h3>Campfire account</h3>
+      An optional account for friends, chat and the forum, shared between phone and computer.
+    </td>
+    <td width="33%" valign="top">
+      <h3>Phone and computer</h3>
+      The Windows and Android apps share invite codes, the lobby, friends and the forum.
+    </td>
+  </tr>
 </table>
 
 ## Service and security
@@ -118,9 +144,9 @@
   <img src="https://img.shields.io/badge/Cloudflare-service%20and%20security%20protection-F38020?logo=cloudflare&logoColor=white" alt="Service and security protection by Cloudflare" />
 </p>
 
-Campfire's update, notice, lobby and online map services are provided and protected by **Cloudflare**, with all traffic encrypted over HTTPS. Game data never passes through Campfire's servers.
+Campfire's update, notice, lobby, online map, account, friend and forum services are provided and protected by **Cloudflare**, with all traffic encrypted over HTTPS. Game data never passes through Campfire's servers.
 
-The server can deliver only text and list data, which cannot change settings, run commands or start programs. Only updates that pass signature verification and the multiplayer component with matching hashes are ever run. See [NETWORK.en.md](NETWORK.en.md) for the full account.
+What the server sends is only displayed as data and cannot change settings, run commands or start programs. Only updates that pass signature verification and the multiplayer component with matching hashes are ever run. See [NETWORK.en.md](NETWORK.en.md) for the full account.
 
 ## Getting started
 
@@ -130,7 +156,7 @@ The server can deliver only text and list data, which cannot change settings, ru
 | **2** | The host clicks **Create a room**, then enters a singleplayer world | Close PCL and open **Tools › Launcher Repair Tool** |
 | **3** | Friends enter the invite code, or choose a room in the **Lobby** | Click **Repair**, then start PCL as usual |
 
-**Requirements**: Windows 7 SP1 or later with .NET Framework 4.8. Multiplayer on Windows 7 additionally requires KB3063858 and KB4474419.
+**Requirements**: Windows 7 SP1 or later with .NET Framework 4.8. Multiplayer on Windows 7 additionally requires KB3063858 and KB4474419. Friends and the forum require Windows 8 or later.
 
 The complete guide is available in the [documentation](https://mccampfire.top/en/).
 
@@ -152,6 +178,9 @@ The Community Edition ships as a .NET single-file bundle. Campfire locates the `
 
 <details>
 <summary><b>FAQ</b></summary>
+
+**Is an account required?**
+No. Multiplayer, maps and launcher repair work without signing in; friends, group chats and the forum need a Campfire account.
 
 **Whose servers carry the game traffic?**
 None of Campfire's. The host and friends connect peer-to-peer whenever possible, and public nodes only help them find each other. Game traffic passes through a relay node only when relaying is allowed and a direct connection fails.
@@ -242,7 +271,7 @@ Campfire/
 │  │  └─ Patches/                One class per repair
 │  ├─ Launcher/                  Launcher inspection, repair, restore, process check
 │  ├─ Link/                      Multiplayer: rooms, networking and the game connection proxy
-│  ├─ Online/                    Update check, notices and anonymous usage statistics
+│  ├─ Online/                    Update check, notices and anonymous usage statistics, accounts, friends and forum
 │  ├─ Worlds/                    Map browsing, downloads and import
 │  ├─ Tools/                     JRE Tool
 │  ├─ Pages/                     Pages and settings
@@ -265,7 +294,22 @@ To add a repair: derive from `Patch`, implement `TextKey` / `FindTarget` / `GetS
 
 ## Android
 
-Campfire for Android speaks the same multiplayer protocol as the desktop app, so players on phones and computers can share a room. It can create and join rooms with invite codes, browse the lobby and list its own rooms there, change room settings, keep an allowlist, set up voice chat, show the skin faces of premium players, run multiplayer diagnostics and test nodes. Its interface is built on the [ZeroUI](https://github.com/Nagikun0/ZeroUI) design system and it runs on Android 7.0 and later.
+Campfire for Android speaks the same multiplayer protocol as the desktop app and uses the same account, so players on phones and computers share rooms, friends, chats and the forum. It creates and joins Java and Bedrock Edition rooms, browses the lobby and lists its own rooms there, and offers friends and group chats, forum posts, room settings, an allowlist, voice chat, the skin faces of premium players, multiplayer diagnostics and node tests. Its interface is built on the [ZeroUI](https://github.com/Nagikun0/ZeroUI) design system and it runs on Android 7.0 and later. Get the package from the [download page](https://mccampfire.top/en/download).
+
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="docs/images/en/android/community.png" alt="Forum" /><br />Forum</td>
+    <td width="25%" align="center"><img src="docs/images/en/android/post.png" alt="Post" /><br />Post</td>
+    <td width="25%" align="center"><img src="docs/images/en/android/friends.png" alt="Friends" /><br />Friends</td>
+    <td width="25%" align="center"><img src="docs/images/en/android/group.png" alt="Group chat" /><br />Group chat</td>
+  </tr>
+  <tr>
+    <td width="25%" align="center"><img src="docs/images/en/android/multiplayer.png" alt="Multiplayer" /><br />Multiplayer</td>
+    <td width="25%" align="center"><img src="docs/images/en/android/create.png" alt="Create a room" /><br />Create a room</td>
+    <td width="25%" align="center"><img src="docs/images/en/android/chat.png" alt="Chat" /><br />Chat</td>
+    <td width="25%" align="center"><img src="docs/images/en/android/me.png" alt="Me" /><br />Me</td>
+  </tr>
+</table>
 
 The source code is in [`src/android`](src/android); its network activity is described in [Network Connections](NETWORK.en.md#android).
 
@@ -285,7 +329,7 @@ Dependencies and licenses of the Android app are listed in [src/android/THIRD_PA
 ## Notes
 
 - Campfire is an independent community project, not affiliated with PCL or its author.
-- The rooms shown in the lobby screenshot are sample data.
+- The rooms, accounts, chats and posts in the screenshots are sample data; the sample avatars are AI-generated images and Unsplash photos.
 - Questions and suggestions are welcome in [Issues](https://github.com/Nagikun0/Campfire/issues).
 
 ## Star History

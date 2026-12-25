@@ -184,3 +184,53 @@
 .dl-na {
   color: var(--vp-c-text-3);
 }
+
+/* 手机截图画廊 */
+.vp-doc .phones {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 16px;
+  margin: 28px 0;
+}
+
+.vp-doc .phones figure {
+  flex: 0 1 196px;
+  min-width: 0;
+  margin: 0;
+  text-align: center;
+}
+
+.vp-doc .phones.single figure {
+  flex-basis: 240px;
+}
+
+.vp-doc .phones img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 18px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+.vp-doc .phones figcaption {
+  margin-top: 10px;
+  color: var(--vp-c-text-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .vp-doc .phones {
+    flex-wrap: wrap;
+  }
+
+  .vp-doc .phones figure {
+    flex: 0 0 calc(50% - 8px);
+  }
+
+  .vp-doc .phones.single figure {
+    flex-basis: 66%;
+  }
+}

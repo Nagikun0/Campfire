@@ -30,6 +30,25 @@ Campfire Android 版讓在手機或平板上遊玩 Minecraft 的玩家也能建�
 
 **聯機** 頁右上角的按鈕通往 **應用設定**，其中包含主題設定、語言、更新與公告、支持專案與關於。
 
+<div class="phones">
+  <figure>
+    <img src="../../images/android/community.png" alt="社群" />
+    <figcaption>社群</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/android/multiplayer.png" alt="連線" />
+    <figcaption>連線</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/android/friends.png" alt="好友" />
+    <figcaption>好友</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/android/me.png" alt="我的" />
+    <figcaption>我的</figcaption>
+  </figure>
+</div>
+
 ## 建立房間
 
 1. 在 **聯機** 頁點擊 **建立房間**，選擇 **Java 版**，再點擊 **開始**。分享基岩版的世界時請選擇 **基岩版**，見[基岩版房間](#基岩版房間)。
@@ -42,6 +61,13 @@ Android 系統不允許一個應用程式讀取或修改另一個應用程式的
 :::
 
 房間頁的 **工具** 卡片包含 **房間設定**、**公開到聯機大廳**、**白名單**、**語音** 與 **聯機診斷**；在玩家列表中可以將玩家移出房間或新增至白名單。房間名稱、人數上限與公告的說明見[房間管理](./room)。
+
+<div class="phones single">
+  <figure>
+    <img src="../../images/android/create.png" alt="建立房間" />
+    <figcaption>建立房間</figcaption>
+  </figure>
+</div>
 
 ## 加入房間
 
@@ -84,6 +110,17 @@ Android 系統不允許一個應用程式讀取或修改另一個應用程式的
 登入 Campfire 帳號後，**好友** 分頁會列出你的好友、群組與最近的訊息。收到訊息時，系統會彈出通知，點選即可進入聊天。新增方式與隱私選項見[好友與聊天](./friends)。
 
 離開應用程式後，Campfire 會定時檢查新訊息，有新訊息時才彈出通知，通知可能延遲 10 分鐘以上。需要即時送達時，在好友設定中開啟 **即時接收訊息**。開啟後通知列會顯示一則常駐通知，點選 **隱藏常駐通知** 可在系統設定中將其關閉，不影響接收訊息。
+
+<div class="phones">
+  <figure>
+    <img src="../../images/android/chat.png" alt="單獨聊天" />
+    <figcaption>單獨聊天</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/android/group.png" alt="群組聊天" />
+    <figcaption>群組聊天</figcaption>
+  </figure>
+</div>
 
 ## 語音
 

@@ -6,6 +6,10 @@
 好友功能由 Campfire 服務提供，只限正式版使用。Windows 版需要 Windows 8 或以上版本。
 :::
 
+<p align="center">
+  <img src="../../images/screenshot-friends.png" width="640" alt="好友同傾偈" />
+</p>
+
 ## 加好友
 
 1. 喺 **好友** 頁面撳加好友按鈕。
@@ -25,6 +29,10 @@
 打開過嘅傾偈會保存喺本機，冇網絡嗰陣都可以睇，重新連接之後只會攞新嘅內容。登出之後，本機嘅記錄仍然保留，再次登入同一個帳號就可以睇返。超過 90 日嘅訊息只會保存喺本機，其他裝置睇唔到。
 
 ## 群組
+
+<p align="center">
+  <img src="../../images/screenshot-group.png" width="640" alt="群組傾偈" />
+</p>
 
 1. 喺 **好友** 頁面撳加好友按鈕，選擇 **建立群組**。
 2. 填寫群組名稱，揀要邀請嘅好友，撳 **建立**。
@@ -52,6 +60,21 @@
 每個群組最多 50 位成員。每個帳號最多建立 5 個群組，加入嘅群組總數唔超過 30 個。
 
 每個群組有一個群號，可以喺群組資訊入面睇同複製。官方群組嘅群號係 10000，其他群組按建立次序編號。
+
+<div class="phones">
+  <figure>
+    <img src="../../images/android/friends.png" alt="Android 版 · 好友" />
+    <figcaption>Android 版 · 好友</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/android/chat.png" alt="Android 版 · 單獨傾偈" />
+    <figcaption>Android 版 · 單獨傾偈</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/android/group.png" alt="Android 版 · 群組傾偈" />
+    <figcaption>Android 版 · 群組傾偈</figcaption>
+  </figure>
+</div>
 
 ## 官方群組
 

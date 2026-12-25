@@ -30,6 +30,25 @@ While the game is in the foreground, Campfire keeps the room connected in the ba
 
 The button in the top right corner of the **Multiplayer** tab opens **App settings**, with the theme, language, updates and notices, Support the project and About.
 
+<div class="phones">
+  <figure>
+    <img src="../../images/en/android/community.png" alt="Forum" />
+    <figcaption>Forum</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/en/android/multiplayer.png" alt="Multiplayer" />
+    <figcaption>Multiplayer</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/en/android/friends.png" alt="Friends" />
+    <figcaption>Friends</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/en/android/me.png" alt="Me" />
+    <figcaption>Me</figcaption>
+  </figure>
+</div>
+
 ## Creating a room
 
 1. On the **Multiplayer** tab, tap **Create a room**, choose **Java Edition**, then tap **Start**. To share a Bedrock world, choose **Bedrock Edition**; see [Bedrock rooms](#bedrock-rooms).
@@ -42,6 +61,13 @@ Android does not let one app read or change what another app is running, so the 
 :::
 
 The **Tools** card on the room page holds **Room settings**, **List in the lobby**, **Allowlist**, **Voice** and **Multiplayer diagnostics**; from the player list you can remove a player or add them to the allowlist. Room name, player limit and announcement are described in [Managing a Room](./room).
+
+<div class="phones single">
+  <figure>
+    <img src="../../images/en/android/create.png" alt="Create a room" />
+    <figcaption>Create a room</figcaption>
+  </figure>
+</div>
 
 ## Joining a room
 
@@ -84,6 +110,17 @@ The host opens **List in the lobby** from the **Tools** card on the room page, a
 Once you sign in to a Campfire account, the **Friends** tab lists your friends, your groups and the latest messages. A new message appears as a notification that opens the chat. For adding friends and the privacy options, see [Friends and chat](./friends).
 
 After you leave the app, Campfire checks for new messages from time to time and shows a notification only when there is one. It may arrive 10 minutes late or more. For instant delivery, turn on **Instant messages** in the friend settings. A permanent notification is then shown. Select **Hide the permanent notification** to turn it off in the system settings; messages still arrive.
+
+<div class="phones">
+  <figure>
+    <img src="../../images/en/android/chat.png" alt="Direct chat" />
+    <figcaption>Direct chat</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/en/android/group.png" alt="Group chat" />
+    <figcaption>Group chat</figcaption>
+  </figure>
+</div>
 
 ## Voice
 

@@ -2,6 +2,10 @@
 
 Campfire 帳號用於好友、聊天同社區，喺 Windows 版同 Android 版通用。帳號係自願嘅，唔登入都可以照常聯機同使用其他功能。
 
+<p align="center">
+  <img src="../../images/screenshot-settings.png" width="640" alt="賬號設置" />
+</p>
+
 ## 註冊同登入
 
 Windows 版喺 **設置 › 帳號**，Android 版喺 **我嘅** 標籤頁頂部註冊或者登入。登入之後可以設定暱稱同頭像，房間同聯機大廳會顯示帳號暱稱。

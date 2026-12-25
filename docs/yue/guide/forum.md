@@ -6,9 +6,24 @@
 社區由 Campfire 服務提供，只限正式版使用。Windows 版需要 Windows 8 或以上版本。
 :::
 
+<p align="center">
+  <img src="../../images/screenshot-forum.png" width="640" alt="社區" />
+</p>
+
 ## 瀏覽
 
 打開 **社區** 標籤頁，按分區睇文章：**連線招募**、**求助**、**地圖分享** 同 **吹水**。鍾意嘅文章可以讚好或者收藏，收藏之後可以喺 **收藏夾** 度睇返。
+
+<div class="phones">
+  <figure>
+    <img src="../../images/android/community.png" alt="Android 版 · 社區" />
+    <figcaption>Android 版 · 社區</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/android/post.png" alt="Android 版 · 帖子同留言" />
+    <figcaption>Android 版 · 帖子同留言</figcaption>
+  </figure>
+</div>
 
 ## 發文同留言
 
@@ -19,6 +34,10 @@
 文章可以附帶一個群組，其他人可以喺文章度申請加入。未發佈嘅內容會自動存入 **草稿箱**，只保存喺目前嘅裝置。
 
 自己嘅文章同留言可以隨時刪除，刪除文章時下面嘅留言會一併刪除。
+
+<p align="center">
+  <img src="../../images/screenshot-post.png" width="640" alt="帖子同留言" />
+</p>
 
 ## 審核同舉報
 

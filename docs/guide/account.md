@@ -2,6 +2,10 @@
 
 Campfire 账号用于好友、聊天与社区，在 Windows 版与 Android 版上通用。账号为可选项，不登录时，联机与其他功能仍可照常使用。
 
+<p align="center">
+  <img src="../images/screenshot-settings.png" width="640" alt="账号设置" />
+</p>
+
 ## 注册与登录
 
 Windows 版在 **设置 › 账号** 中，Android 版在 **我的** 标签页顶部注册或登录。登录后可以设置昵称与头像，房间与联机大厅中会显示账号昵称。

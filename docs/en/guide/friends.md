@@ -6,6 +6,10 @@ Sign in to a Campfire account to add friends, see what they are playing, and cha
 Friends are provided by the Campfire service and available in official builds only. The Windows app requires Windows 8 or later.
 :::
 
+<p align="center">
+  <img src="../../images/en/screenshot-friends.png" width="640" alt="Friends and chat" />
+</p>
+
 ## Adding a friend
 
 1. Select the add button on the **Friends** page.
@@ -25,6 +29,10 @@ Chats are kept on the server for 90 days. A message with a prohibited word is no
 Chats you have opened are also saved on your device, so you can read them without a connection, and only new content is fetched after reconnecting. They stay on the device after you sign out and appear again when you sign in to the same account. Messages older than 90 days exist only on the device, not on your other devices.
 
 ## Group chats
+
+<p align="center">
+  <img src="../../images/en/screenshot-group.png" width="640" alt="Group chat" />
+</p>
 
 1. Select the add button on the **Friends** page and choose **New Group**.
 2. Enter a group name, pick the friends to invite and select **Create**.
@@ -52,6 +60,21 @@ If a group breaks the rules, open its group info and select **Report Group**. Th
 A group holds up to 50 members. An account can own up to 5 groups and belong to up to 30 in total.
 
 Every group has an ID number, which you can view and copy in the group info. The official group is 10000, and other groups are numbered in the order they are created.
+
+<div class="phones">
+  <figure>
+    <img src="../../images/en/android/friends.png" alt="Android: Friends" />
+    <figcaption>Android: Friends</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/en/android/chat.png" alt="Android: Direct chat" />
+    <figcaption>Android: Direct chat</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/en/android/group.png" alt="Android: Group chat" />
+    <figcaption>Android: Group chat</figcaption>
+  </figure>
+</div>
 
 ## The official group
 

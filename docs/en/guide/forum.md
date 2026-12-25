@@ -6,9 +6,24 @@ Sign in to a Campfire account to read posts, publish your own, comment and like.
 The forum is provided by the Campfire service and available in official builds only. The Windows app requires Windows 8 or later.
 :::
 
+<p align="center">
+  <img src="../../images/en/screenshot-forum.png" width="640" alt="Forum" />
+</p>
+
 ## Browsing
 
 Open the **Forum** tab and choose a board: **Find players**, **Help**, **Maps** or **Chat**. Posts can be liked or saved; saved posts are listed under **Saved**.
+
+<div class="phones">
+  <figure>
+    <img src="../../images/en/android/community.png" alt="Android: Forum" />
+    <figcaption>Android: Forum</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/en/android/post.png" alt="Android: Post and comments" />
+    <figcaption>Android: Post and comments</figcaption>
+  </figure>
+</div>
 
 ## Posting and commenting
 
@@ -19,6 +34,10 @@ Open the **Forum** tab and choose a board: **Find players**, **Help**, **Maps** 
 A post can carry one group, which readers can ask to join. Unpublished posts are kept under **Drafts**, on the current device only.
 
 You can delete your own posts and comments at any time; deleting a post also deletes the comments under it.
+
+<p align="center">
+  <img src="../../images/en/screenshot-post.png" width="640" alt="Post and comments" />
+</p>
 
 ## Review and reports
 

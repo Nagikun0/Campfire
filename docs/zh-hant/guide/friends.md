@@ -6,6 +6,10 @@
 好友功能由 Campfire 服務提供，僅正式版可用。Windows 版需要 Windows 8 或更新版本。
 :::
 
+<p align="center">
+  <img src="../../images/screenshot-friends.png" width="640" alt="好友與聊天" />
+</p>
+
 ## 新增好友
 
 1. 在 **好友** 頁面點選新增按鈕。
@@ -25,6 +29,10 @@
 開啟過的聊天會儲存在本機，沒有網路時也可以查看，重新連線後只取得新的內容。登出後，本機的記錄仍然保留，再次登入同一帳號即可查看。超過 90 天的訊息只儲存在本機，其他裝置上無法查看。
 
 ## 群組
+
+<p align="center">
+  <img src="../../images/screenshot-group.png" width="640" alt="群組聊天" />
+</p>
 
 1. 在 **好友** 頁面點選新增按鈕，選擇 **建立群組**。
 2. 填寫群組名稱，選擇要邀請的好友，點選 **建立**。
@@ -52,6 +60,21 @@
 每個群組最多 50 位成員。每個帳號最多建立 5 個群組，加入的群組總數不超過 30 個。
 
 每個群組有一個群號，可在群組資訊中查看和複製。官方群組的群號是 10000，其他群組按建立順序編號。
+
+<div class="phones">
+  <figure>
+    <img src="../../images/android/friends.png" alt="Android 版 · 好友" />
+    <figcaption>Android 版 · 好友</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/android/chat.png" alt="Android 版 · 單獨聊天" />
+    <figcaption>Android 版 · 單獨聊天</figcaption>
+  </figure>
+  <figure>
+    <img src="../../images/android/group.png" alt="Android 版 · 群組聊天" />
+    <figcaption>Android 版 · 群組聊天</figcaption>
+  </figure>
+</div>
 
 ## 官方群組
 

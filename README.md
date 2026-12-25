@@ -27,7 +27,7 @@
 
 <p align="center">
   为 Minecraft Java 版而生的一体化工具箱。<br />
-  跨越网络的多人游戏、开放的联机大厅、完整的地图工作流，以及精确可逆的启动器修复。
+  跨越网络的多人游戏、开放的联机大厅、好友与社区、完整的地图工作流，以及精确可逆的启动器修复。
 </p>
 
 <p align="center">
@@ -51,6 +51,18 @@
       <img src="docs/images/screenshot-maps.png" alt="在线地图" />
       <h3>在线地图</h3>
       检索 CurseForge 地图库，按分类、游戏版本与热度筛选排序。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/screenshot-friends.png" alt="好友与群聊" />
+      <h3>好友与群聊</h3>
+      添加好友、查看好友动态，单独聊天或创建群聊，房间可直接发送到群聊。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/screenshot-forum.png" alt="社区" />
+      <h3>社区</h3>
+      按分区发帖、评论与点赞，帖子可附带群聊，便于招募同伴。
     </td>
   </tr>
   <tr>
@@ -85,7 +97,7 @@
   <tr>
     <td width="33%" valign="top">
       <h3>邀请码联机</h3>
-      进入单人世界后自动对局域网开放并生成邀请码，无需公网地址或端口映射；同时支持 Windows 与 Android 上的基岩版。
+      进入单人世界后自动对局域网开放并生成邀请码，无需公网地址或端口映射。
     </td>
     <td width="33%" valign="top">
       <h3>点对点优先</h3>
@@ -110,6 +122,20 @@
       作用于正在运行的游戏本身，使用不同启动器的玩家亦可进入同一房间。
     </td>
   </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>基岩版联机</h3>
+      Windows 与 Android 上的基岩版可互相加入房间，凭邀请码或从联机大厅进入。
+    </td>
+    <td width="33%" valign="top">
+      <h3>Campfire 账号</h3>
+      账号为可选项，用于好友、聊天与社区，在手机与电脑上通用。
+    </td>
+    <td width="33%" valign="top">
+      <h3>两端互通</h3>
+      Windows 版与 Android 版共用邀请码、联机大厅、好友与社区。
+    </td>
+  </tr>
 </table>
 
 ## 服务与安全
@@ -118,9 +144,9 @@
   <img src="https://img.shields.io/badge/Cloudflare-%E6%8F%90%E4%BE%9B%E6%9C%8D%E5%8A%A1%E4%B8%8E%E5%AE%89%E5%85%A8%E9%98%B2%E6%8A%A4-F38020?logo=cloudflare&logoColor=white" alt="由 Cloudflare 提供服务与安全防护" />
 </p>
 
-Campfire 的更新、公告、联机大厅与在线地图服务由 **Cloudflare** 提供服务与安全防护，全部通信均经 HTTPS 加密。游戏数据不经由 Campfire 的服务器传输。
+Campfire 的更新、公告、联机大厅、在线地图、账号、好友与社区服务由 **Cloudflare** 提供服务与安全防护，全部通信均经 HTTPS 加密。游戏数据不经由 Campfire 的服务器传输。
 
-服务器下发的内容仅限文字与列表数据，无法更改设置、执行命令或启动程序；只有通过签名校验的更新与哈希一致的联机组件才会被运行。完整说明见[联网说明](NETWORK.md)。
+服务器下发的内容只作为数据显示，无法更改设置、执行命令或启动程序；只有通过签名校验的更新与哈希一致的联机组件才会被运行。完整说明见[联网说明](NETWORK.md)。
 
 ## 快速上手
 
@@ -130,7 +156,7 @@ Campfire 的更新、公告、联机大厅与在线地图服务由 **Cloudflare*
 | **2** | 房主点击 **创建房间**，随后进入单人世界 | 关闭 PCL，打开 **工具 › 启动器修复工具** |
 | **3** | 好友输入邀请码，或在 **联机大厅** 中选择房间 | 点击 **一键修复**，完成后照常启动 PCL |
 
-**运行环境**：Windows 7 SP1 及以上版本，.NET Framework 4.8。在 Windows 7 上使用多人联机，需预先安装 KB3063858 与 KB4474419。
+**运行环境**：Windows 7 SP1 及以上版本，.NET Framework 4.8。在 Windows 7 上使用多人联机，需预先安装 KB3063858 与 KB4474419。好友与社区需要 Windows 8 或更高版本。
 
 完整指南请参阅[文档](https://mccampfire.top)。
 
@@ -152,6 +178,9 @@ Campfire 依据方法名称与代码特征定位修改位置，不依赖固定�
 
 <details>
 <summary><b>常见问题</b></summary>
+
+**是否需要注册账号？**
+不需要。联机、地图与启动器修复无需登录即可使用；好友、群聊与社区需要 Campfire 账号。
 
 **联机时，数据经由谁的服务器传输？**
 游戏数据不经由 Campfire 的服务器。房主与好友之间优先点对点直连，公共节点仅用于双方互相发现；只有在允许中转且直连失败时，游戏数据才会经中转节点传输。
@@ -240,7 +269,7 @@ Campfire/
 │  │  └─ Patches/                每个修复项一个类
 │  ├─ Launcher/                  启动器检测、修复、还原、进程检查
 │  ├─ Link/                      多人联机：房间、网络组件与游戏连接代理
-│  ├─ Online/                    更新检查、公告与匿名使用统计
+│  ├─ Online/                    更新检查、公告与匿名使用统计、账号、好友与社区
 │  ├─ Worlds/                    地图浏览、下载与导入
 │  ├─ Tools/                     JRE 启用工具
 │  ├─ Pages/                     各页面与设置
@@ -263,7 +292,22 @@ Campfire/
 
 ## Android 版
 
-Campfire Android 版与桌面版使用同一套联机协议，手机与电脑上的玩家可进入同一房间。它支持凭邀请码创建与加入房间、浏览联机大厅并公开自己的房间、房间设置、白名单、语音、正版玩家皮肤头像、联机诊断与节点测速，界面基于 [ZeroUI](https://github.com/Nagikun0/ZeroUI) 设计系统，运行于 Android 7.0 及以上版本。
+Campfire Android 版与桌面版使用同一套联机协议与账号，手机与电脑上的玩家可进入同一房间，好友、聊天与社区内容两端一致。它支持创建与加入 Java 版和基岩版房间、浏览联机大厅并公开自己的房间、好友与群聊、社区发帖、房间设置、白名单、语音、正版玩家皮肤头像、联机诊断与节点测速，界面基于 [ZeroUI](https://github.com/Nagikun0/ZeroUI) 设计系统，运行于 Android 7.0 及以上版本。安装包见[下载页](https://mccampfire.top/download)。
+
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="docs/images/android/community.png" alt="社区" /><br />社区</td>
+    <td width="25%" align="center"><img src="docs/images/android/post.png" alt="帖子" /><br />帖子</td>
+    <td width="25%" align="center"><img src="docs/images/android/friends.png" alt="好友" /><br />好友</td>
+    <td width="25%" align="center"><img src="docs/images/android/group.png" alt="群聊" /><br />群聊</td>
+  </tr>
+  <tr>
+    <td width="25%" align="center"><img src="docs/images/android/multiplayer.png" alt="联机" /><br />联机</td>
+    <td width="25%" align="center"><img src="docs/images/android/create.png" alt="创建房间" /><br />创建房间</td>
+    <td width="25%" align="center"><img src="docs/images/android/chat.png" alt="聊天" /><br />聊天</td>
+    <td width="25%" align="center"><img src="docs/images/android/me.png" alt="我的" /><br />我的</td>
+  </tr>
+</table>
 
 源代码位于 [`src/android`](src/android)，联网行为见[联网说明](NETWORK.md#android-版)。
 
@@ -283,7 +327,7 @@ Android 版的依赖与许可见 [src/android/THIRD_PARTY_NOTICES.md](src/androi
 ## 说明
 
 - Campfire 为独立的社区项目，与 PCL 及其作者无关。
-- 联机大厅截图中的房间为示例数据。
+- 截图中的房间、账号、聊天与帖子均为示例数据，示例头像含 AI 生成图像与 Unsplash 照片。
 - 问题与建议请提交至 [Issues](https://github.com/Nagikun0/Campfire/issues)。
 
 ## Star History

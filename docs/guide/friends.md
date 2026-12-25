@@ -6,6 +6,10 @@
 好友功能由 Campfire 服务提供，仅正式版可用。Windows 版需要 Windows 8 或更高版本。
 :::
 
+<p align="center">
+  <img src="../images/screenshot-friends.png" width="640" alt="好友与聊天" />
+</p>
+
 ## 添加好友
 
 1. 在 **好友** 页面点击添加按钮。
@@ -25,6 +29,10 @@
 打开过的聊天会保存在本机，没有网络时也可以查看，重新连接后只获取新的内容。退出登录后，本机的记录仍然保留，再次登录同一账号即可查看。超过 90 天的消息只保存在本机，其他设备上无法查看。
 
 ## 群聊
+
+<p align="center">
+  <img src="../images/screenshot-group.png" width="640" alt="群聊" />
+</p>
 
 1. 在 **好友** 页面点击添加按钮，选择 **创建群聊**。
 2. 填写群名称，选择要邀请的好友，点击 **创建**。
@@ -52,6 +60,21 @@
 每个群聊最多 50 位成员。每个账号最多创建 5 个群聊，加入的群聊总数不超过 30 个。
 
 每个群聊有一个群号，可在群聊信息中查看和复制。官方群聊的群号是 10000，其他群聊按创建顺序编号。
+
+<div class="phones">
+  <figure>
+    <img src="../images/android/friends.png" alt="Android 版 · 好友" />
+    <figcaption>Android 版 · 好友</figcaption>
+  </figure>
+  <figure>
+    <img src="../images/android/chat.png" alt="Android 版 · 单独聊天" />
+    <figcaption>Android 版 · 单独聊天</figcaption>
+  </figure>
+  <figure>
+    <img src="../images/android/group.png" alt="Android 版 · 群聊" />
+    <figcaption>Android 版 · 群聊</figcaption>
+  </figure>
+</div>
 
 ## 官方群聊
 

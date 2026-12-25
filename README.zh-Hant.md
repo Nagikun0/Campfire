@@ -27,7 +27,7 @@
 
 <p align="center">
   為 Minecraft Java 版而生的一體化工具箱。<br />
-  跨越網路的多人遊戲、開放的連線大廳、完整的地圖工作流，以及精確可逆的啟動器修復。
+  跨越網路的多人遊戲、開放的連線大廳、好友與社群、完整的地圖工作流，以及精確可逆的啟動器修復。
 </p>
 
 <p align="center">
@@ -51,6 +51,18 @@
       <img src="docs/images/screenshot-maps.png" alt="線上地圖" />
       <h3>線上地圖</h3>
       檢索 CurseForge 地相簿，按分類、遊戲版本與熱度篩選排序。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/screenshot-friends.png" alt="好友與群組聊天" />
+      <h3>好友與群組聊天</h3>
+      加入好友、查看好友動態，單獨聊天或建立群組，房間可直接傳送到群組。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/screenshot-forum.png" alt="社群" />
+      <h3>社群</h3>
+      依分區發文、留言與按讚，貼文可附帶群組，方便招募同伴。
     </td>
   </tr>
   <tr>
@@ -85,7 +97,7 @@
   <tr>
     <td width="33%" valign="top">
       <h3>邀請碼連線</h3>
-      進入單人世界後自動對區域網開放並生成邀請碼，無需公網地址或埠對映；同時支援 Windows 與 Android 上的基岩版。
+      進入單人世界後自動對區域網開放並生成邀請碼，無需公網地址或埠對映。
     </td>
     <td width="33%" valign="top">
       <h3>點對點優先</h3>
@@ -110,6 +122,20 @@
       作用於正在執行的遊戲本身，使用不同啟動器的玩家亦可進入同一房間。
     </td>
   </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>基岩版連線</h3>
+      Windows 與 Android 上的基岩版可互相加入房間，憑邀請碼或從連線大廳進入。
+    </td>
+    <td width="33%" valign="top">
+      <h3>Campfire 帳號</h3>
+      帳號為選用項目，用於好友、聊天與社群，在手機與電腦上通用。
+    </td>
+    <td width="33%" valign="top">
+      <h3>兩端互通</h3>
+      Windows 版與 Android 版共用邀請碼、連線大廳、好友與社群。
+    </td>
+  </tr>
 </table>
 
 ## 服務與安全
@@ -118,9 +144,9 @@
   <img src="https://img.shields.io/badge/Cloudflare-%E6%8F%90%E4%BE%9B%E6%9C%8D%E5%8B%99%E8%88%87%E5%AE%89%E5%85%A8%E9%98%B2%E8%AD%B7-F38020?logo=cloudflare&logoColor=white" alt="由 Cloudflare 提供服務與安全防護" />
 </p>
 
-Campfire 的更新、公告、連線大廳與線上地圖服務由 **Cloudflare** 提供服務與安全防護，全部通訊均經 HTTPS 加密。遊戲資料不經由 Campfire 的伺服器傳輸。
+Campfire 的更新、公告、連線大廳、線上地圖、帳號、好友與社群服務由 **Cloudflare** 提供服務與安全防護，全部通訊均經 HTTPS 加密。遊戲資料不經由 Campfire 的伺服器傳輸。
 
-伺服器下發的內容僅限文字與列表資料，無法更改設定、執行命令或啟動程式；只有通過簽名校驗的更新與雜湊一致的連線元件才會被執行。完整說明見[連網說明](NETWORK.zh-Hant.md)。
+伺服器下發的內容只作為資料顯示，無法更改設定、執行命令或啟動程式；只有通過簽名校驗的更新與雜湊一致的連線元件才會被執行。完整說明見[連網說明](NETWORK.zh-Hant.md)。
 
 ## 快速上手
 
@@ -130,7 +156,7 @@ Campfire 的更新、公告、連線大廳與線上地圖服務由 **Cloudflare*
 | **2** | 房主點選 **建立房間**，隨後進入單人世界 | 關閉 PCL，開啟 **工具 › 啟動器修復工具** |
 | **3** | 好友輸入邀請碼，或在 **連線大廳** 中選擇房間 | 點選 **一鍵修復**，完成後照常啟動 PCL |
 
-**執行環境**：Windows 7 SP1 及以上版本，.NET Framework 4.8。在 Windows 7 上使用多人連線，需預先安裝 KB3063858 與 KB4474419。
+**執行環境**：Windows 7 SP1 及以上版本，.NET Framework 4.8。在 Windows 7 上使用多人連線，需預先安裝 KB3063858 與 KB4474419。好友與社群需要 Windows 8 或更高版本。
 
 完整指南請參閱[文件](https://mccampfire.top/zh-hant/)。
 
@@ -152,6 +178,9 @@ Campfire 依據方法名稱與程式碼特徵定位修改位置，不依賴固�
 
 <details>
 <summary><b>常見問題</b></summary>
+
+**是否需要註冊帳號？**
+不需要。連線、地圖與啟動器修復無需登入即可使用；好友、群組聊天與社群需要 Campfire 帳號。
 
 **連線時，資料經由誰的伺服器傳輸？**
 遊戲資料不經由 Campfire 的伺服器。房主與好友之間優先點對點直連，公共節點僅用於雙方互相發現；只有在允許中轉且直連失敗時，遊戲資料才會經中轉節點傳輸。
@@ -240,7 +269,7 @@ Campfire/
 │  │  └─ Patches/                每個修復項一個類
 │  ├─ Launcher/                  啟動器檢測、修復、還原、程序檢查
 │  ├─ Link/                      多人連線：房間、網路元件與遊戲連線代理
-│  ├─ Online/                    更新檢查、公告與匿名使用統計
+│  ├─ Online/                    更新檢查、公告與匿名使用統計、帳號、好友與社群
 │  ├─ Worlds/                    地圖瀏覽、下載與匯入
 │  ├─ Tools/                     JRE 啟用工具
 │  ├─ Pages/                     各頁面與設定
@@ -263,7 +292,22 @@ Campfire/
 
 ## Android 版
 
-Campfire Android 版與桌面版使用同一套連線協定，手機與電腦上的玩家可進入同一房間。它支援憑邀請碼建立與加入房間、瀏覽連線大廳並公開自己的房間、房間設定、白名單、語音、正版玩家皮膚頭像、連線診斷與節點測速，介面基於 [ZeroUI](https://github.com/Nagikun0/ZeroUI) 設計系統，執行於 Android 7.0 及以上版本。
+Campfire Android 版與桌面版使用同一套連線協定與帳號，手機與電腦上的玩家可進入同一房間，好友、聊天與社群內容兩端一致。它支援建立與加入 Java 版和基岩版房間、瀏覽連線大廳並公開自己的房間、好友與群組聊天、社群發文、房間設定、白名單、語音、正版玩家皮膚頭像、連線診斷與節點測速，介面基於 [ZeroUI](https://github.com/Nagikun0/ZeroUI) 設計系統，執行於 Android 7.0 及以上版本。安裝包見[下載頁](https://mccampfire.top/zh-hant/download)。
+
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="docs/images/android/community.png" alt="社群" /><br />社群</td>
+    <td width="25%" align="center"><img src="docs/images/android/post.png" alt="貼文" /><br />貼文</td>
+    <td width="25%" align="center"><img src="docs/images/android/friends.png" alt="好友" /><br />好友</td>
+    <td width="25%" align="center"><img src="docs/images/android/group.png" alt="群組" /><br />群組</td>
+  </tr>
+  <tr>
+    <td width="25%" align="center"><img src="docs/images/android/multiplayer.png" alt="連線" /><br />連線</td>
+    <td width="25%" align="center"><img src="docs/images/android/create.png" alt="建立房間" /><br />建立房間</td>
+    <td width="25%" align="center"><img src="docs/images/android/chat.png" alt="聊天" /><br />聊天</td>
+    <td width="25%" align="center"><img src="docs/images/android/me.png" alt="我的" /><br />我的</td>
+  </tr>
+</table>
 
 原始碼位於 [`src/android`](src/android)，連網行為見[連網說明](NETWORK.zh-Hant.md#android-版)。
 
@@ -283,7 +327,7 @@ Android 版的依賴與許可見 [src/android/THIRD_PARTY_NOTICES.md](src/androi
 ## 說明
 
 - Campfire 為獨立的社群專案，與 PCL 及其作者無關。
-- 連線大廳截圖中的房間為示例資料。
+- 截圖中的房間、帳號、聊天與貼文均為示例資料，示例頭像含 AI 生成圖像與 Unsplash 照片。
 - 問題與建議請提交至 [Issues](https://github.com/Nagikun0/Campfire/issues)。
 
 ## Star History

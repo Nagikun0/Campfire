@@ -27,7 +27,7 @@
 
 <p align="center">
   為 Minecraft Java 版而生嘅一體化工具箱。<br />
-  跨越網絡嘅多人遊戲、開放嘅聯機大廳、完整嘅地圖工作流，以及精確可逆嘅啟動器修復。
+  跨越網絡嘅多人遊戲、開放嘅聯機大廳、好友同社區、完整嘅地圖工作流，以及精確可逆嘅啟動器修復。
 </p>
 
 <p align="center">
@@ -51,6 +51,18 @@
       <img src="docs/images/screenshot-maps.png" alt="在線地圖" />
       <h3>在線地圖</h3>
       檢索 CurseForge 地圖庫，按分類、遊戲版本與熱度篩選排序。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/screenshot-friends.png" alt="好友同群組傾偈" />
+      <h3>好友同群組傾偈</h3>
+      加好友、睇好友動態，單獨傾偈或者開群組，房間可以直接發到群組。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/screenshot-forum.png" alt="社區" />
+      <h3>社區</h3>
+      分區發帖、留言同讚好，帖子可以附帶群組，方便搵隊友。
     </td>
   </tr>
   <tr>
@@ -85,7 +97,7 @@
   <tr>
     <td width="33%" valign="top">
       <h3>邀請碼聯機</h3>
-      進入單人世界後自動對局域網開放並生成邀請碼，無需公網地址或端口映射；同時支援 Windows 同 Android 上嘅基岩版。
+      進入單人世界後自動對局域網開放並生成邀請碼，無需公網地址或端口映射。
     </td>
     <td width="33%" valign="top">
       <h3>點對點優先</h3>
@@ -110,6 +122,20 @@
       作用於喺度運行嘅遊戲本身，使用不同啟動器嘅玩家亦可進入同一房間。
     </td>
   </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>基岩版聯機</h3>
+      Windows 同 Android 上嘅基岩版可以互相加入房間，憑邀請碼或者喺聯機大廳進入。
+    </td>
+    <td width="33%" valign="top">
+      <h3>Campfire 賬號</h3>
+      賬號可開可唔開，用嚟加好友、傾偈同上社區，手機同電腦通用。
+    </td>
+    <td width="33%" valign="top">
+      <h3>兩邊互通</h3>
+      Windows 版同 Android 版共用邀請碼、聯機大廳、好友同社區。
+    </td>
+  </tr>
 </table>
 
 ## 服務與安全
@@ -118,9 +144,9 @@
   <img src="https://img.shields.io/badge/Cloudflare-%E6%8F%90%E4%BE%9B%E6%9C%8D%E5%8B%99%E8%88%87%E5%AE%89%E5%85%A8%E9%98%B2%E8%AD%B7-F38020?logo=cloudflare&logoColor=white" alt="由 Cloudflare 提供服務與安全防護" />
 </p>
 
-Campfire 嘅更新、公告、聯機大廳與在線地圖服務由 **Cloudflare** 提供服務與安全防護，全部通信均經 HTTPS 加密。遊戲數據唔經由 Campfire 嘅服務器傳輸。
+Campfire 嘅更新、公告、聯機大廳、在線地圖、賬號、好友與社區服務由 **Cloudflare** 提供服務與安全防護，全部通信均經 HTTPS 加密。遊戲數據唔經由 Campfire 嘅服務器傳輸。
 
-服務器下發嘅內容僅限文字與列表數據，冇辦法更改設置、執行命令或啟動程序；只有通過簽名校驗嘅更新與哈希一致嘅聯機組件先會被運行。完整說明見[聯網說明](NETWORK.yue.md)。
+服務器下發嘅內容只係當數據顯示，冇辦法更改設置、執行命令或啟動程序；只有通過簽名校驗嘅更新與哈希一致嘅聯機組件先會被運行。完整說明見[聯網說明](NETWORK.yue.md)。
 
 ## 快速上手
 
@@ -130,7 +156,7 @@ Campfire 嘅更新、公告、聯機大廳與在線地圖服務由 **Cloudflare*
 | **2** | 房主按 **創建房間**，隨後進入單人世界 | 關閉 PCL，打開 **工具 › 啟動器修復工具** |
 | **3** | 好友輸入邀請碼，或喺 **聯機大廳** 中選擇房間 | 按 **一鍵修復**，完成後照常啟動 PCL |
 
-**運行環境**：Windows 7 SP1 及以上版本，.NET Framework 4.8。喺 Windows 7 上使用多人聯機，需預先安裝 KB3063858 與 KB4474419。
+**運行環境**：Windows 7 SP1 及以上版本，.NET Framework 4.8。喺 Windows 7 上使用多人聯機，需預先安裝 KB3063858 與 KB4474419。好友同社區需要 Windows 8 或更高版本。
 
 完整指南請參閲[文檔](https://mccampfire.top/yue/)。
 
@@ -152,6 +178,9 @@ Campfire 依據方法名稱與代碼特徵定位修改位置，唔依賴固定�
 
 <details>
 <summary><b>常見問題</b></summary>
+
+**使唔使註冊賬號？**
+唔使。聯機、地圖同啟動器修復唔登入都用得；好友、群組同社區就需要 Campfire 賬號。
 
 **聯機時，數據經由誰嘅服務器傳輸？**
 遊戲數據唔經由 Campfire 嘅服務器。房主與好友之間優先點對點直連，公共節點僅用於雙方互相發現；只有喺容許中轉且直連失敗時，遊戲數據先會經中轉節點傳輸。
@@ -240,7 +269,7 @@ Campfire/
 │  │  └─ Patches/                每個修復項一個類
 │  ├─ Launcher/                  啟動器檢測、修復、還原、進程檢查
 │  ├─ Link/                      多人聯機：房間、網絡組件與遊戲連接代理
-│  ├─ Online/                    更新檢查、公告與匿名使用統計
+│  ├─ Online/                    更新檢查、公告與匿名使用統計、賬號、好友與社區
 │  ├─ Worlds/                    地圖瀏覽、下載與導入
 │  ├─ Tools/                     JRE 啟用工具
 │  ├─ Pages/                     各頁面與設置
@@ -263,7 +292,22 @@ Campfire/
 
 ## Android 版
 
-Campfire Android 版同桌面版使用同一套聯機協議，手機同電腦上嘅玩家可以進入同一個房間。佢支持憑邀請碼創建同加入房間、瀏覽聯機大廳並公開自己嘅房間、房間設置、白名單、語音、正版玩家皮膚頭像、聯機診斷同節點測速，界面基於 [ZeroUI](https://github.com/Nagikun0/ZeroUI) 設計系統，運行於 Android 7.0 及以上版本。
+Campfire Android 版同桌面版使用同一套聯機協議同賬號，手機同電腦上嘅玩家可以進入同一個房間，好友、傾偈同社區內容兩邊一致。佢支持創建同加入 Java 版同基岩版房間、瀏覽聯機大廳並公開自己嘅房間、好友同群組傾偈、社區發帖、房間設置、白名單、語音、正版玩家皮膚頭像、聯機診斷同節點測速，界面基於 [ZeroUI](https://github.com/Nagikun0/ZeroUI) 設計系統，運行於 Android 7.0 及以上版本。安裝包喺[下載頁](https://mccampfire.top/yue/download)。
+
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="docs/images/android/community.png" alt="社區" /><br />社區</td>
+    <td width="25%" align="center"><img src="docs/images/android/post.png" alt="帖子" /><br />帖子</td>
+    <td width="25%" align="center"><img src="docs/images/android/friends.png" alt="好友" /><br />好友</td>
+    <td width="25%" align="center"><img src="docs/images/android/group.png" alt="群組" /><br />群組</td>
+  </tr>
+  <tr>
+    <td width="25%" align="center"><img src="docs/images/android/multiplayer.png" alt="聯機" /><br />聯機</td>
+    <td width="25%" align="center"><img src="docs/images/android/create.png" alt="創建房間" /><br />創建房間</td>
+    <td width="25%" align="center"><img src="docs/images/android/chat.png" alt="傾偈" /><br />傾偈</td>
+    <td width="25%" align="center"><img src="docs/images/android/me.png" alt="我的" /><br />我的</td>
+  </tr>
+</table>
 
 源代碼位於 [`src/android`](src/android)，聯網行為見[聯網說明](NETWORK.yue.md#android-版)。
 
@@ -283,7 +327,7 @@ Android 版嘅依賴同許可見 [src/android/THIRD_PARTY_NOTICES.md](src/androi
 ## 說明
 
 - Campfire 為獨立嘅社區項目，與 PCL 及其作者無關。
-- 聯機大廳截圖中嘅房間為示例數據。
+- 截圖中嘅房間、賬號、傾偈同帖子全部係示例數據，示例頭像包括 AI 生成圖像同 Unsplash 相片。
 - 問題與建議請提交至 [Issues](https://github.com/Nagikun0/Campfire/issues)。
 
 ## Star History
