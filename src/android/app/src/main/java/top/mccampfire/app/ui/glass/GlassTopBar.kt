@@ -19,7 +19,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -99,7 +101,12 @@ import com.zeroui.kit.motion.Reveal
 import com.zeroui.kit.motion.rememberLastNonNull
 import com.zeroui.kit.theme.ZeroTheme
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import top.mccampfire.app.R
 import top.mccampfire.app.core.vector
 import top.mccampfire.app.ui.motion.FadingText
@@ -146,14 +153,41 @@ class GlassScroll internal constructor(initial: Float) {
 @Composable
 fun rememberGlassScroll(vararg keys: Any?): GlassScroll = rememberSaveable(*keys, saver = GlassScroll.Saver) { GlassScroll(0f) }
 
-/** Keeps [scroll] right when code, not a finger, scrolls [list] to its top or away from it. */
+/**
+ * Keeps [scroll] right when code, not a finger, scrolls [list] to its top or away from it.
+ *
+ * @param snaps Settles [list] with its large title fully shown or fully tucked away when scrolling stops.
+ */
 @Composable
-fun FollowList(scroll: GlassScroll, list: LazyListState) {
+fun FollowList(scroll: GlassScroll, list: LazyListState, snaps: Boolean = false) {
     val still = LocalReducedMotion.current
-    val reach = with(LocalDensity.current) { LargeTitleHeight.toPx() * 2 }
+    val title = with(LocalDensity.current) { LargeTitleHeight.toPx() }
+    val reach = title * 2
     LaunchedEffect(scroll, list, reach, still) {
         snapshotFlow { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }.collectLatest { top ->
             if (top) scroll.glideTo(0f, still) else if (scroll.offset == 0f) scroll.glideTo(reach, still)
+        }
+    }
+    if (snaps) {
+        LaunchedEffect(scroll, list, title, still) {
+            // Not collectLatest: the settling scroll itself flips isScrollInProgress and must not cancel itself.
+            snapshotFlow { list.isScrollInProgress }.collect { moving ->
+                if (moving || list.firstVisibleItemIndex != 0) return@collect
+                val shown = list.firstVisibleItemScrollOffset.toFloat()
+                if (shown <= 0f || shown >= title) return@collect
+                val target = if (shown < title / 2) 0f else title
+                try {
+                    // Code scrolls the list without nested scrolling, so the bar is moved along with it.
+                    coroutineScope {
+                        launch { scroll.glideTo(target, still) }
+                        if (still) list.scrollBy(target - shown) else list.animateScrollBy(target - shown, tween(240, easing = FastOutSlowInEasing))
+                    }
+                    if (list.firstVisibleItemIndex == 0) scroll.glideTo(list.firstVisibleItemScrollOffset.toFloat(), true)
+                } catch (stopped: CancellationException) {
+                    // A finger took over the list; its own scrolling moves the bar from here.
+                    currentCoroutineContext().ensureActive()
+                }
+            }
         }
     }
 }
@@ -277,7 +311,12 @@ fun GlassTopBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .graphicsLayer { translationY = -scroll.offset }
+                        .graphicsLayer {
+                            // Fades as it slides under the bar, before the small title appears in it.
+                            val reach = LargeTitleHeight.toPx()
+                            translationY = -scroll.offset
+                            alpha = 1f - ((scroll.offset - reach * 0.2f) / (reach * 0.4f)).coerceIn(0f, 1f)
+                        }
                         .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal))
                         .padding(horizontal = 20.dp)
                         .semantics { heading() },

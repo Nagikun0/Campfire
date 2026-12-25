@@ -109,7 +109,8 @@ fun PageFrame(
     val scope = rememberCoroutineScope()
     val scrollToTop by rememberUpdatedState(onScrollToTop)
     LaunchedEffect(topRequests) { if (topRequests > 0) scrollToTop?.invoke() }
-    if (list != null) FollowList(scroll, list)
+    val large = onBack == null && showsLargeTitle()
+    if (list != null) FollowList(scroll, list, snaps = large)
     GlassPage(
         scroll = scroll,
         modifier = modifier,
@@ -121,7 +122,7 @@ fun PageFrame(
                 scroll = scroll,
                 backdrop = backdrop,
                 plain = plain,
-                large = onBack == null && showsLargeTitle(),
+                large = large,
                 onTap = if (onScrollToTop == null) null else ({ scope.launch { scrollToTop?.invoke() } }),
                 leading = onBack?.let { back -> { BarBackButton(back, closes) } },
                 actions = actions,

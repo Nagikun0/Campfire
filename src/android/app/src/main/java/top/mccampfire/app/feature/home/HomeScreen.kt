@@ -361,7 +361,7 @@ fun HomeScreen(
 
         if (glass) {
             val scroll = rememberGlassScroll()
-            FollowList(scroll, listState)
+            FollowList(scroll, listState, snaps = showsLargeTitle())
             GlassPage(
                 scroll = scroll,
                 snackbarHost = host,

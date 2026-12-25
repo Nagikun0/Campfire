@@ -169,7 +169,7 @@ fun LobbyScreen(bottomPadding: Dp, onNavigate: (AppRoute) -> Unit) {
 
     if (glass) {
         val scroll = rememberGlassScroll()
-        FollowList(scroll, listState)
+        FollowList(scroll, listState, snaps = showsLargeTitle())
         GlassPage(
             scroll = scroll,
             plain = plain,
