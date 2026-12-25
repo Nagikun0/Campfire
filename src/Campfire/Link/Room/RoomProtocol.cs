@@ -35,6 +35,13 @@ namespace Campfire.Link.Room
         /// <summary>Campfire only: the room's name, announcement and player limit as JSON.</summary>
         public const string Room = "campfire:room";
 
+        /// <summary>
+        /// Campfire only, listed only in Bedrock rooms: turns the connection into the one that carries the world and
+        /// the signaling. The body is the player's machine ID; the answer is the host's UDP tunnel port as two
+        /// big-endian bytes, followed by messages in both directions.
+        /// </summary>
+        public const string Bedrock = "campfire:bedrock";
+
         /// <summary>Virtual host name prefix of a room's host; the room service port follows it.</summary>
         public const string HostNamePrefix = "scaffolding-mc-server-";
 

@@ -465,9 +465,9 @@ namespace Campfire.Controls
             bool last = _index >= _steps.Count - 1;
             BtnSkip.Content = Text.Get("Tour.Skip");
             BtnPrev.Content = Text.Get("Tour.Prev");
-            BtnNext.Content = Text.Get(last ? "Tour.Done" : "Tour.Next");
-            BtnSkip.Visibility = last ? Visibility.Collapsed : Visibility.Visible;
-            Motion.Show(BtnPrev, _index > 0);
+            PageMotion.ChangeContent(BtnNext, Text.Get(last ? "Tour.Done" : "Tour.Next"));
+            Motion.PopIn(BtnSkip, !last);
+            Motion.PopIn(BtnPrev, _index > 0);
         }
 
         private void OnLanguageChanged(object sender, EventArgs e)
@@ -653,8 +653,8 @@ namespace Campfire.Controls
 
             private static void Leave(UIElement block, TranslateTransform shift, int direction, TimeSpan delay)
             {
-                block.BeginAnimation(OpacityProperty, Hold(1, 0, delay, 130, EaseIn));
-                shift.BeginAnimation(TranslateTransform.XProperty, Hold(0, -16 * direction, delay, 150, EaseIn));
+                block.BeginAnimation(OpacityProperty, Hold(block.Opacity, 0, delay, 130, EaseIn));
+                shift.BeginAnimation(TranslateTransform.XProperty, Hold(shift.X, -16 * direction, delay, 150, EaseIn));
             }
         }
     }

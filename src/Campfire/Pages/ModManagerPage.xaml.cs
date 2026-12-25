@@ -45,8 +45,11 @@ namespace Campfire.Pages
             Motion.SetCardScroll(ScrollPage, true);
             Text.LanguageChanged += (sender, e) =>
             {
-                FillVersions(Selected);
-                Render();
+                ToolMotion.Quietly(() =>
+                {
+                    FillVersions(Selected);
+                    Render();
+                });
             };
             Render();
         }
@@ -93,9 +96,12 @@ namespace Campfire.Pages
         {
             _serial++;
             CmbVersion.SelectionChanged -= CmbVersion_SelectionChanged;
-            CmbVersion.ItemsSource = _versions.Select(VersionChoices.Label).ToList();
-            int index = keep == null ? -1 : _versions.FindIndex(v => string.Equals(v.Directory, keep.Directory, StringComparison.OrdinalIgnoreCase));
-            CmbVersion.SelectedIndex = index >= 0 ? index : VersionChoices.Remembered(_versions, VersionKey, v => v.Loader != VersionLoader.Vanilla);
+            ToolMotion.Refill(CmbVersion, () =>
+            {
+                CmbVersion.ItemsSource = _versions.Select(VersionChoices.Label).ToList();
+                int index = keep == null ? -1 : _versions.FindIndex(v => string.Equals(v.Directory, keep.Directory, StringComparison.OrdinalIgnoreCase));
+                CmbVersion.SelectedIndex = index >= 0 ? index : VersionChoices.Remembered(_versions, VersionKey, v => v.Loader != VersionLoader.Vanilla);
+            });
             CmbVersion.SelectionChanged += CmbVersion_SelectionChanged;
         }
 
@@ -129,13 +135,15 @@ namespace Campfire.Pages
 
         // ======================== Checking ========================
 
-        private async Task ReadModsAsync()
+        /// <param name="keepUpdates">Whether the update list stays while the folder is read.</param>
+        private async Task ReadModsAsync(bool keepUpdates = false)
         {
             int serial = ++_serial;
             var version = Selected;
             _mods = Array.Empty<ModManifest>();
             _issues = Array.Empty<ModIssue>();
-            _updates = null;
+            if (!keepUpdates)
+                _updates = null;
             _updateError = null;
             if (version == null || version.Loader == VersionLoader.Vanilla)
             {
@@ -161,7 +169,7 @@ namespace Campfire.Pages
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
                 if (serial == _serial)
-                    LabStatus.Text = Text.Format("ModCheck.ReadFailed", ex.Message);
+                    ToolMotion.SetText(LabStatus, Text.Format("ModCheck.ReadFailed", ex.Message));
             }
             finally
             {
@@ -188,36 +196,30 @@ namespace Campfire.Pages
         {
             var version = Selected;
             bool busy = _scanning || _reading || _checking || _updating;
-            CmbVersion.IsEnabled = !busy && _versions.Count > 0;
-            BtnRescan.IsEnabled = !busy;
-            BtnAddFolder.IsEnabled = !busy;
+            ToolMotion.SetState(CmbVersion, !busy && _versions.Count > 0);
+            ToolMotion.SetState(BtnRescan, !busy);
+            ToolMotion.SetState(BtnAddFolder, !busy);
             bool modded = version != null && version.Loader != VersionLoader.Vanilla;
-            BtnOpenFolder.IsEnabled = version != null && !_scanning;
-            BtnCheckUpdates.IsEnabled = !busy && modded && _mods.Any(m => m.IsReadable);
+            ToolMotion.SetState(BtnOpenFolder, version != null && !_scanning);
+            ToolMotion.SetState(BtnCheckUpdates, !busy && modded && _mods.Any(m => m.IsReadable));
 
-            LabFolder.Text = version == null ? "" : version.ModsDirectory;
+            ToolMotion.SetText(LabFolder, version == null ? "" : version.ModsDirectory);
             LabFolder.ToolTip = version?.ModsDirectory;
 
-            if (_scanning)
-                LabStatus.Text = Text.Get("ModCheck.Scanning");
-            else if (_reading)
-                LabStatus.Text = Text.Get("ModCheck.Reading");
-            else if (_checking)
-                LabStatus.Text = Text.Get("ModCheck.Checking");
-            else if (_updating)
-                LabStatus.Text = Text.Get("ModCheck.Updating");
-            else if (version != null && modded)
-                LabStatus.Text = Text.Format("ModCheck.Count", _mods.Count);
-            else
-                LabStatus.Text = "";
+            ToolMotion.SetText(LabStatus, _scanning ? Text.Get("ModCheck.Scanning")
+                : _reading ? Text.Get("ModCheck.Reading")
+                : _checking ? Text.Get("ModCheck.Checking")
+                : _updating ? Text.Get("ModCheck.Updating")
+                : modded ? Text.Format("ModCheck.Count", _mods.Count)
+                : "");
 
-            RenderIssues(version);
-            RenderUpdates();
+            ToolMotion.Change(PanIssues, () => RenderIssues(version));
+            ToolMotion.Change(PanUpdates, RenderUpdates);
+            ToolMotion.ShowCard(CardUpdates, _updates != null || _updateError != null);
         }
 
         private void RenderIssues(InstalledVersion version)
         {
-            CardIssues.Header = _issues.Count == 0 ? Text.Get("ModCheck.Issues") : Text.Format("ModCheck.IssuesCount", _issues.Count);
             string hint;
             string style = "PclHint";
             if (_scanning || _reading)
@@ -241,15 +243,21 @@ namespace Campfire.Pages
                 hint = errors > 0 ? Text.Format("ModCheck.HasErrors", errors) : Text.Get("ModCheck.HasWarnings");
                 style = errors > 0 ? "PclHintRed" : "PclHintOrange";
             }
-            LabIssues.Text = hint;
-            HintIssues.Style = (Style)FindResource(style);
+            ToolMotion.SetHint(HintIssues, LabIssues, (Style)FindResource(style), hint, false);
 
-            var loaderName = version == null ? "" : version.Loader.ToString();
-            ListIssues.ItemsSource = _issues
-                .OrderBy(i => i.IsError ? 0 : 1)
-                .ThenBy(i => i.Mod.FileName, StringComparer.OrdinalIgnoreCase)
-                .Select(i => new IssueRow(i, Describe(i, version, loaderName), Resource(i.IsError ? "BrushRed" : "BrushOrange")))
-                .ToList();
+            // While the folder is read, the findings shown last stay dimmed in their places.
+            bool waiting = (_scanning || _reading) && ToolMotion.CanAnimate(ListIssues);
+            if (!waiting)
+            {
+                ToolMotion.SetHeader(CardIssues, _issues.Count == 0 ? Text.Get("ModCheck.Issues") : Text.Format("ModCheck.IssuesCount", _issues.Count));
+                var loaderName = version == null ? "" : version.Loader.ToString();
+                ToolMotion.SetRows(ListIssues, _issues
+                    .OrderBy(i => i.IsError ? 0 : 1)
+                    .ThenBy(i => i.Mod.FileName, StringComparer.OrdinalIgnoreCase)
+                    .Select(i => new IssueRow(i, Describe(i, version, loaderName), Resource(i.IsError ? "BrushRed" : "BrushOrange")))
+                    .ToList(), row => ((IssueRow)row).FileName + "\n" + ((IssueRow)row).Detail, row => ((IssueRow)row).Title, false);
+            }
+            ToolMotion.Dim(ListIssues, waiting);
         }
 
         /// <summary>What the finding means and what to do about it.</summary>
@@ -280,21 +288,24 @@ namespace Campfire.Pages
 
         private void RenderUpdates()
         {
-            CardUpdates.Visibility = _updates == null && _updateError == null ? Visibility.Collapsed : Visibility.Visible;
-            if (_updateError != null)
-            {
-                LabUpdates.Text = _updateError;
-                ListUpdates.ItemsSource = null;
-                BtnUpdateAll.Visibility = Visibility.Collapsed;
+            if (_updateError == null && _updates == null)
                 return;
-            }
-            if (_updates == null)
-                return;
-            int pending = _updates.Count(u => u.CanApply);
-            LabUpdates.Text = _updates.Count == 0 ? Text.Get("ModCheck.NoUpdates") : Text.Format("ModCheck.UpdatesFound", _updates.Count);
-            ListUpdates.ItemsSource = _updates;
-            BtnUpdateAll.Visibility = pending > 1 ? Visibility.Visible : Visibility.Collapsed;
-            BtnUpdateAll.IsEnabled = !_updating;
+            var rows = _updateError != null ? new List<UpdateRow>() : _updates;
+            ToolMotion.SetText(LabUpdates, _updateError
+                ?? (rows.Count == 0 ? Text.Get("ModCheck.NoUpdates") : Text.Format("ModCheck.UpdatesFound", rows.Count)));
+            if (ListUpdates.ItemsSource != rows)
+                ToolMotion.SetRows(ListUpdates, rows, row => ((UpdateRow)row).Update.Path, row => ((UpdateRow)row).Detail, false);
+            PanUpdateAll.Visibility = rows.Count(u => u.CanApply) > 1 ? Visibility.Visible : Visibility.Collapsed;
+            ToolMotion.SetState(BtnUpdateAll, !_updating);
+        }
+
+        /// <summary>Changes the button of an update.</summary>
+        private void SetState(UpdateRow row, string action, bool canApply)
+        {
+            if (ToolMotion.Part(ListUpdates, row, "BtnUpdate") is Button button)
+                ToolMotion.Switch(button, () => row.SetState(action, canApply));
+            else
+                row.SetState(action, canApply);
         }
 
         // ======================== Updates ========================
@@ -366,17 +377,17 @@ namespace Campfire.Pages
             var failed = new List<string>();
             foreach (var row in rows)
             {
-                row.SetState(Text.Get("ModCheck.UpdatingOne"), false);
+                SetState(row, Text.Get("ModCheck.UpdatingOne"), false);
                 try
                 {
                     await ModUpdates.ApplyAsync(row.Update, backup, CancellationToken.None);
-                    row.SetState(Text.Get("ModCheck.Updated"), false);
+                    SetState(row, Text.Get("ModCheck.Updated"), false);
                     done++;
                 }
                 catch (Exception ex) when (ex is ModSyncException || ex is IOException || ex is UnauthorizedAccessException)
                 {
                     LinkLog.Warn("Updating " + row.Update.FileName + " failed: " + ex.Message);
-                    row.SetState(Text.Get("ModCheck.UpdateOne"), true);
+                    SetState(row, Text.Get("ModCheck.UpdateOne"), true);
                     failed.Add(row.Title);
                 }
             }
@@ -390,7 +401,7 @@ namespace Campfire.Pages
 
             // The folder changed: check it again, keeping the update list.
             var kept = _updates;
-            await ReadModsAsync();
+            await ReadModsAsync(true);
             _updates = kept;
             Render();
         }

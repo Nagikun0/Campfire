@@ -9,13 +9,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.zeroui.kit.components.SettingIconStyle
 import com.zeroui.kit.navigation.PredictiveBackMode
+import com.zeroui.kit.theme.ColorSpecMode
 import com.zeroui.kit.theme.GlassMode
 import com.zeroui.kit.theme.MotionMode
+import com.zeroui.kit.theme.PaletteStyle
 import com.zeroui.kit.theme.UiStyle
 import top.mccampfire.app.data.AppSettings
 import top.mccampfire.app.data.AppearanceCode
 import top.mccampfire.app.data.LinkPrefs
-import com.zeroui.kit.theme.PaletteStyle
 
 /** Read and write access to [AppSettings] for the settings pages. */
 @Stable
@@ -36,6 +37,7 @@ class AppController(
     val monet: Boolean get() = settings.monet
     val monetKeyColor: Int get() = settings.monetKeyColor
     val monetPaletteStyle: PaletteStyle get() = settings.monetPaletteStyle
+    val colorSpec: ColorSpecMode get() = settings.colorSpec
     val uiStyle: UiStyle get() = settings.uiStyle
     val homeBackground: String get() = settings.homeBackground
     val homeBackgroundDim: Int get() = settings.homeBackgroundDim
@@ -51,6 +53,7 @@ class AppController(
     fun setMonet(value: Boolean) = update { it.copy(monet = value) }
     fun setMonetKeyColor(value: Int) = update { it.copy(monetKeyColor = value) }
     fun setMonetPaletteStyle(value: PaletteStyle) = update { it.copy(monetPaletteStyle = value) }
+    fun setColorSpec(value: ColorSpecMode) = update { it.copy(colorSpec = value) }
     fun setUiStyle(value: UiStyle) = update { it.copy(uiStyle = value) }
     fun setHomeBackground(value: String) = update { it.copy(homeBackground = value) }
     fun setHomeBackgroundDim(value: Int) = update { it.copy(homeBackgroundDim = value) }
@@ -62,9 +65,20 @@ class AppController(
     fun setAutoCheckUpdate(value: Boolean) = update { it.copy(autoCheckUpdate = value) }
     fun setLastUpdateCheck(value: Long) = update { it.copy(lastUpdateCheck = value) }
     fun setReceiveNotices(value: Boolean) = update { it.copy(receiveNotices = value) }
+    fun setFriendNotices(value: Boolean) = update { it.copy(friendNotices = value) }
+    fun setFriendRealtime(value: Boolean) = update { it.copy(friendRealtime = value) }
+    fun setChatSendButton(value: Boolean) = update { it.copy(chatSendButton = value) }
     fun setNavLayout(order: String, hidden: String) = update { it.copy(navOrder = order, navHidden = hidden) }
     fun setHomeLayout(order: String, hidden: String) = update { it.copy(homeOrder = order, homeHidden = hidden) }
     fun setLink(transform: (LinkPrefs) -> LinkPrefs) = update { it.copy(link = transform(it.link)) }
+
+    /** Applies the glass and top bar blur of [tier]. */
+    fun applyPerformanceTier(tier: PerformanceTier) = update { it.withTier(tier) }
+
+    /** Ends the appearance setup. */
+    fun finishSetup() = update { it.copy(lookChosen = true) }
+
+    /** Shows the welcome flow again. */
     fun replayWelcome() = update { it.copy(welcomeCompleted = false) }
 
     /** Restores the default appearance. */

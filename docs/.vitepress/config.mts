@@ -2,14 +2,14 @@ import { defineConfig } from 'vitepress'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-// 版本信息由发布流水线写入 release.json，导航中的版本号随之更新
+// The release workflow writes release.json; the version in the navigation is read from it.
 const release = JSON.parse(
   readFileSync(fileURLToPath(new URL('./release.json', import.meta.url)), 'utf-8')
 )
 
-const repo = 'https://github.com/Xocio/Campfire'
+const repo = 'https://github.com/Nagikun0/Campfire'
 
-// 尚未发布时不显示版本菜单
+// The version menu is hidden before the first release.
 const versionMenu = (names: string[]) =>
   release.version
     ? [
@@ -24,7 +24,7 @@ const versionMenu = (names: string[]) =>
     : []
 
 export default defineConfig({
-  // 部署到子路径（如 GitHub Pages 项目页）时设置 DOCS_BASE=/Campfire/
+  // Base path of the site; DOCS_BASE=/Campfire/ deploys it to a subpath such as a GitHub Pages project site.
   base: process.env.DOCS_BASE ?? '/',
   title: 'Campfire',
   description: '先进的 Minecraft 工具箱',
@@ -136,6 +136,15 @@ export default defineConfig({
               ]
             },
             {
+              text: '账号与社区',
+              items: [
+                { text: 'Campfire 账号', link: '/guide/account' },
+                { text: '好友与聊天', link: '/guide/friends' },
+                { text: '社区', link: '/guide/forum' },
+                { text: '社区公约', link: '/guide/community-rules' }
+              ]
+            },
+            {
               text: '地图',
               items: [{ text: '浏览与导入地图', link: '/guide/maps' }]
             },
@@ -169,7 +178,7 @@ export default defineConfig({
         },
         footer: {
           message: 'Campfire 是开源免费的社区项目，与 Mojang Studios 及微软均无关联。<br />在线服务由 <a href="https://www.cloudflare.com/" target="_blank" rel="noopener">Cloudflare</a> 提供服务与安全防护。',
-          copyright: 'Copyright © 2026 Xocio'
+          copyright: 'Copyright © 2026 Nagi'
         },
         docFooter: { prev: '上一页', next: '下一页' },
         outline: { label: '本页目录', level: [2, 3] },
@@ -225,6 +234,15 @@ export default defineConfig({
               ]
             },
             {
+              text: '帳號與社區',
+              items: [
+                { text: 'Campfire 帳號', link: '/zh-hant/guide/account' },
+                { text: '好友與聊天', link: '/zh-hant/guide/friends' },
+                { text: '社區', link: '/zh-hant/guide/forum' },
+                { text: '社區公約', link: '/zh-hant/guide/community-rules' }
+              ]
+            },
+            {
               text: '地圖',
               items: [{ text: '瀏覽與匯入地圖', link: '/zh-hant/guide/maps' }]
             },
@@ -258,7 +276,7 @@ export default defineConfig({
         },
         footer: {
           message: 'Campfire 是開源免費的社群專案，與 Mojang Studios 及微軟均無關聯。<br />線上服務由 <a href="https://www.cloudflare.com/" target="_blank" rel="noopener">Cloudflare</a> 提供服務與安全防護。',
-          copyright: 'Copyright © 2026 Xocio'
+          copyright: 'Copyright © 2026 Nagi'
         },
         docFooter: { prev: '上一頁', next: '下一頁' },
         outline: { label: '本頁目錄', level: [2, 3] },
@@ -314,6 +332,15 @@ export default defineConfig({
               ]
             },
             {
+              text: '帳號同社區',
+              items: [
+                { text: 'Campfire 帳號', link: '/yue/guide/account' },
+                { text: '好友同聊天', link: '/yue/guide/friends' },
+                { text: '社區', link: '/yue/guide/forum' },
+                { text: '社區公約', link: '/yue/guide/community-rules' }
+              ]
+            },
+            {
               text: '地圖',
               items: [{ text: '瀏覽與導入地圖', link: '/yue/guide/maps' }]
             },
@@ -347,7 +374,7 @@ export default defineConfig({
         },
         footer: {
           message: 'Campfire 係開源免費嘅社區項目，與 Mojang Studios 及微軟均無關聯。<br />在線服務由 <a href="https://www.cloudflare.com/" target="_blank" rel="noopener">Cloudflare</a> 提供服務與安全防護。',
-          copyright: 'Copyright © 2026 Xocio'
+          copyright: 'Copyright © 2026 Nagi'
         },
         docFooter: { prev: '上一頁', next: '下一頁' },
         outline: { label: '本頁目錄', level: [2, 3] },
@@ -403,6 +430,15 @@ export default defineConfig({
               ]
             },
             {
+              text: 'Account and forum',
+              items: [
+                { text: 'Campfire account', link: '/en/guide/account' },
+                { text: 'Friends and chat', link: '/en/guide/friends' },
+                { text: 'Forum', link: '/en/guide/forum' },
+                { text: 'Community Rules', link: '/en/guide/community-rules' }
+              ]
+            },
+            {
               text: 'Maps',
               items: [{ text: 'Browsing and Importing Maps', link: '/en/guide/maps' }]
             },
@@ -436,7 +472,7 @@ export default defineConfig({
         },
         footer: {
           message: 'Campfire is a free, open-source community project, not affiliated with Mojang Studios or Microsoft.<br />Online services are provided and protected by <a href="https://www.cloudflare.com/" target="_blank" rel="noopener">Cloudflare</a>.',
-          copyright: 'Copyright © 2026 Xocio'
+          copyright: 'Copyright © 2026 Nagi'
         }
       }
     }

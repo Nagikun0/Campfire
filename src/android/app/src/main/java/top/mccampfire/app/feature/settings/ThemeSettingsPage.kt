@@ -1,16 +1,5 @@
 package top.mccampfire.app.feature.settings
 
-import com.zeroui.kit.navigation.PageTransition
-import com.zeroui.kit.theme.CardMaterial
-import com.zeroui.kit.theme.DialogPosition
-import com.zeroui.kit.theme.GlassMode
-import com.zeroui.kit.theme.ListDensity
-import com.zeroui.kit.theme.LocalIsDark
-import com.zeroui.kit.theme.TopBarStyle
-import com.zeroui.kit.motion.LocalReducedMotion
-import androidx.compose.animation.AnimatedVisibility
-import com.zeroui.kit.components.SwitchPreference
-import com.zeroui.kit.theme.PaletteStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -41,32 +30,45 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import top.mccampfire.app.R
-import top.mccampfire.app.data.AppearanceCode
-
+import com.zeroui.kit.components.ArrowPreference
+import com.zeroui.kit.components.Card
+import com.zeroui.kit.components.DropdownPreference
 import com.zeroui.kit.components.HighRefreshRate
-import com.zeroui.kit.components.rememberSupportedRefreshRates
-import com.zeroui.kit.glass.shaderUsable
-import com.zeroui.kit.navigation.PredictiveBackMode
-import com.zeroui.kit.theme.MotionMode
+import com.zeroui.kit.components.ListRow
 import com.zeroui.kit.components.PreferenceIcon
+import com.zeroui.kit.components.SectionTitle
 import com.zeroui.kit.components.SettingIconStyle
 import com.zeroui.kit.components.SettingIcons
+import com.zeroui.kit.components.SwitchPreference
+import com.zeroui.kit.components.TabRow
+import com.zeroui.kit.components.rememberSupportedRefreshRates
 import com.zeroui.kit.glass.isLiquidEnabled
-import top.mccampfire.app.feature.home.HomeBackgroundImage
-import top.mccampfire.app.feature.home.HomeMiniPreview
-import top.mccampfire.app.feature.main.navLayout
-import top.mccampfire.app.feature.home.rememberHomeBackground
-import top.mccampfire.app.feature.main.MainTab
-import com.zeroui.kit.components.Card
+import com.zeroui.kit.glass.shaderUsable
+import com.zeroui.kit.motion.LocalReducedMotion
+import com.zeroui.kit.motion.Reveal
+import com.zeroui.kit.navigation.PageTransition
+import com.zeroui.kit.navigation.PredictiveBackMode
+import com.zeroui.kit.theme.CardMaterial
+import com.zeroui.kit.theme.ColorSpecMode
+import com.zeroui.kit.theme.DialogPosition
+import com.zeroui.kit.theme.GlassMode
+import com.zeroui.kit.theme.ListDensity
+import com.zeroui.kit.theme.LocalIsDark
+import com.zeroui.kit.theme.MotionMode
+import com.zeroui.kit.theme.PaletteStyle
+import com.zeroui.kit.theme.TopBarStyle
 import com.zeroui.kit.theme.UiStyle
 import com.zeroui.kit.theme.UiStyleSelectable
 import com.zeroui.kit.theme.isMaterial
-import com.zeroui.kit.components.TabRow
-import com.zeroui.kit.components.SectionTitle
-import com.zeroui.kit.components.ArrowPreference
-import com.zeroui.kit.components.ListRow
-import com.zeroui.kit.components.DropdownPreference
+import top.mccampfire.app.R
+import top.mccampfire.app.data.AppearanceCode
+import top.mccampfire.app.feature.home.HomeBackgroundImage
+import top.mccampfire.app.feature.home.HomeMiniPreview
+import top.mccampfire.app.feature.home.rememberHomeBackground
+import top.mccampfire.app.feature.main.MainTab
+import top.mccampfire.app.feature.main.navLayout
+import top.mccampfire.app.ui.motion.Swap
+import top.mccampfire.app.ui.motion.animatedColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -114,7 +116,7 @@ internal fun ThemeSettingsPage(
                             checked = controller.monet,
                             onCheckedChange = { controller.setMonet(it) }
                         )
-                        AnimatedVisibility(visible = controller.monet) {
+                        Reveal(controller.monet) {
                             Column {
                                 val key = controller.monetKeyColor
                                 val names = MonetKeyColors.map { stringResource(it.labelRes) }
@@ -140,7 +142,7 @@ internal fun ThemeSettingsPage(
                                     onCustom = { showCustomColor = true },
                                 )
 
-                                AnimatedVisibility(visible = controller.monetKeyColor != 0) {
+                                Reveal(controller.monetKeyColor != 0) {
                                     DropdownPreference(
                                         title = stringResource(R.string.monet_palette_style),
                                         startAction = { PreferenceIcon(SettingIcons.paletteStyle) },
@@ -151,12 +153,13 @@ internal fun ThemeSettingsPage(
                                         }
                                     )
                                 }
+                                ColorSpecPreference(controller)
                             }
                         }
                     }
                 }
 
-                AnimatedVisibility(visible = controller.themeMode != ThemeMode.Light) {
+                Reveal(controller.themeMode != ThemeMode.Light) {
                     SwitchPreference(
                         title = stringResource(R.string.pure_black),
                         startAction = { PreferenceIcon(SettingIcons.pureBlack) },
@@ -183,7 +186,8 @@ internal fun ThemeSettingsPage(
                 }
 
                 val material = isMaterial()
-                if (!material) {
+                Reveal(!material) { TierPreference(controller) }
+                Reveal(!material) {
                     DropdownPreference(
                         title = stringResource(R.string.advanced_material),
                         startAction = { PreferenceIcon(SettingIcons.material) },
@@ -194,7 +198,7 @@ internal fun ThemeSettingsPage(
                     )
                 }
 
-                if (!material && isLiquidEnabled()) {
+                Reveal(!material && isLiquidEnabled()) {
                     ArrowPreference(
                         title = stringResource(R.string.glass_intensity),
                         startAction = { PreferenceIcon(SettingIcons.tune) },
@@ -221,7 +225,7 @@ internal fun ThemeSettingsPage(
                     onSelectedIndexChange = { controller.setExtras(extras.copy(listDensity = ListDensity.entries[it])) }
                 )
 
-                if (!material && shaderUsable()) {
+                Reveal(!material && shaderUsable()) {
                     SwitchPreference(
                         title = stringResource(R.string.smooth_corners),
                         startAction = { PreferenceIcon(SettingIcons.smoothCorners) },
@@ -238,7 +242,7 @@ internal fun ThemeSettingsPage(
                     selectedIndex = extras.topBar.ordinal,
                     onSelectedIndexChange = { controller.setExtras(extras.copy(topBar = TopBarStyle.entries[it])) }
                 )
-                if (!material && shaderUsable()) {
+                Reveal(!material && shaderUsable()) {
                     SwitchPreference(
                         title = stringResource(R.string.top_bar_blur),
                         startAction = { PreferenceIcon(SettingIcons.material) },
@@ -255,7 +259,7 @@ internal fun ThemeSettingsPage(
                     onCheckedChange = { controller.setExtras(extras.copy(elasticScroll = it)) }
                 )
 
-                if (!material) {
+                Reveal(!material) {
                     DropdownPreference(
                         title = stringResource(R.string.dialog_position),
                         startAction = { PreferenceIcon(SettingIcons.dialogPosition) },
@@ -296,17 +300,14 @@ internal fun ThemeSettingsPage(
                     summary = stringResource(R.string.nav_tabs_sub),
                     onClick = onNavTabs
                 )
-
-                AnimatedVisibility(visible = isMaterial() || controller.glassMode == GlassMode.Off) {
-                    DropdownPreference(
-                        title = stringResource(R.string.nav_labels),
-                        startAction = { PreferenceIcon(SettingIcons.navLabels) },
-                        summary = stringResource(R.string.nav_labels_sub),
-                        items = NavLabelMode.entries.map { stringResource(it.labelRes) },
-                        selectedIndex = extras.navLabels.ordinal,
-                        onSelectedIndexChange = { controller.setExtras(extras.copy(navLabels = NavLabelMode.entries[it])) }
-                    )
-                }
+                DropdownPreference(
+                    title = stringResource(R.string.nav_labels),
+                    startAction = { PreferenceIcon(SettingIcons.navLabels) },
+                    summary = stringResource(R.string.nav_labels_sub),
+                    items = NavLabelMode.entries.map { stringResource(it.labelRes) },
+                    selectedIndex = extras.navLabels.ordinal,
+                    onSelectedIndexChange = { controller.setExtras(extras.copy(navLabels = NavLabelMode.entries[it])) }
+                )
                 DropdownPreference(
                     title = stringResource(R.string.wide_nav),
                     startAction = { PreferenceIcon(SettingIcons.wideNav) },
@@ -479,7 +480,45 @@ private val MonetPaletteStyleLabels = listOf(
     R.string.monet_style_monochrome,
     R.string.monet_style_fidelity,
     R.string.monet_style_content,
+    R.string.monet_style_cmf,
 )
+
+/** Performance tier of the interface; a mix that fits no tier shows as custom. */
+@Composable
+private fun TierPreference(controller: AppController) {
+    val context = LocalContext.current
+    val suggested = remember { readDeviceProfile(context).suggestedTier }
+    val tier = controller.settings.tier()
+    val names = PerformanceTier.entries.map { stringResource(it.titleRes) }
+    DropdownPreference(
+        title = stringResource(R.string.setup_tier),
+        startAction = { PreferenceIcon(SettingIcons.tune) },
+        summary = stringResource(R.string.setup_suggested, names[suggested.ordinal]),
+        items = if (tier == null) names + stringResource(R.string.tier_custom) else names,
+        selectedIndex = tier?.ordinal ?: names.size,
+        onSelectedIndexChange = { index -> PerformanceTier.entries.getOrNull(index)?.let(controller::applyPerformanceTier) },
+    )
+}
+
+/** Color specification of generated palettes; fixed for styles with a single specification. */
+@Composable
+private fun ColorSpecPreference(controller: AppController) {
+    val palette = if (controller.monetKeyColor != 0) controller.monetPaletteStyle else PaletteStyle.TonalSpot
+    val summary = when {
+        palette == PaletteStyle.Cmf -> R.string.color_spec_fixed_2026
+        !palette.supportsSpec2025 -> R.string.color_spec_fixed_2021
+        else -> R.string.color_spec_sub
+    }
+    DropdownPreference(
+        title = stringResource(R.string.color_spec),
+        startAction = { PreferenceIcon(SettingIcons.colorSpec) },
+        summary = stringResource(summary),
+        items = ColorSpecMode.entries.map { stringResource(it.labelRes) },
+        selectedIndex = controller.colorSpec.ordinal,
+        onSelectedIndexChange = { controller.setColorSpec(ColorSpecMode.entries[it]) },
+        enabled = summary == R.string.color_spec_sub,
+    )
+}
 
 @Composable
 private fun ThemeCard(content: @Composable () -> Unit) {
@@ -562,46 +601,45 @@ internal fun ThemePreview(pages: Boolean = false) {
                 }
             }
 
-            if (floating) {
-                val capsule = RoundedCornerShape(14.dp)
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 8.dp)
-                        .height(28.dp)
-                        .clip(capsule)
-                        .background(cardColor.copy(alpha = 0.85f))
-                        .border(0.5.dp, textColor.copy(alpha = 0.1f), capsule)
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    repeat(tabCount) { PreviewTab(13, if (it == activeTab) selected else unselected) }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                ) {
-                    if (!material) {
-                        Box(
+            Swap(floating, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), Alignment.BottomCenter) { capsuled ->
+                if (capsuled) {
+                    val capsule = RoundedCornerShape(14.dp)
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(0.5.dp)
-                                .background(textColor.copy(alpha = 0.1f))
-                        )
+                                .padding(bottom = 8.dp)
+                                .height(28.dp)
+                                .clip(capsule)
+                                .background(cardColor.copy(alpha = 0.85f))
+                                .border(0.5.dp, textColor.copy(alpha = 0.1f), capsule)
+                                .padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            repeat(tabCount) { PreviewTab(13, if (it == activeTab) selected else unselected) }
+                        }
                     }
-                    Row(
-                        modifier = Modifier
-                            .height(36.dp)
-                            .fillMaxWidth()
-                            .background(pageColor)
-                            .padding(top = 2.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        repeat(tabCount) { PreviewTab(15, if (it == activeTab) selected else unselected) }
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        if (!material) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(0.5.dp)
+                                    .background(textColor.copy(alpha = 0.1f))
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .fillMaxWidth()
+                                .background(pageColor)
+                                .padding(top = 2.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            repeat(tabCount) { PreviewTab(15, if (it == activeTab) selected else unselected) }
+                        }
                     }
                 }
             }
@@ -614,7 +652,7 @@ internal fun ThemePreview(pages: Boolean = false) {
                         modifier = Modifier
                             .size(6.dp)
                             .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(if (i == pagerState.currentPage) colors.primary else textColor.copy(alpha = 0.2f))
+                            .background(animatedColor(if (i == pagerState.currentPage) colors.primary else textColor.copy(alpha = 0.2f)).value)
                     )
                 }
             }
@@ -628,6 +666,6 @@ private fun PreviewTab(sizeDp: Int, color: androidx.compose.ui.graphics.Color) {
         modifier = Modifier
             .size(sizeDp.dp)
             .clip(RoundedCornerShape(3.dp))
-            .background(color)
+            .background(animatedColor(color).value)
     )
 }

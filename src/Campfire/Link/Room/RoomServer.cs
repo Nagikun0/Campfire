@@ -7,6 +7,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Campfire.Link.Bedrock;
 using Campfire.Mods;
 
 namespace Campfire.Link.Room
@@ -44,6 +45,9 @@ namespace Campfire.Link.Room
         /// <summary>Error body that tells a joining player the room is full.</summary>
         public const string FullReply = "campfire:full";
 
+        /// <summary>Error body of the Bedrock request of a computer that is not in the room.</summary>
+        private const string NotJoinedReply = "campfire:not_joined";
+
         private readonly byte[] _protocolList;
         private volatile bool _modsAllowed;
         private volatile bool _allowlistOnly;
@@ -55,24 +59,29 @@ namespace Campfire.Link.Room
 
         private readonly PlayerProfile _host;
         private readonly int _minecraftPort;
+        private readonly BedrockHost _bedrock;
         private readonly TcpListener _listener;
         private readonly CancellationTokenSource _stop = new CancellationTokenSource();
         private readonly List<Guest> _guests = new List<Guest>();
         private readonly Dictionary<string, DateTime> _removed = new Dictionary<string, DateTime>();
 
-        private RoomServer(PlayerProfile host, int minecraftPort, TcpListener listener)
+        private RoomServer(PlayerProfile host, int minecraftPort, BedrockHost bedrock, TcpListener listener)
         {
             _host = host;
             _minecraftPort = minecraftPort;
+            _bedrock = bedrock;
             _listener = listener;
             _modsAllowed = LinkSettings.ShareMods;
             _allowlistOnly = LinkSettings.AllowlistOnly;
-            // The mod kinds are always listed.
-            var kinds = new[]
+            // Java rooms always list the mod and voice kinds; Bedrock rooms list the Bedrock kind instead.
+            var kinds = new List<string>
             {
                 RoomProtocol.Ping, RoomProtocol.Protocols, RoomProtocol.ServerPort, RoomProtocol.PlayerPing, RoomProtocol.PlayerList,
-                RoomProtocol.ModList, RoomProtocol.ModFile, RoomProtocol.Voice, RoomProtocol.Room,
+                RoomProtocol.Room,
             };
+            kinds.AddRange(bedrock == null
+                ? new[] { RoomProtocol.ModList, RoomProtocol.ModFile, RoomProtocol.Voice }
+                : new[] { RoomProtocol.Bedrock });
             _protocolList = Encoding.UTF8.GetBytes(string.Join("\0", kinds));
         }
 
@@ -126,7 +135,19 @@ namespace Campfire.Link.Room
             set => _voice = value == null ? null : Encoding.UTF8.GetBytes(Json.Serialize(value.ToJson()));
         }
 
+        /// <summary>Starts the service of a Java room.</summary>
         public static RoomServer Start(PlayerProfile host, int minecraftPort)
+        {
+            return Start(host, minecraftPort, null);
+        }
+
+        /// <summary>Starts the service of a Bedrock room.</summary>
+        public static RoomServer Start(PlayerProfile host, BedrockHost bedrock)
+        {
+            return Start(host, 0, bedrock);
+        }
+
+        private static RoomServer Start(PlayerProfile host, int minecraftPort, BedrockHost bedrock)
         {
             TcpListener listener;
             try
@@ -140,7 +161,7 @@ namespace Campfire.Link.Room
                 listener.Start();
             }
 
-            var server = new RoomServer(host, minecraftPort, listener);
+            var server = new RoomServer(host, minecraftPort, bedrock, listener);
             LinkLog.Info($"Room service listening on port {server.Port}.");
             _ = server.AcceptLoopAsync();
             return server;
@@ -214,6 +235,21 @@ namespace Campfire.Link.Room
                         if (request == null)
                             return;
 
+                        if (request.Kind == RoomProtocol.Bedrock && _bedrock != null)
+                        {
+                            string machineId = Encoding.UTF8.GetString(request.Body);
+                            if (IsGuest(machineId))
+                            {
+                                await RoomFraming.WriteResponseAsync(stream, RoomFraming.StatusOk, PortBytes(_bedrock.TunnelPort), idle.Token).ConfigureAwait(false);
+                                // From here on the link watches the connection itself.
+                                idle.CancelAfter(Timeout.InfiniteTimeSpan);
+                                await _bedrock.ServeAsync(machineId, new BedrockLink(stream, client.Close), idle.Token).ConfigureAwait(false);
+                                return;
+                            }
+                            await RoomFraming.WriteResponseAsync(stream, RoomFraming.StatusError, Encoding.UTF8.GetBytes(NotJoinedReply), idle.Token).ConfigureAwait(false);
+                            continue;
+                        }
+
                         var (status, body) = Handle(request);
                         await RoomFraming.WriteResponseAsync(stream, status, body, idle.Token).ConfigureAwait(false);
                     }
@@ -237,7 +273,9 @@ namespace Campfire.Link.Room
                     case RoomProtocol.Protocols:
                         return (RoomFraming.StatusOk, _protocolList);
                     case RoomProtocol.ServerPort:
-                        return (RoomFraming.StatusOk, new[] { (byte)(_minecraftPort >> 8), (byte)_minecraftPort });
+                        return _bedrock == null
+                            ? (RoomFraming.StatusOk, PortBytes(_minecraftPort))
+                            : (RoomFraming.StatusNotReady, Array.Empty<byte>());
                     case RoomProtocol.PlayerPing:
                         return HandlePlayerPing(request.Body);
                     case RoomProtocol.PlayerList:
@@ -269,6 +307,17 @@ namespace Campfire.Link.Room
             {
                 return (RoomFraming.StatusError, Encoding.UTF8.GetBytes(ex.Message));
             }
+        }
+
+        private static byte[] PortBytes(int port)
+        {
+            return new[] { (byte)(port >> 8), (byte)port };
+        }
+
+        private bool IsGuest(string machineId)
+        {
+            lock (_guests)
+                return _guests.Any(g => g.Profile.MachineId == machineId);
         }
 
         private (byte Status, byte[] Body) HandlePlayerPing(byte[] body)

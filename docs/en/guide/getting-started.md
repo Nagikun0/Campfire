@@ -10,15 +10,15 @@
 
 ### Download
 
-Get the latest version from the [download page](/en/download) or from [GitHub Releases](https://github.com/Xocio/Campfire/releases/latest).
+Get the latest version from the [download page](/en/download) or from [GitHub Releases](https://github.com/Nagikun0/Campfire/releases/latest).
 
 To play Minecraft: Java Edition on a phone or tablet, use the [Android app](./android).
 
 ## First start
 
 1. Put `Campfire.exe` in any folder and double-click it. If you plan to repair a launcher, placing it in the launcher's folder lets Campfire find the launcher automatically.
-2. A short tour introduces Home, Maps, Tools and Settings in about thirty seconds. You can skip it and replay it later from **Settings › About**.
-3. Official releases ask whether to send anonymous usage statistics. This is entirely optional and declining changes nothing; see [Updates and Privacy](./updates-privacy).
+2. A short tour introduces Home, Friends, Forum, Tools and Settings in about thirty seconds. You can skip it and replay it later from **Settings › About**.
+3. Official releases show the user agreement and the privacy notice; accept them to continue. **Help improve Campfire by sending anonymous usage statistics** below the agreement is on by default. You can clear it, and no feature is affected; see [Updates and Privacy](./updates-privacy#usage-statistics).
 
 ::: tip One instance at a time
 Only one Campfire runs per Windows session. Opening the program again brings the running window to the front, and any open room is unaffected.
@@ -30,7 +30,7 @@ The shortest path is below; see [Hosting and Joining](./multiplayer) for the ful
 
 **Host**
 
-1. On **Home**, click **Create a room**.
+1. On **Home**, click **Create a room** and choose **Java Edition** or **Bedrock Edition**. The steps below are for Java Edition.
 2. Start the game and enter a singleplayer world; Campfire opens it to LAN for you.
 3. The room is created and its invite code copied to the clipboard; share it with your friends, or publish the room to the [Lobby](./lobby).
 
@@ -39,8 +39,8 @@ The shortest path is below; see [Hosting and Joining](./multiplayer) for the ful
 1. Copy the code from the host, then open Campfire. Home offers to join the room at once; alternatively, choose **Join a room** on **Home** and paste it, or select a room in the **Lobby**.
 2. Once connected, find the room at the bottom of the game's **Multiplayer** list and double-click it.
 
-::: warning The networking component is downloaded once
-The first time you host or join, Campfire downloads a networking component of about 14 MB and verifies every file. Windows Firewall may ask whether it may use the network; choosing **Allow** improves the chance of a direct connection.
+::: warning The networking component is included
+The first time you host or join, Campfire installs its networking component and verifies every file. x86_64 systems use the copy inside the program; ARM64 and 32-bit systems download about 14 MB. Windows Firewall may ask whether it may use the network; choosing **Allow** improves the chance of a direct connection.
 :::
 
 ## Your first launcher repair
@@ -70,4 +70,4 @@ Settings, the networking component, logs and caches live in `%LocalAppData%\Camp
 | `mappings\` | Mojang name mapping files used by the in-game component |
 | `downloads\maps\` | Downloaded map files, removed after a week unused |
 
-**Multiplayer settings › Data** opens this folder or the backup folder, or removes the networking component so it is downloaded again next time.
+**Multiplayer settings › Data** opens this folder or the backup folder, or removes the networking component so it is installed again next time.

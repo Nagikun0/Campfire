@@ -1,4 +1,4 @@
-/* ── 品牌色：与应用默认的篝火橙一致 ─────────────────────── */
+/* ── Brand color: the default campfire orange of the app ─────────────────────── */
 
 :root {
   --cf-orange: #e2680c;
@@ -15,7 +15,7 @@
   --vp-home-hero-name-color: transparent;
   --vp-home-hero-name-background: linear-gradient(120deg, #f5a03c 10%, #e2680c 55%, #b9400a 95%);
 
-  /* 首页篝火背后的昏黄光晕 */
+  /* Warm glow behind the campfire on the home page */
   --vp-home-hero-image-background-image: radial-gradient(
     circle at 50% 58%,
     rgba(255, 166, 64, .55) 0%,
@@ -39,9 +39,9 @@
   );
 }
 
-/* ── 首页 hero ─────────────────────────────────────────── */
+/* ── Home hero ─────────────────────────────────────────── */
 
-/* 标语稍小一号，避免“工具箱”在桌面宽度下折出孤字 */
+/* Smaller tagline that stays on one line at desktop width */
 @media (min-width: 960px) {
   .VPHero .main .name,
   .VPHero .main .text {
@@ -73,7 +73,7 @@
   }
 }
 
-/* 光晕像火光一样缓慢明暗起伏 */
+/* The glow slowly brightens and dims like firelight */
 .VPHero .image-bg {
   animation: cf-glow 4.8s ease-in-out infinite;
 }
@@ -90,8 +90,8 @@
   }
 }
 
-/* ── 下载落地页 /download-home ─────────────────────────── */
-/* 下载卡片在 theme/components/DownloadCard.vue 与 DownloadRow.vue，这里只管页面框架 */
+/* ── Download landing page /download-home ─────────────────────────── */
+/* Page frame only; the cards are in theme/components/DownloadCard.vue and DownloadRow.vue */
 
 .dl-home {
   position: fixed;
@@ -168,7 +168,7 @@
   .dl-foot .dl-lang { margin-left: 0; width: 100%; }
 }
 
-/* ── /download 详情页 ─────────────────────────────────── */
+/* ── Details page /download ─────────────────────────────────── */
 
 .vp-doc .dl-table code {
   word-break: break-all;

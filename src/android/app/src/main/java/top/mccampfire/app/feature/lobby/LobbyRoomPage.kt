@@ -1,6 +1,6 @@
 package top.mccampfire.app.feature.lobby
 
-import com.zeroui.kit.components.AccentBanner
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zeroui.kit.components.AccentBanner
 import com.zeroui.kit.components.ArrowPreference
 import com.zeroui.kit.components.ButtonVariant
 import com.zeroui.kit.components.Card
@@ -38,15 +39,21 @@ import com.zeroui.kit.components.ConfirmDialog
 import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.ListRow
 import com.zeroui.kit.components.Text
-import com.zeroui.kit.components.TextButton
 import com.zeroui.kit.components.TextField
+import com.zeroui.kit.motion.ZeroMotion
+import com.zeroui.kit.motion.rememberLastNonNull
 import com.zeroui.kit.theme.ZeroTheme
 import kotlinx.coroutines.launch
 import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
+import top.mccampfire.app.ui.motion.FadingButton
+import top.mccampfire.app.ui.motion.RevealBanner
+import top.mccampfire.app.ui.motion.change
 import top.mccampfire.core.link.RoomCode
+import top.mccampfire.core.lobby.BedrockVersion
 import top.mccampfire.core.lobby.LobbyError
 import top.mccampfire.core.lobby.LobbyException
+import top.mccampfire.core.lobby.LobbyRoom
 
 /** Details of one lobby room with the join and report actions. */
 @Composable
@@ -55,94 +62,25 @@ fun LobbyRoomPage(pad: PaddingValues, roomId: String, onJoin: (RoomCode) -> Unit
     val repository = (context.applicationContext as CampfireApp).container.lobby
     val state by repository.state.collectAsStateWithLifecycle()
     val room = state.list?.rooms?.firstOrNull { it.id == roomId }
-    val scope = rememberCoroutineScope()
-    var password by rememberSaveable { mutableStateOf("") }
-    var joining by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
+    val known = rememberLastNonNull(room)
     var confirmReport by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val transform = change(ZeroMotion::fadeThrough)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(pad)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (room == null) {
-            AccentBanner(text = stringResource(R.string.lobby_gone))
-            return@Column
-        }
-        Card(contentPadding = PaddingValues(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RoomIcon(room, 64.dp)
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = room.title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(6.dp))
-                    RoomBadges(room)
-                }
+    AnimatedContent(room != null, Modifier.fillMaxSize(), transitionSpec = { transform }, label = "room") { listed ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(pad)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (listed && known != null) {
+                RoomDetails(known, join = { password -> onJoin(repository.join(known.id, password)) }, onReport = { confirmReport = true })
+            } else {
+                AccentBanner(text = stringResource(R.string.lobby_gone))
             }
-            if (room.description.isNotBlank()) {
-                Spacer(Modifier.height(12.dp))
-                Text(text = room.description, fontSize = 14.sp, color = ZeroTheme.colors.contentMuted)
-            }
-        }
-        ListCard {
-            if (room.host.isNotBlank()) ListRow(title = stringResource(R.string.lobby_host_label), summary = room.host)
-            if (room.map.isNotBlank()) ListRow(title = stringResource(R.string.lobby_map_label), summary = room.map)
-            ListRow(title = stringResource(R.string.lobby_players_label), summary = playersText(room))
-            val region = listOf(room.country, room.region).filter { it.isNotBlank() }.joinToString(" ")
-            if (region.isNotBlank()) ListRow(title = stringResource(R.string.lobby_region_label), summary = region)
-        }
-        if (room.locked) {
-            Card(contentPadding = PaddingValues(16.dp)) {
-                TextField(
-                    value = password,
-                    onValueChange = { if (it.length <= 64) password = it },
-                    label = stringResource(R.string.lobby_password_hint),
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-        problem?.let { AccentBanner(text = it, danger = true) }
-        val passwordEmpty = stringResource(R.string.lobby_password_empty)
-        val texts = LobbyTexts(
-            gone = stringResource(R.string.lobby_gone),
-            wrongPassword = stringResource(R.string.lobby_wrong_password),
-            tooMany = stringResource(R.string.lobby_too_many),
-            dailyQuota = stringResource(R.string.service_daily_quota),
-            closed = stringResource(R.string.lobby_closed),
-            network = stringResource(R.string.lobby_error),
-        )
-        TextButton(
-            text = stringResource(R.string.lobby_join),
-            enabled = !joining,
-            variant = ButtonVariant.Primary,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                if (room.locked && password.isBlank()) {
-                    problem = passwordEmpty
-                    return@TextButton
-                }
-                joining = true
-                problem = null
-                scope.launch {
-                    try {
-                        onJoin(repository.join(room.id, password.takeIf { room.locked }))
-                    } catch (e: LobbyException) {
-                        problem = texts.of(e.kind)
-                    } finally {
-                        joining = false
-                    }
-                }
-            },
-        )
-        ListCard {
-            ArrowPreference(title = stringResource(R.string.lobby_report), onClick = { confirmReport = true })
         }
     }
 
@@ -169,6 +107,94 @@ fun LobbyRoomPage(pad: PaddingValues, roomId: String, onJoin: (RoomCode) -> Unit
                 }
             },
         )
+    }
+}
+
+/** What is known about a [room], with the actions; [join] gets the typed password. */
+@Composable
+private fun RoomDetails(room: LobbyRoom, join: suspend (String?) -> Unit, onReport: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var password by rememberSaveable { mutableStateOf("") }
+    var joining by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    Card(contentPadding = PaddingValues(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoomIcon(room, 64.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = room.title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                RoomBadges(room)
+            }
+        }
+        if (room.description.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(text = room.description, fontSize = 14.sp, color = ZeroTheme.colors.contentMuted)
+        }
+    }
+    ListCard {
+        if (room.host.isNotBlank()) ListRow(title = stringResource(R.string.lobby_host_label), summary = room.host)
+        if (room.map.isNotBlank()) ListRow(title = stringResource(R.string.lobby_map_label), summary = room.map)
+        ListRow(title = stringResource(R.string.lobby_players_label), summary = playersText(room))
+        val region = listOf(room.country, room.region).filter { it.isNotBlank() }.joinToString(" ")
+        if (region.isNotBlank()) ListRow(title = stringResource(R.string.lobby_region_label), summary = region)
+    }
+    if (room.locked) {
+        Card(contentPadding = PaddingValues(16.dp)) {
+            TextField(
+                value = password,
+                onValueChange = { if (it.length <= 64) password = it },
+                label = stringResource(R.string.lobby_password_hint),
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    if (BedrockVersion.of(room.version) != null) {
+        AccentBanner(text = stringResource(R.string.lobby_tip_bedrock, versionText(room)))
+    }
+    val passwordEmpty = stringResource(R.string.lobby_password_empty)
+    val texts = LobbyTexts(
+        gone = stringResource(R.string.lobby_gone),
+        wrongPassword = stringResource(R.string.lobby_wrong_password),
+        tooMany = stringResource(R.string.lobby_too_many),
+        dailyQuota = stringResource(R.string.service_daily_quota),
+        closed = stringResource(R.string.lobby_closed),
+        network = stringResource(R.string.lobby_error),
+    )
+
+    fun submit() {
+        if (room.locked && password.isBlank()) {
+            problem = passwordEmpty
+            return
+        }
+        joining = true
+        problem = null
+        scope.launch {
+            try {
+                join(password.takeIf { room.locked })
+            } catch (e: LobbyException) {
+                problem = texts.of(e.kind)
+            } finally {
+                joining = false
+            }
+        }
+    }
+
+    Column {
+        RevealBanner(problem, Modifier.padding(bottom = 12.dp))
+        FadingButton(
+            text = stringResource(R.string.lobby_join),
+            onClick = ::submit,
+            enabled = !joining,
+            variant = ButtonVariant.Primary,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    ListCard {
+        ArrowPreference(title = stringResource(R.string.lobby_report), onClick = onReport)
     }
 }
 

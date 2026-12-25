@@ -1,55 +1,86 @@
 package top.mccampfire.app
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.lifecycle.compose.LifecycleResumeEffect
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.zeroui.kit.components.ZeroPageFrame
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zeroui.kit.components.readablePadding
 import com.zeroui.kit.motion.ZeroMotion
+import com.zeroui.kit.navigation.PageTransition
 import com.zeroui.kit.navigation.ZeroNavHost
 import com.zeroui.kit.navigation.page
 import com.zeroui.kit.navigation.pushUnique
-import com.zeroui.kit.navigation.PageTransition
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import top.mccampfire.app.feature.forum.ForumDraftsPage
+import top.mccampfire.app.feature.forum.ForumNewPage
+import top.mccampfire.app.feature.forum.ForumPostPage
+import top.mccampfire.app.feature.forum.ForumSavedPage
+import top.mccampfire.app.feature.forum.ForumStaffPage
+import top.mccampfire.app.feature.friends.ChatPage
+import top.mccampfire.app.feature.friends.FriendAddPage
+import top.mccampfire.app.feature.friends.FriendOptionsPage
+import top.mccampfire.app.feature.friends.FriendRequestsPage
+import top.mccampfire.app.feature.friends.GroupInfoPage
+import top.mccampfire.app.feature.friends.GroupInvitePage
+import top.mccampfire.app.feature.linksettings.AllowlistPage
+import top.mccampfire.app.feature.linksettings.DiagnosticsPage
+import top.mccampfire.app.feature.linksettings.GameFoldersPage
+import top.mccampfire.app.feature.linksettings.LinkLogPage
+import top.mccampfire.app.feature.linksettings.NodesPage
+import top.mccampfire.app.feature.lobby.LobbyPublishPage
+import top.mccampfire.app.feature.lobby.LobbyRoomPage
 import top.mccampfire.app.feature.main.MainScreen
+import top.mccampfire.app.feature.room.HostPage
+import top.mccampfire.app.feature.room.JoinPage
+import top.mccampfire.app.feature.room.RoomPage
+import top.mccampfire.app.feature.room.RoomSettingsPage
 import top.mccampfire.app.feature.settings.AboutPage
-import top.mccampfire.app.feature.support.SupportPage
+import top.mccampfire.app.feature.settings.AccountOverlayHost
+import top.mccampfire.app.feature.settings.AccountPage
 import top.mccampfire.app.feature.settings.AppSettingsPage
 import top.mccampfire.app.feature.settings.ContributorsPage
 import top.mccampfire.app.feature.settings.GlassIntensityPage
 import top.mccampfire.app.feature.settings.HomeBackgroundPage
 import top.mccampfire.app.feature.settings.LicensesPage
+import top.mccampfire.app.feature.settings.LocalAppController
 import top.mccampfire.app.feature.settings.NavTabsPage
 import top.mccampfire.app.feature.settings.ThemeSettingsPage
+import top.mccampfire.app.feature.setup.AppearanceSetup
+import top.mccampfire.app.feature.support.SupportPage
 import top.mccampfire.app.feature.welcome.WelcomeScreen
+import top.mccampfire.app.friends.FriendNotifier
 import top.mccampfire.app.navigation.AppRoute
-import top.mccampfire.app.feature.room.HostPage
-import top.mccampfire.app.feature.linksettings.AllowlistPage
-import top.mccampfire.app.feature.linksettings.DiagnosticsPage
-import top.mccampfire.app.feature.linksettings.GameFoldersPage
-import top.mccampfire.app.feature.linksettings.LinkLogPage
-import top.mccampfire.app.feature.room.RoomSettingsPage
-import top.mccampfire.app.feature.linksettings.NodesPage
-import top.mccampfire.app.feature.room.JoinPage
-import top.mccampfire.app.feature.room.RoomPage
-import top.mccampfire.app.feature.lobby.LobbyPublishPage
-import top.mccampfire.app.feature.lobby.LobbyRoomPage
-import androidx.compose.ui.platform.LocalContext
+import top.mccampfire.app.navigation.chatId
+import top.mccampfire.app.navigation.pageSwap
+import top.mccampfire.app.navigation.rememberPageSwap
+import top.mccampfire.app.ui.glass.PageFrame
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.nav.core.NavController
 import top.yukonga.miuix.kmp.nav.core.rememberNavController
-import kotlinx.coroutines.launch
 
-/** Chooses between the welcome flow and the main navigation graph. */
+/** What the app shows at its root. */
+private enum class RootStage { Welcome, Look, Main }
+
+/** Chooses between the welcome flow, the appearance setup and the main navigation graph. */
 @Composable
-fun AppRoot(welcomeCompleted: Boolean, pageTransition: PageTransition) {
+fun AppRoot(welcomeCompleted: Boolean, lookChosen: Boolean, pageTransition: PageTransition) {
     val context = LocalContext.current
     var permitted by remember { mutableStateOf(requiredPermissionsGranted(context)) }
     LifecycleResumeEffect(Unit) {
@@ -57,11 +88,19 @@ fun AppRoot(welcomeCompleted: Boolean, pageTransition: PageTransition) {
         onPauseOrDispose { }
     }
     AnimatedContent(
-        targetState = welcomeCompleted && permitted,
+        targetState = when {
+            !welcomeCompleted || !permitted -> RootStage.Welcome
+            !lookChosen -> RootStage.Look
+            else -> RootStage.Main
+        },
         transitionSpec = { ZeroMotion.crossFade() },
         label = "appRoot",
-    ) { completed ->
-        if (completed) AppNavGraph(pageTransition) else WelcomeScreen()
+    ) { stage ->
+        when (stage) {
+            RootStage.Welcome -> WelcomeScreen()
+            RootStage.Look -> AppearanceSetup(onDone = LocalAppController.current::finishSetup)
+            RootStage.Main -> AccountOverlayHost { AppNavGraph(pageTransition) }
+        }
     }
 }
 
@@ -76,8 +115,40 @@ private fun requiredPermissionsGranted(context: android.content.Context): Boolea
 @Composable
 private fun AppNavGraph(pageTransition: PageTransition) {
     val controller = rememberNavController<AppRoute>(AppRoute.Main)
+    val swap = rememberPageSwap(controller)
+    val friends = (LocalContext.current.applicationContext as CampfireApp).container.friends
+    val target by friends.target.collectAsStateWithLifecycle()
+    LaunchedEffect(target) {
+        val wanted = target ?: return@LaunchedEffect
+        friends.openTarget(null)
+        when (wanted) {
+            FriendNotifier.TargetRequests -> controller.pushUnique(AppRoute.FriendRequests)
+            FriendNotifier.TargetFriends -> Unit
+            else -> {
+                val others = controller.backStack.takeLastWhile { page -> (page as? AppRoute)?.chatId.let { it != null && it != wanted } }
+                if (others.size == 1) {
+                    swap.replaceTop(AppRoute.FriendChat(wanted))
+                } else {
+                    repeat(others.size) { controller.pop() }
+                    controller.openChat(wanted)
+                }
+            }
+        }
+    }
+    val groups by remember(friends) { friends.state.map { it.groupChats }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(remember(friends) { friends.state.value.groupChats })
+    val former by remember(friends) { friends.state.map { ui -> ui.former.map { it.id } }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(emptyList())
+    var known by remember { mutableStateOf(groups) }
+    LaunchedEffect(groups, former) {
+        val gone = known - groups.toSet()
+        known = groups
+        while ((controller.backStack.lastOrNull() as? AppRoute)?.chatId in gone) controller.pop()
+        while ((controller.backStack.lastOrNull() as? AppRoute).let { it !is AppRoute.FriendChat && it?.chatId in former }) controller.pop()
+    }
     ZeroNavHost(
         controller = controller,
+        modifier = Modifier.pageSwap(swap, pageTransition),
         transition = pageTransition,
     ) {
         page<AppRoute.Main>(controller) {
@@ -93,8 +164,7 @@ private fun AppNavGraph(pageTransition: PageTransition) {
                     pad = padding,
                     onJoin = { code ->
                         link.join(code)
-                        controller.pop()
-                        controller.pushUnique(AppRoute.Room)
+                        swap.replaceTop(AppRoute.Room)
                     },
                 )
             }
@@ -106,8 +176,11 @@ private fun AppNavGraph(pageTransition: PageTransition) {
                     pad = padding,
                     onHost = { port ->
                         link.host(port)
-                        controller.pop()
-                        controller.pushUnique(AppRoute.Room)
+                        swap.replaceTop(AppRoute.Room)
+                    },
+                    onHostBedrock = {
+                        link.hostBedrock()
+                        swap.replaceTop(AppRoute.Room)
                     },
                 )
             }
@@ -153,6 +226,69 @@ private fun AppNavGraph(pageTransition: PageTransition) {
         page<AppRoute.Diagnostics>(controller) {
             SettingsPage(controller, R.string.diag_title) { padding -> DiagnosticsPage(padding) }
         }
+        page<AppRoute.FriendChat>(controller) { route ->
+            ChatPage(
+                peer = route.id,
+                onBack = { controller.pop() },
+                onInfo = { controller.pushUnique(AppRoute.GroupInfo(route.id)) },
+                onRoom = { controller.pushUnique(AppRoute.Room) },
+            )
+        }
+        page<AppRoute.GroupNew>(controller) {
+            SettingsPage(controller, R.string.groups_new) { padding ->
+                GroupInvitePage(padding, group = null, onDone = { group -> swap.replaceTop(AppRoute.FriendChat(group)) })
+            }
+        }
+        page<AppRoute.GroupInvite>(controller) { route ->
+            val context = LocalContext.current
+            SettingsPage(controller, R.string.groups_choose) { padding ->
+                GroupInvitePage(padding, group = route.id, onDone = {
+                    Toast.makeText(context, R.string.groups_invited, Toast.LENGTH_SHORT).show()
+                    controller.pop()
+                })
+            }
+        }
+        page<AppRoute.GroupInfo>(controller) { route ->
+            val snackbar = remember { SnackbarHostState() }
+            val scope = rememberCoroutineScope()
+            SettingsPage(controller, R.string.groups_info, snackbar) { padding ->
+                GroupInfoPage(
+                    pad = padding,
+                    id = route.id,
+                    onInvite = { controller.pushUnique(AppRoute.GroupInvite(route.id)) },
+                    onChat = { peer -> controller.openChat(peer) },
+                    toast = { message -> scope.launch { snackbar.showSnackbar(message) } },
+                )
+            }
+        }
+        page<AppRoute.FriendAdd>(controller) {
+            SettingsPage(controller, R.string.friends_add) { padding ->
+                FriendAddPage(padding, onChat = { peer -> swap.replaceTop(AppRoute.FriendChat(peer)) })
+            }
+        }
+        page<AppRoute.FriendRequests>(controller) {
+            SettingsPage(controller, R.string.groups_pending) { padding -> FriendRequestsPage(padding) }
+        }
+        page<AppRoute.FriendOptions>(controller) {
+            SettingsPage(controller, R.string.friends_options) { padding -> FriendOptionsPage(padding) }
+        }
+        page<AppRoute.ForumPost>(controller) { route -> ForumPostPage(route.id, onBack = { controller.pop() }, onOpenGroup = { controller.openChat(it) }) }
+        page<AppRoute.ForumDrafts>(controller) {
+            ForumDraftsPage(onBack = { controller.pop() }, onOpen = { controller.pushUnique(AppRoute.ForumNew(it)) })
+        }
+        page<AppRoute.ForumSaved>(controller) {
+            ForumSavedPage(onBack = { controller.pop() }, onOpen = { controller.pushUnique(AppRoute.ForumPost(it)) })
+        }
+        page<AppRoute.ForumStaff>(controller) {
+            ForumStaffPage(onBack = { controller.pop() }, onOpen = { controller.pushUnique(AppRoute.ForumPost(it)) })
+        }
+        page<AppRoute.ForumNew>(controller) { route ->
+            ForumNewPage(
+                id = route.draft,
+                onBack = { controller.pop() },
+                onDone = { post -> swap.replaceTop(AppRoute.ForumPost(post)) },
+            )
+        }
         page<AppRoute.LobbyRoom>(controller) { route ->
             val link = (LocalContext.current.applicationContext as CampfireApp).container.link
             val snackbar = remember { SnackbarHostState() }
@@ -163,8 +299,7 @@ private fun AppNavGraph(pageTransition: PageTransition) {
                     roomId = route.id,
                     onJoin = { code ->
                         link.join(code)
-                        controller.pop()
-                        controller.pushUnique(AppRoute.Room)
+                        swap.replaceTop(AppRoute.Room)
                     },
                     toast = { message -> scope.launch { snackbar.showSnackbar(message) } },
                 )
@@ -175,6 +310,11 @@ private fun AppNavGraph(pageTransition: PageTransition) {
         }
         page<AppRoute.LinkLog>(controller) {
             SettingsPage(controller, R.string.link_log) { padding -> LinkLogPage(padding) }
+        }
+        page<AppRoute.Account>(controller) {
+            SettingsPage(controller, R.string.account_page) { padding ->
+                AccountPage(padding, onSignedOut = { controller.pop() })
+            }
         }
         page<AppRoute.AppSettings>(controller) {
             SettingsPage(controller, R.string.app_settings) { padding ->
@@ -233,6 +373,12 @@ private fun AppNavGraph(pageTransition: PageTransition) {
     }
 }
 
+/** Shows the chat of [peer], going back to it when it is already open. */
+private fun NavController.openChat(peer: String) {
+    val route = AppRoute.FriendChat(peer)
+    if (route in backStack) while (backStack.lastOrNull() != route) pop() else pushUnique(route)
+}
+
 @Composable
 private fun SettingsPage(
     controller: NavController,
@@ -240,11 +386,12 @@ private fun SettingsPage(
     snackbar: SnackbarHostState? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    ZeroPageFrame(
+    PageFrame(
         title = stringResource(titleRes),
         onBack = { controller.pop() },
         bottomInset = 96.dp,
         snackbarHost = { if (snackbar != null) SnackbarHost(snackbar) },
-        content = content,
-    )
+    ) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize()) { content(readablePadding(padding, maxWidth)) }
+    }
 }

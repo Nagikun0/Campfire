@@ -3,19 +3,23 @@ package top.mccampfire.app.feature.room
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,45 +29,51 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.zeroui.kit.components.AccentBanner
 import com.zeroui.kit.components.ArrowPreference
 import com.zeroui.kit.components.Badge
 import com.zeroui.kit.components.ButtonVariant
-import com.zeroui.kit.components.Card
 import com.zeroui.kit.components.ConfirmDialog
-import com.zeroui.kit.components.Icon
 import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.ListRow
-import com.zeroui.kit.components.LoadingIndicator
+import com.zeroui.kit.components.ManagedBottomSheet
 import com.zeroui.kit.components.SectionTitle
 import com.zeroui.kit.components.SwitchPreference
-import com.zeroui.kit.components.Text
 import com.zeroui.kit.components.TextButton
-import com.zeroui.kit.theme.ZeroTheme
+import com.zeroui.kit.motion.Reveal
+import com.zeroui.kit.motion.rememberLastNonNull
 import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
 import top.mccampfire.app.feature.linksettings.allowlistSummary
 import top.mccampfire.app.feature.lobby.publishSummary
-import top.mccampfire.app.link.playerHeadSlot
 import top.mccampfire.app.feature.settings.LocalAppController
 import top.mccampfire.app.feature.settings.observe
-import top.mccampfire.core.link.room.RoomInfo
+import top.mccampfire.app.link.playerHeadSlot
+import top.mccampfire.app.ui.Mark
+import top.mccampfire.app.ui.StatusMark
+import top.mccampfire.app.ui.StatusRow
+import top.mccampfire.app.ui.camp.CampIcon
+import top.mccampfire.app.ui.camp.CampIconSlot
+import top.mccampfire.app.ui.camp.PlayerFace
+import top.mccampfire.app.ui.motion.FadingBanner
+import top.mccampfire.app.ui.motion.FadingText
+import top.mccampfire.app.ui.motion.RevealRows
+import top.mccampfire.app.ui.motion.change
+import top.mccampfire.app.ui.motion.popping
+import top.mccampfire.core.link.GameEdition
 import top.mccampfire.core.link.LinkError
 import top.mccampfire.core.link.LinkRole
-import top.mccampfire.core.link.runtime.NatKind
-import com.zeroui.kit.components.ManagedBottomSheet
 import top.mccampfire.core.link.LinkSession
 import top.mccampfire.core.link.LinkStage
 import top.mccampfire.core.link.LinkState
 import top.mccampfire.core.link.LinkStep
+import top.mccampfire.core.link.bedrock.BedrockWorld
 import top.mccampfire.core.link.room.PlayerKind
 import top.mccampfire.core.link.room.PlayerProfile
+import top.mccampfire.core.link.room.RoomInfo
+import top.mccampfire.core.link.runtime.NatKind
 
 private val CardModifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
 
@@ -97,80 +107,112 @@ fun RoomPage(
         if (state.stage == LinkStage.Idle) onBack()
     }
 
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = pad) {
-        when (state.stage) {
-            LinkStage.Working -> progress(state, onCancel = link::stop)
-            LinkStage.Ready -> if (state.role == LinkRole.Host) {
-                hosted(
-                    state = state,
-                    onCopy = { text ->
-                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Campfire", text))
-                        toast(copiedText)
-                    },
-                    onShare = {
-                        val send = Intent(Intent.ACTION_SEND)
-                            .setType("text/plain")
-                            .putExtra(Intent.EXTRA_TEXT, shareText)
-                        context.startActivity(Intent.createChooser(send, shareTitle))
-                    },
-                    onPlayer = { removing = it },
-                    onClose = { confirmLeave = true },
-                    showSkins = prefs.showSkins,
-                    tools = {
-                        ArrowPreference(
-                            title = stringResource(R.string.room_settings),
-                            summary = roomSummary(state.room),
-                            onClick = onRoomSettings,
+    var drawn by remember { mutableStateOf(state) }
+    if (state.stage != LinkStage.Idle && state != drawn) drawn = state
+    val transform = change(::stageChange)
+    val copy: (String) -> Unit = { text ->
+        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Campfire", text))
+        toast(copiedText)
+    }
+    val voiceTile: @Composable () -> Unit = { CampIconSlot(CampIcon.Speaker) }
+    val diagnosticsTile: @Composable () -> Unit = { CampIconSlot(CampIcon.Lantern) }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(pad),
+    ) {
+        RoomScene(
+            state = drawn,
+            onCopy = copy,
+            onShare = {
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, shareText)
+                context.startActivity(Intent.createChooser(send, shareTitle))
+            },
+            modifier = CardModifier,
+        )
+        AnimatedContent(
+            targetState = drawn,
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = { transform },
+            contentKey = { it.stage to it.role },
+            label = "stage",
+        ) { state ->
+            Column(Modifier.fillMaxWidth()) {
+                when (state.stage) {
+                    LinkStage.Working -> WorkingRows(state, onCancel = link::stop)
+                    LinkStage.Ready -> if (state.role == LinkRole.Host) {
+                        HostedRows(
+                            state = state,
+                            onPlayer = { removing = it },
+                            onClose = { confirmLeave = true },
+                            showSkins = prefs.showSkins,
+                            tools = {
+                                StatusRow(
+                                    title = stringResource(R.string.room_settings),
+                                    summary = roomSummary(state.room),
+                                    startAction = { CampIconSlot(CampIcon.Bench) },
+                                    opens = true,
+                                    onClick = onRoomSettings,
+                                )
+                                if (publisher.available) {
+                                    StatusRow(
+                                        title = stringResource(R.string.lobby_publish),
+                                        summary = publishSummary(publish),
+                                        startAction = { CampIconSlot(CampIcon.Flag) },
+                                        opens = true,
+                                        onClick = onLobbyPublish,
+                                    )
+                                }
+                                SwitchPreference(
+                                    title = stringResource(R.string.allowlist),
+                                    summary = allowlistSummary(prefs.allowlistOnly, prefs.allowlist.size),
+                                    startAction = { CampIconSlot(CampIcon.Key) },
+                                    checked = prefs.allowlistOnly,
+                                    onCheckedChange = { on -> if (on) confirmAllowlist = true else link.setAllowlistOnly(false) },
+                                )
+                                if (state.edition == GameEdition.Java) VoiceRow(onFolders = onGameFolders, startAction = voiceTile)
+                                StatusRow(
+                                    title = stringResource(R.string.diag_title),
+                                    summary = stringResource(R.string.room_connections, state.directCount, state.relayCount) + " · " + nodesText(state.connectedNodes),
+                                    startAction = diagnosticsTile,
+                                    opens = true,
+                                    onClick = onDiagnostics,
+                                )
+                            },
                         )
-                        if (publisher.available) {
-                            ArrowPreference(
-                                title = stringResource(R.string.lobby_publish),
-                                summary = publishSummary(publish),
-                                onClick = onLobbyPublish,
-                            )
-                        }
-                        SwitchPreference(
-                            title = stringResource(R.string.allowlist),
-                            summary = allowlistSummary(prefs.allowlistOnly, prefs.allowlist.size),
-                            checked = prefs.allowlistOnly,
-                            onCheckedChange = { on -> if (on) confirmAllowlist = true else link.setAllowlistOnly(false) },
+                    } else {
+                        JoinedRows(
+                            state = state,
+                            onCopy = copy,
+                            onLeave = { confirmLeave = true },
+                            showSkins = prefs.showSkins,
+                            tools = {
+                                if (state.edition == GameEdition.Java) VoiceRow(onFolders = onGameFolders, startAction = voiceTile)
+                                StatusRow(
+                                    title = stringResource(R.string.diag_title),
+                                    summary = stringResource(if (state.hostPeer?.isDirect == true) R.string.diag_host_direct else R.string.diag_host_relayed) +
+                                        " · " + nodesText(state.connectedNodes),
+                                    startAction = diagnosticsTile,
+                                    opens = true,
+                                    onClick = onDiagnostics,
+                                )
+                            },
                         )
-                        VoiceRow(onFolders = onGameFolders)
-                        ArrowPreference(
-                            title = stringResource(R.string.diag_title),
-                            summary = stringResource(R.string.room_connections, state.directCount, state.relayCount) + " · " + nodesText(state.connectedNodes),
-                            onClick = onDiagnostics,
-                        )
-                    },
-                )
-            } else joined(
-                state = state,
-                onCopy = { text ->
-                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Campfire", text))
-                    toast(copiedText)
-                },
-                onLeave = { confirmLeave = true },
-                showSkins = prefs.showSkins,
-                tools = {
-                    VoiceRow(onFolders = onGameFolders)
-                    ArrowPreference(
-                        title = stringResource(R.string.diag_title),
-                        summary = stringResource(if (state.hostPeer?.isDirect == true) R.string.diag_host_direct else R.string.diag_host_relayed) +
-                            " · " + nodesText(state.connectedNodes),
-                        onClick = onDiagnostics,
+                    }
+                    LinkStage.Failed -> FailedRows(
+                        onRetry = { state.code?.let(link::join) },
+                        onBack = {
+                            link.dismissFailure()
+                            onBack()
+                        },
+                        onOpenLog = onOpenLog,
                     )
-                },
-            )
-            LinkStage.Failed -> failure(
-                state = state,
-                onRetry = { state.code?.let(link::join) },
-                onBack = {
-                    link.dismissFailure()
-                    onBack()
-                },
-                onOpenLog = onOpenLog,
-            )
-            LinkStage.Idle -> Unit
+                    LinkStage.Idle -> Unit
+                }
+            }
         }
     }
 
@@ -210,119 +252,120 @@ fun RoomPage(
     }
 }
 
-private fun LazyListScope.progress(state: LinkState, onCancel: () -> Unit) {
-    item {
-        ListCard(CardModifier) {
-            val steps = if (state.role == LinkRole.Host) {
-                listOf(LinkStep.World to R.string.room_step_world, LinkStep.Network to R.string.room_step_network)
-            } else {
-                listOf(LinkStep.Network to R.string.room_step_network, LinkStep.FindHost to R.string.room_step_find_host, LinkStep.Enter to R.string.room_step_enter)
-            }
-            val current = steps.indexOfFirst { it.first == state.step }
-            steps.forEachIndexed { index, (step, label) ->
-                ListRow(
-                    title = stringResource(label),
-                    summary = when {
-                        index != current -> null
-                        step == LinkStep.FindHost -> findHostSummary(state)
-                        step == LinkStep.World && state.gamePort > 0 -> stringResource(R.string.room_world_port_waiting, state.gamePort)
-                        step == LinkStep.World -> stringResource(R.string.room_world_waiting)
-                        else -> null
-                    },
-                    endActions = { StepMark(done = index < current, active = index == current) },
-                )
-            }
+/** Fades the old stage out, then lets the new one rise into place. */
+private fun stageChange() = ContentTransform(
+    targetContentEnter = fadeIn(tween(240, delayMillis = 100)) + slideInVertically(tween(340, delayMillis = 100, easing = FastOutSlowInEasing)) { it / 24 },
+    initialContentExit = fadeOut(tween(120)),
+    sizeTransform = null,
+)
+
+/** The steps on the way into the room. */
+@Composable
+private fun WorkingRows(state: LinkState, onCancel: () -> Unit) {
+    val bedrock = state.edition == GameEdition.Bedrock
+    val steps = if (state.role == LinkRole.Host) listOf(LinkStep.World, LinkStep.Network) else listOf(LinkStep.Network, LinkStep.FindHost, LinkStep.Enter)
+    val current = steps.indexOf(state.step)
+    ListCard(CardModifier) {
+        steps.forEachIndexed { index, step ->
+            StatusRow(
+                title = stringResource(stepLabel(step, bedrock)),
+                summary = null,
+                startAction = { CampIconSlot(stepIcon(step), Modifier.popping(index == current), lit = index <= current) },
+                endActions = { StatusMark(if (index < current) Mark.Done else if (index == current) Mark.Busy else Mark.None) },
+            )
         }
     }
-    item {
-        ListCard(CardModifier) { ArrowPreference(title = stringResource(R.string.room_cancel), onClick = onCancel) }
-    }
+    TextButton(
+        text = stringResource(R.string.room_cancel),
+        onClick = onCancel,
+        modifier = CardModifier.fillMaxWidth(),
+    )
+}
+
+private fun stepIcon(step: LinkStep): CampIcon = when (step) {
+    LinkStep.World -> CampIcon.World
+    LinkStep.Network -> CampIcon.Machine
+    LinkStep.FindHost -> CampIcon.Map
+    LinkStep.Enter -> CampIcon.Door
 }
 
 @Composable
-private fun findHostSummary(state: LinkState): String {
-    val seconds = stringResource(R.string.room_searching, (state.searchMillis / 1000).toInt())
-    return if (state.connectedNodes >= 0) seconds + " · " + stringResource(R.string.room_nodes, state.connectedNodes) else seconds
-}
-
-@Composable
-private fun StepMark(done: Boolean, active: Boolean) {
-    when {
-        active -> LoadingIndicator(size = 20.dp)
-        done -> Icon(
-            painter = painterResource(R.drawable.ic_check_circle),
-            contentDescription = null,
-            tint = ZeroTheme.colors.success,
-            modifier = Modifier.size(22.dp),
-        )
-        else -> Spacer(Modifier.size(22.dp))
-    }
-}
-
-private fun LazyListScope.joined(
+private fun JoinedRows(
     state: LinkState,
     onCopy: (String) -> Unit,
     onLeave: () -> Unit,
     showSkins: Boolean,
     tools: @Composable ColumnScope.() -> Unit,
 ) {
-    val host = state.players.firstOrNull { it.kind == PlayerKind.Host }
-    item {
-        Card(modifier = CardModifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp)) {
-            Text(
-                text = state.room?.name?.ifBlank { null } ?: host?.name ?: state.code?.code.orEmpty(),
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(text = state.code?.code.orEmpty(), fontSize = 14.sp, color = ZeroTheme.colors.contentMuted)
-            state.room?.notice?.takeIf { it.isNotBlank() }?.let { notice ->
-                Spacer(Modifier.height(12.dp))
-                AccentBanner(text = notice, compact = true)
-            }
-        }
-    }
-    item {
-        val address = "127.0.0.1:${state.gamePort}"
-        ListCard(CardModifier) {
+    val bedrock = state.edition == GameEdition.Bedrock
+    val address = "127.0.0.1:${state.gamePort}"
+    ListCard(CardModifier) {
+        if (bedrock) {
+            WorldRow(state.world)
+        } else {
             ArrowPreference(
                 title = stringResource(R.string.room_local_address),
                 summary = address,
+                startAction = { CampIconSlot(CampIcon.World) },
                 onClick = { onCopy(address) },
             )
-            state.hostPeer?.let { peer ->
-                ListRow(
-                    title = stringResource(R.string.room_connection),
-                    summary = connectionText(peer.isDirect, peer.latencyMs, peer.lossPercent),
-                )
-            }
+        }
+        val peer = rememberLastNonNull(state.hostPeer)
+        Reveal(state.hostPeer != null) {
+            if (peer != null) ListRow(
+                title = stringResource(R.string.room_connection),
+                summary = connectionText(peer.isDirect, peer.latencyMs, peer.lossPercent),
+                startAction = { CampIconSlot(CampIcon.Link) },
+            )
         }
     }
-    item {
-        AccentBanner(
-            text = stringResource(R.string.room_enter_hint) + "\n\n" + stringResource(R.string.room_direct_hint),
-            modifier = CardModifier,
+    FadingBanner(
+        text = if (bedrock) {
+            stringResource(R.string.room_enter_hint_bedrock, state.worldEntry)
+        } else {
+            stringResource(R.string.room_enter_hint) + "\n\n" + stringResource(R.string.room_direct_hint)
+        },
+        modifier = CardModifier,
+    )
+    FadingText(stringResource(R.string.room_players, state.players.size)) { SectionTitle(it) }
+    ListCard(CardModifier) {
+        RevealRows(state.players, keyOf = { it.machineId }) { player -> PlayerRow(player, playerSlot(state, player, showSkins)) }
+    }
+    SectionTitle(stringResource(R.string.room_tools))
+    ListCard(CardModifier, content = tools)
+    ListCard(CardModifier) {
+        ArrowPreference(
+            title = stringResource(R.string.room_leave),
+            startAction = { CampIconSlot(CampIcon.Exit) },
+            onClick = onLeave,
         )
-    }
-    item { SectionTitle(stringResource(R.string.room_players, state.players.size)) }
-    item {
-        ListCard(CardModifier) {
-            state.players.forEach { player -> PlayerRow(player, showSkins) }
-        }
-    }
-    item { SectionTitle(stringResource(R.string.room_tools)) }
-    item { ListCard(CardModifier, content = tools) }
-    item {
-        ListCard(CardModifier) { ArrowPreference(title = stringResource(R.string.room_leave), onClick = onLeave) }
     }
 }
 
+/** The face of a player: the one of the game account, or the one of the figure in the camp. */
+private fun playerSlot(state: LinkState, player: PlayerProfile, showSkins: Boolean): @Composable () -> Unit {
+    val head = playerHeadSlot(player, showSkins) ?: { PlayerFace(state.outfits()[player.machineId] ?: 0) }
+    return { Box(Modifier.padding(end = 10.dp).width(38.dp), Alignment.Center) { head() } }
+}
+
+/** Name and version of the world of a Bedrock room. */
 @Composable
-private fun PlayerRow(player: PlayerProfile, showSkins: Boolean) {
+private fun WorldRow(world: BedrockWorld?) {
+    val version = world?.version?.ifEmpty { null }?.let { stringResource(R.string.link_bedrock_version, it) }
+        ?: stringResource(R.string.link_edition_bedrock)
+    StatusRow(
+        title = stringResource(R.string.room_world),
+        summary = listOfNotNull(world?.name?.ifBlank { null }, version).joinToString(" · "),
+        startAction = { CampIconSlot(CampIcon.World) },
+    )
+}
+
+@Composable
+private fun PlayerRow(player: PlayerProfile, face: @Composable () -> Unit) {
     ListRow(
         title = player.name,
         summary = playerSummary(player),
-        startAction = playerHeadSlot(player, showSkins),
+        startAction = face,
         endActions = {
             when (player.kind) {
                 PlayerKind.Host -> Badge(stringResource(R.string.room_host))
@@ -341,37 +384,25 @@ private fun connectionText(direct: Boolean, latency: Double?, loss: Double?): St
     return parts.joinToString(" · ")
 }
 
-private fun LazyListScope.failure(state: LinkState, onRetry: () -> Unit, onBack: () -> Unit, onOpenLog: () -> Unit) {
-    item {
-        Card(modifier = CardModifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp)) {
-            Text(
-                text = stringResource(R.string.room_failed),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = ZeroTheme.colors.danger,
-            )
-            Spacer(Modifier.height(6.dp))
-            val (title, advice) = errorTexts(state.error ?: LinkError.Unexpected, state.errorDetail)
-            Text(text = title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            if (advice != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(text = advice, fontSize = 14.sp, color = ZeroTheme.colors.contentMuted)
-            }
-        }
-    }
-    item {
-        TextButton(
-            text = stringResource(R.string.room_retry),
-            onClick = onRetry,
-            variant = ButtonVariant.Primary,
-            modifier = CardModifier.fillMaxWidth(),
+@Composable
+private fun FailedRows(onRetry: () -> Unit, onBack: () -> Unit, onOpenLog: () -> Unit) {
+    TextButton(
+        text = stringResource(R.string.room_retry),
+        onClick = onRetry,
+        variant = ButtonVariant.Primary,
+        modifier = CardModifier.fillMaxWidth(),
+    )
+    ListCard(CardModifier) {
+        ArrowPreference(
+            title = stringResource(R.string.link_open_log),
+            startAction = { CampIconSlot(CampIcon.Book) },
+            onClick = onOpenLog,
         )
-    }
-    item {
-        ListCard(CardModifier) {
-            ArrowPreference(title = stringResource(R.string.link_open_log), onClick = onOpenLog)
-            ArrowPreference(title = stringResource(R.string.room_back), onClick = onBack)
-        }
+        ArrowPreference(
+            title = stringResource(R.string.room_back),
+            startAction = { CampIconSlot(CampIcon.Door) },
+            onClick = onBack,
+        )
     }
 }
 
@@ -397,65 +428,54 @@ internal fun errorTexts(error: LinkError, detail: String?): Pair<String, String?
         stringResource(R.string.link_error_unexpected, detail ?: error.name) to null
 }
 
-private fun LazyListScope.hosted(
+@Composable
+private fun HostedRows(
     state: LinkState,
-    onCopy: (String) -> Unit,
-    onShare: (String) -> Unit,
     onPlayer: (PlayerProfile) -> Unit,
     onClose: () -> Unit,
     showSkins: Boolean,
     tools: @Composable ColumnScope.() -> Unit,
 ) {
-    val code = state.code?.code.orEmpty()
-    item {
-        Card(modifier = CardModifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp)) {
-            Text(text = stringResource(R.string.room_code_label), fontSize = 14.sp, color = ZeroTheme.colors.contentMuted)
-            Spacer(Modifier.height(4.dp))
-            Text(text = code, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = ZeroTheme.colors.accent)
-            Spacer(Modifier.height(14.dp))
-            TextButton(
-                text = stringResource(R.string.room_copy_code),
-                onClick = { onCopy(code) },
-                variant = ButtonVariant.Primary,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = stringResource(if (state.waitingForWorld) R.string.room_world_silent else R.string.room_host_hint),
-                fontSize = 13.sp,
-                color = if (state.waitingForWorld) ZeroTheme.colors.danger else ZeroTheme.colors.contentMuted,
+    ListCard(CardModifier) {
+        if (state.edition == GameEdition.Bedrock) {
+            WorldRow(state.world)
+        } else {
+            StatusRow(
+                title = stringResource(R.string.room_game_port),
+                summary = state.gamePort.toString(),
+                startAction = { CampIconSlot(CampIcon.World) },
             )
         }
+        StatusRow(
+            title = stringResource(R.string.room_connection),
+            summary = stringResource(R.string.room_connections, state.directCount, state.relayCount),
+            startAction = { CampIconSlot(CampIcon.Link) },
+        )
+        StatusRow(
+            title = stringResource(R.string.room_nat),
+            summary = natText(state.localNat),
+            startAction = { CampIconSlot(CampIcon.Tower) },
+        )
     }
-    item {
-        ListCard(CardModifier) {
-            ArrowPreference(title = stringResource(R.string.room_share_row), onClick = { onShare(code) })
-            ListRow(title = stringResource(R.string.room_game_port), summary = state.gamePort.toString())
-            ListRow(title = stringResource(R.string.room_connection), summary = stringResource(R.string.room_connections, state.directCount, state.relayCount))
-            ListRow(title = stringResource(R.string.room_nat), summary = natText(state.localNat))
-        }
-    }
-    item { SectionTitle(stringResource(R.string.room_players, state.players.size)) }
-    item {
-        ListCard(CardModifier) {
-            state.players.forEach { player ->
-                if (player.kind == PlayerKind.Host) {
-                    PlayerRow(player, showSkins)
-                } else {
-                    ArrowPreference(
-                        title = player.name,
-                        summary = playerSummary(player),
-                        startAction = playerHeadSlot(player, showSkins),
-                        onClick = { onPlayer(player) },
-                    )
-                }
+    FadingText(stringResource(R.string.room_players, state.players.size)) { SectionTitle(it) }
+    ListCard(CardModifier) {
+        RevealRows(state.players, keyOf = { it.machineId }) { player ->
+            val face = playerSlot(state, player, showSkins)
+            if (player.kind == PlayerKind.Host) {
+                PlayerRow(player, face)
+            } else {
+                ArrowPreference(title = player.name, summary = playerSummary(player), startAction = face, onClick = { onPlayer(player) })
             }
         }
     }
-    item { SectionTitle(stringResource(R.string.room_tools)) }
-    item { ListCard(CardModifier, content = tools) }
-    item {
-        ListCard(CardModifier) { ArrowPreference(title = stringResource(R.string.room_close), onClick = onClose) }
+    SectionTitle(stringResource(R.string.room_tools))
+    ListCard(CardModifier, content = tools)
+    ListCard(CardModifier) {
+        ArrowPreference(
+            title = stringResource(R.string.room_close),
+            startAction = { CampIconSlot(CampIcon.Exit) },
+            onClick = onClose,
+        )
     }
 }
 

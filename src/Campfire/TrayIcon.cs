@@ -34,6 +34,7 @@ namespace Campfire
         private string _text = "Campfire";
         private bool _visible;
         private bool _shown;
+        private Action _noticeAction;
 
         public TrayIcon()
         {
@@ -103,10 +104,12 @@ namespace Campfire
             Apply();
         }
 
-        public void ShowNotice(string title, string text)
+        /// <param name="clicked">Runs when the notice is clicked, after the window has opened.</param>
+        public void ShowNotice(string title, string text, Action clicked = null)
         {
             if (!_shown)
                 return;
+            _noticeAction = clicked;
             var data = Data(NifInfo);
             data.Info = text.Length > 255 ? text.Substring(0, 255) : text;
             data.InfoTitle = title.Length > 63 ? title.Substring(0, 63) : title;
@@ -216,6 +219,8 @@ namespace Campfire
                         break;
                     case NinBalloonUserClick:
                         OpenRequested?.Invoke(this, EventArgs.Empty);
+                        _noticeAction?.Invoke();
+                        _noticeAction = null;
                         break;
                 }
                 handled = true;

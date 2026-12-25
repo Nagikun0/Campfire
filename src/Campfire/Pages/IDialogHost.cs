@@ -66,6 +66,21 @@ namespace Campfire.Pages
 
         /// <summary>The chosen entry of <see cref="Options"/>: the one shown first, then the one picked when the dialog closes.</summary>
         public int SelectedOption { get; set; }
+
+        /// <summary>
+        /// Long texts shown one after another in place of <see cref="Message"/>. In each text an empty line separates the
+        /// sections, and the first line of a section is its heading.
+        /// </summary>
+        public System.Collections.Generic.IReadOnlyList<(string Title, string Body)> Documents { get; set; }
+
+        /// <summary>Shows a check box with this text below the message; <c>null</c> shows none.</summary>
+        public string CheckText { get; set; }
+
+        /// <summary>Whether the check box is ticked: the state shown first, then the one chosen when the dialog closes.</summary>
+        public bool IsChecked { get; set; }
+
+        /// <summary>Whether Esc closes the dialog.</summary>
+        public bool CanDismiss { get; set; } = true;
     }
 
     /// <summary>

@@ -1,0 +1,35 @@
+<Window x:Class="Campfire.Pages.CaptchaWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:Campfire.Localization"
+        Title="{loc:Text Account.captcha_title}"
+        Width="380"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        WindowStyle="None"
+        Background="{DynamicResource BrushSurface}"
+        FontFamily="{StaticResource FontMain}"
+        FontSize="13"
+        Foreground="{DynamicResource Brush1}"
+        UseLayoutRounding="True">
+    <Border BorderBrush="{DynamicResource Brush5}" BorderThickness="1">
+        <StackPanel>
+            <Border Height="40" Background="{DynamicResource BrushTitleBar}" MouseLeftButtonDown="Title_MouseLeftButtonDown">
+                <TextBlock Margin="18,0" VerticalAlignment="Center" FontSize="15" FontWeight="Bold"
+                           Foreground="{DynamicResource BrushWhite}" Text="{loc:Text Account.captcha_title}" />
+            </Border>
+            <TextBlock x:Name="Summary" Margin="18,14,18,0" TextWrapping="Wrap" />
+            <Border x:Name="Surface" Height="82" Margin="18,12,18,0" />
+            <StackPanel Margin="18,8,18,16" HorizontalAlignment="Right" Orientation="Horizontal">
+                <Button x:Name="Install" Height="32" MinWidth="88" Style="{StaticResource PclButton}" Visibility="Collapsed"
+                        Content="{loc:Text Account.captcha_install}" Click="Install_Click" />
+                <Button Margin="10,0,0,0" Height="32" MinWidth="88" Style="{StaticResource PclButton}" IsCancel="True"
+                        Content="{loc:Text Account.cancel}" />
+                <Button Margin="10,0,0,0" Height="32" MinWidth="88" Style="{StaticResource PclButtonHighlight}"
+                        Content="{loc:Text Account.retry}" Click="Retry_Click" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

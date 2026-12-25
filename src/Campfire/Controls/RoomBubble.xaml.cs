@@ -1,12 +1,12 @@
 using System;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
 
 namespace Campfire.Controls
 {
@@ -57,9 +57,42 @@ namespace Campfire.Controls
         /// <summary>Fills in the room name, a short status line and the color of the status dot.</summary>
         public void SetRoom(string title, string detail, string brushKey)
         {
-            LabTitle.Text = title ?? "";
-            LabDetail.Text = detail ?? "";
-            DotRoom.SetResourceReference(Shape.FillProperty, brushKey);
+            LinkMotion.SetFill(DotRoom, brushKey);
+            if (LabTitle.Text == (title ?? "") && LabDetail.Text == (detail ?? ""))
+                return;
+            bool play = LinkMotion.CanPlay(PanContent) && !_pressed;
+            double before = ActualWidth;
+            // The bubble keeps its width until all texts are filled in.
+            if (play)
+            {
+                BeginAnimation(WidthProperty, null);
+                Width = before;
+            }
+            LinkMotion.SetText(LabTitle, title);
+            // Another latency is written at once.
+            if (WithoutLatency(LabDetail.Text) == WithoutLatency(detail ?? ""))
+                LabDetail.Text = detail ?? "";
+            else
+                LinkMotion.SetText(LabDetail, detail);
+            if (play)
+                GlideWidth(before);
+        }
+
+        /// <summary>A status line without its second number, which is the latency.</summary>
+        private static string WithoutLatency(string detail) => Regex.Replace(detail, @"^(\D*\d+\D+)[\d.]+", "$1");
+
+        /// <summary>Lets the width of the bubble glide from <paramref name="before"/> to the size its text has now.</summary>
+        private void GlideWidth(double before)
+        {
+            ClearValue(WidthProperty);
+            LabTitle.TextTrimming = LabDetail.TextTrimming = TextTrimming.CharacterEllipsis;
+            UpdateLayout();
+            if (Math.Abs(ActualWidth - before) < 1)
+                return;
+            var glide = new DoubleAnimation(before, ActualWidth, Ms(240)) { EasingFunction = EaseOut, FillBehavior = FillBehavior.Stop };
+            glide.Completed += (sender, e) => LabTitle.TextTrimming = LabDetail.TextTrimming = TextTrimming.CharacterEllipsis;
+            LabTitle.TextTrimming = LabDetail.TextTrimming = TextTrimming.None;
+            BeginAnimation(WidthProperty, glide);
         }
 
         /// <summary>

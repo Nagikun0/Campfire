@@ -10,13 +10,14 @@ namespace Campfire.Link
     /// <summary>A room this computer opened or joined.</summary>
     internal sealed class RoomRecord
     {
-        public RoomRecord(string code, bool host, string title, DateTime lastUsed, bool favorite)
+        public RoomRecord(string code, bool host, string title, DateTime lastUsed, bool favorite, GameEdition edition)
         {
             Code = code;
             IsHost = host;
             Title = title;
             LastUsed = lastUsed;
             IsFavorite = favorite;
+            Edition = edition;
         }
 
         public string Code { get; }
@@ -30,6 +31,8 @@ namespace Campfire.Link
         public DateTime LastUsed { get; }
 
         public bool IsFavorite { get; }
+
+        public GameEdition Edition { get; }
     }
 
     /// <summary>
@@ -39,6 +42,9 @@ namespace Campfire.Link
     {
         private const int MaxRecent = 10;
         private const int MaxFavorites = 30;
+
+        /// <summary>The last field of a line about a Bedrock room.</summary>
+        private const string BedrockMark = "bedrock";
 
         private static readonly object Sync = new object();
         private static List<RoomRecord> _items;
@@ -58,7 +64,7 @@ namespace Campfire.Link
         }
 
         /// <summary>Notes that a room was opened or joined just now.</summary>
-        public static void Record(bool host, RoomCode code, string title)
+        public static void Record(bool host, RoomCode code, string title, GameEdition edition)
         {
             if (code == null)
                 return;
@@ -68,7 +74,7 @@ namespace Campfire.Link
                 var known = Find(code.Code, host);
                 bool favorite = known?.IsFavorite ?? false;
                 _items.Remove(known);
-                _items.Add(new RoomRecord(code.Code, host, Clean(title), DateTime.UtcNow, favorite));
+                _items.Add(new RoomRecord(code.Code, host, Clean(title), DateTime.UtcNow, favorite, edition));
                 Trim();
                 Save();
             }
@@ -84,7 +90,7 @@ namespace Campfire.Link
                 if (known == null || known.IsFavorite == favorite)
                     return;
                 _items.Remove(known);
-                _items.Add(new RoomRecord(known.Code, known.IsHost, known.Title, known.LastUsed, favorite));
+                _items.Add(new RoomRecord(known.Code, known.IsHost, known.Title, known.LastUsed, favorite, known.Edition));
                 Trim();
                 Save();
             }
@@ -145,7 +151,7 @@ namespace Campfire.Link
                     return;
                 foreach (string line in File.ReadAllLines(FilePath, Encoding.UTF8))
                 {
-                    // host, favorite, ticks, code, title
+                    // host, favorite, ticks, code, title, edition when it is not Java
                     var parts = line.Split('\t');
                     if (parts.Length < 5 || !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out long ticks)
                         || ticks <= 0 || ticks > DateTime.MaxValue.Ticks)
@@ -153,7 +159,8 @@ namespace Campfire.Link
                     var code = RoomCode.Find(parts[3]);
                     if (code == null)
                         continue;
-                    _items.Add(new RoomRecord(code.Code, parts[0] == "1", parts[4], new DateTime(ticks, DateTimeKind.Utc), parts[1] == "1"));
+                    _items.Add(new RoomRecord(code.Code, parts[0] == "1", parts[4], new DateTime(ticks, DateTimeKind.Utc), parts[1] == "1",
+                        parts.Length > 5 && parts[5] == BedrockMark ? GameEdition.Bedrock : GameEdition.Java));
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
@@ -167,7 +174,8 @@ namespace Campfire.Link
             {
                 Directory.CreateDirectory(LinkSettings.DataDirectory);
                 var lines = _items.Select(r => string.Join("\t", r.IsHost ? "1" : "0", r.IsFavorite ? "1" : "0",
-                    r.LastUsed.Ticks.ToString(CultureInfo.InvariantCulture), r.Code, r.Title));
+                    r.LastUsed.Ticks.ToString(CultureInfo.InvariantCulture), r.Code, r.Title)
+                    + (r.Edition == GameEdition.Bedrock ? "\t" + BedrockMark : ""));
                 File.WriteAllText(FilePath, string.Join("\r\n", lines) + "\r\n", new UTF8Encoding(false));
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)

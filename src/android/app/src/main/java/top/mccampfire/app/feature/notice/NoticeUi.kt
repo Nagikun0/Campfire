@@ -99,16 +99,22 @@ fun NoticeDialog(
     }
 }
 
-/** Notice card on the home page with its button and a close button. */
+/**
+ * Notice card on the first page with its button and a close button.
+ *
+ * @param raised Uses a fill that stands out from a page with plain rows.
+ */
 @Composable
 fun NoticeBanner(
     notice: Notice,
     onAction: (Notice) -> Unit,
     onClose: (Notice) -> Unit,
     modifier: Modifier = Modifier,
+    raised: Boolean = false,
 ) {
     val tone = if (notice.isWarning) ZeroTheme.colors.danger else ZeroTheme.colors.accent
-    Card(modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+    val fill = if (raised) ZeroTheme.colors.content.copy(alpha = 0.06f) else Color.Unspecified
+    Card(modifier = modifier.fillMaxWidth(), color = fill, contentPadding = PaddingValues(16.dp)) {
         Text(
             text = notice.title,
             fontSize = 17.sp,

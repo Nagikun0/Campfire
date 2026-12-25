@@ -34,6 +34,18 @@ data class LobbyRoom(
     val voice: Boolean,
 )
 
+/** Versions of Bedrock Edition rooms in the lobby, such as "Bedrock 1.26.71". */
+object BedrockVersion {
+    private const val Prefix = "Bedrock"
+
+    /** The text a room for [version] is listed with. */
+    fun listed(version: String?): String = if (version.isNullOrBlank()) Prefix else "$Prefix $version"
+
+    /** The game version in a listed version, or null for a room of another edition. */
+    fun of(listed: String): String? =
+        if (listed.startsWith(Prefix, ignoreCase = true)) listed.substring(Prefix.length).trim() else null
+}
+
 /** The lobby list and the settings the service sends with it. */
 data class LobbyList(
     val enabled: Boolean,
@@ -68,7 +80,7 @@ data class LobbyTicket(val id: String, val token: String, val title: String, val
 
 /** Why a lobby request failed. */
 /** Why a lobby request failed. [TooMany] is a per-IP-address limit; [DailyQuota] means the service used up its requests for the day. */
-enum class LobbyError { Network, Closed, Full, NotFound, Removed, Reported, Blocked, Banned, UpdateRequired, TooMany, DailyQuota, AlreadyListed, WrongPassword, Unexpected }
+enum class LobbyError { Network, Closed, Full, NotFound, Removed, Reported, Blocked, Banned, SessionExpired, UpdateRequired, TooMany, DailyQuota, AlreadyListed, WrongPassword, Unexpected }
 
 class LobbyException(val kind: LobbyError, message: String, cause: Throwable? = null, val field: String? = null) : IOException(message, cause)
 
@@ -85,8 +97,8 @@ class LobbyClient(private val baseUrl: String, private val userAgent: String, pr
     }
 
     /** Lists a room; the ticket is needed for every later heartbeat and for taking it down. */
-    fun publish(listing: LobbyListing, players: Int): LobbyTicket {
-        val json = send("POST", "/v1/lobby/rooms", publishBody(listing, players))
+    fun publish(listing: LobbyListing, players: Int, accountToken: String? = null): LobbyTicket {
+        val json = send("POST", "/v1/lobby/rooms", publishBody(listing, players), accountToken)
         val id = json.text("id")
         val token = json.text("token")
         if (id.isEmpty() || token.isEmpty()) throw LobbyException(LobbyError.Unexpected, "The service sent no ticket.")
@@ -169,6 +181,7 @@ class LobbyClient(private val baseUrl: String, private val userAgent: String, pr
             throw LobbyException(LobbyError.Unexpected, e.message ?: "Invalid address", e)
         }
         try {
+            connection.instanceFollowRedirects = false
             connection.requestMethod = method
             connection.connectTimeout = TimeoutMillis
             connection.readTimeout = TimeoutMillis
@@ -198,7 +211,11 @@ class LobbyClient(private val baseUrl: String, private val userAgent: String, pr
     internal fun failure(status: Int, error: String, field: String?, body: String): LobbyException {
         val message = "The service answered $status" + if (error.isNotEmpty()) " ($error)." else "."
         val kind = when (status) {
-            401 -> if (error == "wrong password" || error == "password required") LobbyError.WrongPassword else LobbyError.Unexpected
+            401 -> when (error) {
+                "expired" -> LobbyError.SessionExpired
+                "wrong password", "password required" -> LobbyError.WrongPassword
+                else -> LobbyError.Unexpected
+            }
             403 -> LobbyError.Banned
             404 -> LobbyError.NotFound
             409 -> LobbyError.AlreadyListed

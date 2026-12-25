@@ -21,14 +21,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.zeroui.kit.components.AccentBanner
 import com.zeroui.kit.components.ButtonVariant
 import com.zeroui.kit.components.Card
 import com.zeroui.kit.components.DropdownPreference
 import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.SectionTitle
 import com.zeroui.kit.components.Text
-import com.zeroui.kit.components.TextButton
 import com.zeroui.kit.components.TextField
 import com.zeroui.kit.theme.ZeroTheme
 import top.mccampfire.app.CampfireApp
@@ -36,6 +34,9 @@ import top.mccampfire.app.R
 import top.mccampfire.app.data.LinkPrefs
 import top.mccampfire.app.feature.settings.LocalAppController
 import top.mccampfire.app.feature.settings.observe
+import top.mccampfire.app.ui.motion.FadingBanner
+import top.mccampfire.app.ui.motion.FadingButton
+import top.mccampfire.core.link.GameEdition
 import top.mccampfire.core.link.LinkRole
 import top.mccampfire.core.link.room.RoomInfo
 
@@ -77,7 +78,9 @@ fun RoomSettingsPage(pad: PaddingValues, toast: (String) -> Unit) {
                     TextField(
                         value = notice,
                         onValueChange = { if (it.length <= RoomInfo.MaxNotice) notice = it },
-                        label = stringResource(R.string.room_settings_notice_hint),
+                        label = stringResource(
+                            if (hosting && state.edition == GameEdition.Bedrock) R.string.room_settings_notice_hint_bedrock else R.string.room_settings_notice_hint,
+                        ),
                         useLabelAsPlaceholder = true,
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth(),
@@ -96,13 +99,13 @@ fun RoomSettingsPage(pad: PaddingValues, toast: (String) -> Unit) {
             }
         }
         item {
-            AccentBanner(
+            FadingBanner(
                 text = stringResource(if (hosting) R.string.room_settings_note else R.string.room_settings_note_idle),
                 modifier = CardModifier,
             )
         }
         item {
-            TextButton(
+            FadingButton(
                 text = stringResource(R.string.link_save),
                 enabled = changed,
                 onClick = {

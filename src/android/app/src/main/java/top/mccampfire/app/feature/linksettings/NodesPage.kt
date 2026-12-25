@@ -1,6 +1,5 @@
 package top.mccampfire.app.feature.linksettings
 
-import com.zeroui.kit.components.ConfirmDialog
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -18,27 +17,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.zeroui.kit.components.Card
-import com.zeroui.kit.components.ManagedDialog
-import com.zeroui.kit.components.ListRow
-import com.zeroui.kit.components.DialogButtons
-import com.zeroui.kit.components.ArrowPreference
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeroui.kit.components.AccentBanner
+import com.zeroui.kit.components.ArrowPreference
+import com.zeroui.kit.components.ConfirmDialog
+import com.zeroui.kit.components.DialogButtons
 import com.zeroui.kit.components.ListCard
+import com.zeroui.kit.components.ManagedDialog
 import com.zeroui.kit.components.SectionTitle
-import com.zeroui.kit.components.SwitchPreference
-import com.zeroui.kit.components.Text
-import com.zeroui.kit.components.TextButton
 import com.zeroui.kit.components.TextField
-import com.zeroui.kit.theme.ZeroTheme
 import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
-import top.mccampfire.app.link.NodeTest
-import top.mccampfire.core.link.LinkSession
 import top.mccampfire.app.feature.settings.LocalAppController
+import top.mccampfire.app.link.NodeTest
+import top.mccampfire.app.ui.StatusRow
+import top.mccampfire.app.ui.StatusSwitchRow
+import top.mccampfire.app.ui.motion.FadingBanner
+import top.mccampfire.app.ui.motion.RevealRows
+import top.mccampfire.core.link.LinkSession
 import top.mccampfire.core.link.PublicNode
 import top.mccampfire.core.link.PublicNodes
 
@@ -62,7 +59,7 @@ fun NodesPage(pad: PaddingValues) {
         item {
             ListCard(CardModifier) {
                 PublicNodes.All.forEach { node ->
-                    SwitchPreference(
+                    StatusSwitchRow(
                         title = regionName(node),
                         summary = stringResource(R.string.nodes_provided_by, node.provider) +
                             (if (node.limited) " · " + stringResource(R.string.nodes_limited) else "") +
@@ -78,8 +75,9 @@ fun NodesPage(pad: PaddingValues) {
         }
         item {
             ListCard(CardModifier) {
-                ArrowPreference(
+                StatusRow(
                     title = stringResource(R.string.nodes_test),
+                    opens = true,
                     summary = if (test.running) stringResource(R.string.nodes_testing) else null,
                     enabled = !test.running,
                     onClick = { tester.test() },
@@ -90,7 +88,7 @@ fun NodesPage(pad: PaddingValues) {
         item { SectionTitle(stringResource(R.string.nodes_custom)) }
         item {
             ListCard(CardModifier) {
-                customNodes.forEach { node ->
+                RevealRows(customNodes, keyOf = { it }) { node ->
                     ArrowPreference(title = node, onClick = { removing = node })
                 }
                 ArrowPreference(
@@ -140,7 +138,7 @@ private fun AddNodeDialog(onDismiss: () -> Unit, onAdd: (List<String>) -> Unit) 
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(10.dp))
-            AccentBanner(
+            FadingBanner(
                 text = if (bad) stringResource(R.string.nodes_custom_invalid, invalid.joinToString(" ")) else stringResource(R.string.nodes_custom_note),
                 compact = true,
                 danger = bad,

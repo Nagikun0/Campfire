@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -9,7 +10,6 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using Campfire.Controls;
 using Campfire.Link;
@@ -32,12 +32,15 @@ namespace Campfire
 
         private readonly LinkPage _link;
         private readonly DispatcherTimer _clock;
+        private readonly DispatcherTimer _settle;
         private Drawing.Point _anchor;
         private bool _above = true;
         private bool _placed;
         private bool _closing;
         private bool _copying;
         private string _playersSignature;
+        private List<PlayerRow> _playerRows = new List<PlayerRow>();
+        private LinkStage? _stage;
 
         internal TrayMenu(LinkPage link, ResourceDictionary theme)
         {
@@ -48,12 +51,20 @@ namespace Campfire
 
             _clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _clock.Tick += (sender, e) => UpdateDuration();
+            // The window takes the size of the menu again once the menu has its new height.
+            _settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(280) };
+            _settle.Tick += (sender, e) =>
+            {
+                _settle.Stop();
+                MinHeight = 0;
+            };
 
             _link.StatusChanged += Link_StatusChanged;
             Text.LanguageChanged += Link_StatusChanged;
             Closed += (sender, e) =>
             {
                 _clock.Stop();
+                _settle.Stop();
                 _link.StatusChanged -= Link_StatusChanged;
                 Text.LanguageChanged -= Link_StatusChanged;
             };
@@ -116,14 +127,36 @@ namespace Campfire
             bool ready = _link.Stage == LinkStage.Ready;
 
             // Header
-            if (working)
-                LabStatus.Text = Text.Get(host ? "Tray.Creating" : "Tray.Joining");
-            else if (ready)
-                LabStatus.Text = host ? Text.Format("Home.Status.Hosting", _link.PlayerCount) : Text.Get("Home.Status.Joined");
-            else
-                LabStatus.Text = Text.Get("Tray.NoRoom");
-            DotStatus.SetResourceReference(Shape.FillProperty, ready ? "BrushGreen" : working ? "BrushOrange" : "BrushGray5");
+            LinkMotion.SetText(LabStatus, working ? Text.Get(host ? "Tray.Creating" : "Tray.Joining")
+                : !ready ? Text.Get("Tray.NoRoom")
+                : host ? Text.Format("Home.Status.Hosting", _link.PlayerCount) : Text.Get("Home.Status.Joined"));
+            LinkMotion.SetFill(DotStatus, ready ? "BrushGreen" : working ? "BrushOrange" : "BrushGray5");
 
+            double before = LinkMotion.HeightOf(PanBody);
+            if (_stage != _link.Stage && LinkMotion.CanPlay(PanMenu))
+                Motion.Exchange(PanMenu, () => LinkMotion.AtOnce(() => RenderMenu(host, working, ready)));
+            else
+                RenderMenu(host, working, ready);
+            _stage = _link.Stage;
+            if (LinkMotion.CanPlay(PanBody))
+                GlideFrom(before);
+        }
+
+        /// <summary>Lets the menu glide to the height of its content inside a window that is large enough all the while.</summary>
+        private void GlideFrom(double before)
+        {
+            PanBody.BeginAnimation(HeightProperty, null);
+            UpdateLayout();
+            if (Math.Abs(PanBody.ActualHeight - before) < 1)
+                return;
+            MinHeight = Math.Max(before, PanBody.ActualHeight) + PanRoot.Margin.Top + PanRoot.Margin.Bottom;
+            Motion.Glide(PanBody, before);
+            _settle.Stop();
+            _settle.Start();
+        }
+
+        private void RenderMenu(bool host, bool working, bool ready)
+        {
             // Room card
             CardRoom.Visibility = VisibleIf(working || ready);
             PanWorking.Visibility = VisibleIf(working);
@@ -134,7 +167,7 @@ namespace Campfire
             if (working)
             {
                 var step = _link.ActiveStep;
-                LabStep.Text = step.Title;
+                LinkMotion.SetText(LabStep, step.Title);
                 LabStepDetail.Text = step.Detail;
             }
             if (ready)
@@ -155,12 +188,12 @@ namespace Campfire
             // Actions
             BtnCreate.Visibility = VisibleIf(!working && !ready);
             BtnJoin.Visibility = VisibleIf(!working && !ready);
-            BtnCopy.Visibility = VisibleIf(ready);
+            BtnCopy.Visibility = VisibleIf(ready && (host || _link.Edition == GameEdition.Java));
             if (!_copying)
-                BtnCopy.Content = Text.Get(host ? "Link.CopyCode" : "Link.CopyAddress");
+                LinkMotion.SetButton(BtnCopy, Text.Get(host ? "Link.CopyCode" : "Link.CopyAddress"));
             BtnStop.Visibility = VisibleIf(working || ready);
-            BtnStop.Content = Text.Get(working ? host ? "Tray.CancelCreate" : "Tray.CancelJoin"
-                : host ? "Link.CloseRoom" : "Link.LeaveRoom");
+            LinkMotion.SetButton(BtnStop, Text.Get(working ? host ? "Tray.CancelCreate" : "Tray.CancelJoin"
+                : host ? "Link.CloseRoom" : "Link.LeaveRoom"));
         }
 
         private void RenderHost()
@@ -171,10 +204,12 @@ namespace Campfire
             LabHero.SetResourceReference(TextBlock.ForegroundProperty, "Brush2");
             LabHeroSideCaption.Text = Text.Get("Tray.OpenFor");
 
-            ClearStats();
-            AddStat(Text.Get("Link.Connections"), _link.ConnectionsText);
-            AddStat(Text.Get("Link.LocalNetwork"), _link.LocalNatText);
-            AddStat(Text.Get("Link.GamePort"), _link.MinecraftPort.ToString(CultureInfo.InvariantCulture));
+            SetStat(0, Text.Get("Link.Connections"), _link.ConnectionsText);
+            SetStat(1, Text.Get("Link.LocalNetwork"), _link.LocalNatText);
+            if (_link.Edition == GameEdition.Bedrock)
+                SetStat(2, Text.Get("Link.World"), _link.BedrockWorldName);
+            else
+                SetStat(2, Text.Get("Link.GamePort"), _link.MinecraftPort.ToString(CultureInfo.InvariantCulture));
         }
 
         private void RenderGuest()
@@ -187,28 +222,36 @@ namespace Campfire
                 : latency < 80 ? "BrushGreen" : latency < 160 ? "BrushOrange" : "BrushRed");
             LabHeroSideCaption.Text = Text.Get("Tray.JoinedFor");
 
-            ClearStats();
-            AddStat(Text.Get("Link.Path"), _link.HostPathText);
-            AddStat(Text.Get("Link.Address"), _link.GameAddress);
-            AddStat(Text.Get("Link.LocalNetwork"), _link.LocalNatText);
+            SetStat(0, Text.Get("Link.Path"), _link.HostPathText);
+            if (_link.Edition == GameEdition.Bedrock)
+                SetStat(1, Text.Get("Link.World"), _link.BedrockWorldName);
+            else
+                SetStat(1, Text.Get("Link.Address"), _link.GameAddress);
+            SetStat(2, Text.Get("Link.LocalNetwork"), _link.LocalNatText);
         }
 
         private void RenderPlayers()
         {
             var players = _link.Players;
-            LabPlayers.Text = Text.Format("Link.Players", players.Count);
-            LabMorePlayers.Visibility = VisibleIf(players.Count > MaxPlayers);
-            LabMorePlayers.Text = Text.Format("Tray.MorePlayers", players.Count - MaxPlayers);
+            LinkMotion.SetText(LabPlayers, Text.Format("Link.Players", players.Count));
+            if (players.Count > MaxPlayers)
+                LinkMotion.SetText(LabMorePlayers, Text.Format("Tray.MorePlayers", players.Count - MaxPlayers));
+            LinkMotion.SetShown(LabMorePlayers, players.Count > MaxPlayers);
 
             bool skins = LinkSettings.ShowSkins;
             string signature = Text.Language + "|" + skins + "|" + string.Join("|", players.Take(MaxPlayers).Select(p =>
-                p.MachineId + ":" + p.Name + ":" + p.Kind + ":" + (PlayerHeads.TryGetCached(p.Uuid) != null)));
+                p.MachineId + ":" + p.Name + ":" + p.Kind));
             if (signature == _playersSignature)
+            {
+                for (int i = 0; i < _playerRows.Count; i++)
+                    _playerRows[i].Head = skins ? PlayerHeads.TryGetCached(players[i].Uuid) : null;
                 return;
+            }
             _playersSignature = signature;
-            ListPlayers.ItemsSource = players.Take(MaxPlayers)
+            _playerRows = players.Take(MaxPlayers)
                 .Select(p => new PlayerRow(p, skins ? PlayerHeads.TryGetCached(p.Uuid) : null))
                 .ToList();
+            LinkMotion.Refill(ListPlayers, _playerRows, row => ((PlayerRow)row).Key, false);
         }
 
         private void UpdateDuration()
@@ -221,15 +264,15 @@ namespace Campfire
                 : time.ToString(@"m\:ss", CultureInfo.InvariantCulture);
         }
 
-        private void ClearStats()
+        /// <summary>Fills in a line of the room card; a line that is there already only changes its texts.</summary>
+        private void SetStat(int row, string label, string value)
         {
-            GridStats.Children.Clear();
-            GridStats.RowDefinitions.Clear();
-        }
-
-        private void AddStat(string label, string value)
-        {
-            int row = GridStats.RowDefinitions.Count;
+            if (row < GridStats.RowDefinitions.Count)
+            {
+                LinkMotion.SetText((TextBlock)GridStats.Children[row * 2], label);
+                LinkMotion.SetText((TextBlock)GridStats.Children[row * 2 + 1], value);
+                return;
+            }
             GridStats.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var caption = new TextBlock { Text = label, Style = (Style)FindResource("StatLabel"), Margin = new Thickness(0, 3, 0, 3) };
@@ -281,7 +324,7 @@ namespace Campfire
                 return;
             _copying = true;
             bool copied = _link.Role == LinkRole.Host ? _link.CopyCode() : _link.CopyAddress();
-            BtnCopy.Content = Text.Get(copied ? "Link.Copied" : "Link.CopyFailedTitle");
+            LinkMotion.SetButton(BtnCopy, Text.Get(copied ? "Link.Copied" : "Link.CopyFailedTitle"));
             await Task.Delay(CopiedFeedback);
             Dismiss();
         }
@@ -326,6 +369,7 @@ namespace Campfire
             if (x + width - inset > area.Right)
                 x = _anchor.X - width + inset;
             _above = _anchor.Y - height + inset >= area.Top;
+            PanRoot.VerticalAlignment = _above ? VerticalAlignment.Bottom : VerticalAlignment.Top;
             int y = _above ? _anchor.Y - height + inset : _anchor.Y - inset;
 
             x = Math.Max(area.Left - inset, Math.Min(x, area.Right - width + inset));

@@ -46,7 +46,7 @@
 
                 <!-- ======================== Files ======================== -->
                 <HeaderedContentControl Header="{loc:Text Map.Files}" Style="{StaticResource PclCard}">
-                    <StackPanel>
+                    <StackPanel x:Name="PanFiles">
                         <StackPanel x:Name="ListFiles" />
                         <StackPanel x:Name="PanState" HorizontalAlignment="Center" Orientation="Horizontal">
                             <Control x:Name="SpinState" Margin="0,0,8,0" VerticalAlignment="Center" Style="{StaticResource PclSpinner}" />

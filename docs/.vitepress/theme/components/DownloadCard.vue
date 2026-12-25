@@ -4,15 +4,15 @@ import { useData } from 'vitepress'
 import rel from '../../release.json'
 
 /**
- * 下载区：主按钮指向网盘分享页；没有分享链接时改为 GitHub Releases。
- * android 为真时显示 Android 版，数据来自 release.json 的 android 字段，没有该字段时显示“即将发布”。
+ * Download area: the main button opens the cloud drive page, or GitHub Releases without a drive link.
+ * With android set it shows the Android edition from the android field of release.json, or "coming soon" without that field.
  */
 
-const GH_LATEST = 'https://github.com/Xocio/Campfire/releases/latest'
-const GH_TAG = 'https://github.com/Xocio/Campfire/releases/tag/'
+const GH_LATEST = 'https://github.com/Nagikun0/Campfire/releases/latest'
+const GH_TAG = 'https://github.com/Nagikun0/Campfire/releases/tag/'
 const release = rel as Record<string, any>
 
-/** android：显示 Android 版；inline：保留的旧参数 */
+/** android: shows the Android edition; inline: former parameter, unused */
 const props = defineProps<{ inline?: boolean; android?: boolean }>()
 
 const { lang } = useData()
@@ -20,7 +20,7 @@ const en = computed(() => lang.value.startsWith('en'))
 const hant = computed(() => lang.value.startsWith('zh-Hant'))
 const yue = computed(() => lang.value.startsWith('yue'))
 
-/** 当前显示的版本信息：桌面版取 release.json 本身，Android 版取其中的 android 字段 */
+/** Release shown on the card: release.json itself for the desktop, its android field for Android. */
 const entry = computed<Record<string, any> | null>(() =>
   props.android
     ? release.android ?? null
@@ -95,7 +95,7 @@ const androidText = computed(() =>
 
 const t = computed(() => (props.android ? androidText.value : desktopText.value))
 
-/** 尚未发布时按钮位置显示的文字 */
+/** Text in place of the button before the first release. */
 const soon = computed(() => (yue.value || hant.value ? '即將發布' : en.value ? 'Coming soon' : '即将发布'))
 </script>
 

@@ -10,9 +10,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import top.mccampfire.app.CampfireApp
+import top.mccampfire.app.data.AccountService
 import top.mccampfire.app.data.LinkIdentity
 import top.mccampfire.app.data.NoticeCenter
 import top.mccampfire.app.data.Telemetry
+import top.mccampfire.app.friends.ForumCenter
+import top.mccampfire.app.friends.FriendCenter
+import top.mccampfire.app.friends.Stickers
 import top.mccampfire.app.link.LinkController
 import top.mccampfire.app.link.PlayerHeads
 import top.mccampfire.app.link.VoiceController
@@ -37,9 +41,12 @@ class AppContainer(context: Context) {
     val link: LinkController by lazy { LinkController(appContext, settings, identity, telemetry) }
     val lobby: LobbyRepository by lazy { LobbyRepository(telemetry) }
     val voice: VoiceController by lazy { VoiceController(appContext, settings, link) }
-    val publisher: LobbyPublisher by lazy { LobbyPublisher(link, voice, settings, identity, telemetry) }
+    val publisher: LobbyPublisher by lazy { LobbyPublisher(link, voice, settings, identity, telemetry, publishingToken = { AccountService.publishingToken(appContext) }) }
     val heads: PlayerHeads by lazy { PlayerHeads(appContext) }
     val notices: NoticeCenter by lazy { NoticeCenter(settings) }
+    val stickers: Stickers by lazy { Stickers(appContext) }
+    val friends: FriendCenter by lazy { FriendCenter(appContext, settings, identity, link, stickers) }
+    val forum: ForumCenter by lazy { ForumCenter(appContext, friends) }
     val setupChecks: SetupChecks by lazy { AndroidSetupChecks(appContext, minimumSdk = Build.VERSION_CODES.N) }
 }
 

@@ -1,6 +1,7 @@
 <UserControl x:Class="Campfire.Pages.SettingsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Campfire.Controls"
              xmlns:loc="clr-namespace:Campfire.Localization">
 
     <UserControl.Resources>
@@ -33,13 +34,13 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <TextBlock Style="{StaticResource SettingLabel}" Text="{loc:Text Settings.PlayerName}" />
-                        <TextBox x:Name="TxtPlayerName" Grid.Column="1" MaxLength="16" Style="{StaticResource PclTextBox}"
+                        <TextBlock x:Name="LabPlayerName" Margin="0,0,14,10" Style="{StaticResource SettingLabel}"
+                                   Text="{loc:Text Settings.PlayerName}" />
+                        <TextBox x:Name="TxtPlayerName" Grid.Column="1" Margin="0,0,0,10" MaxLength="16" Style="{StaticResource PclTextBox}"
                                  LostKeyboardFocus="TxtPlayerName_LostFocus" />
 
-                        <TextBlock Grid.Row="1" Margin="0,10,14,0" Style="{StaticResource SettingLabel}"
-                                   Text="{loc:Text Settings.LanName}" />
-                        <TextBox x:Name="TxtLanName" Grid.Row="1" Grid.Column="1" Margin="0,10,0,0" MaxLength="48"
+                        <TextBlock Grid.Row="1" Style="{StaticResource SettingLabel}" Text="{loc:Text Settings.LanName}" />
+                        <TextBox x:Name="TxtLanName" Grid.Row="1" Grid.Column="1" MaxLength="48"
                                  Style="{StaticResource PclTextBox}" ToolTip="{loc:Text Settings.LanNameTooltip}"
                                  LostKeyboardFocus="TxtLanName_LostFocus" />
 
@@ -221,28 +222,32 @@
                 <StackPanel>
                     <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource BrushGray4}"
                                Text="{loc:Text Settings.BlocklistNote}" />
-                    <ItemsControl x:Name="ListBlocked" Margin="0,4,0,0" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,8,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Margin="0,1,0,0" FontSize="12" Foreground="{DynamicResource BrushGray4}"
-                                                   Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"
-                                            Style="{StaticResource PclTextButton}" Content="{loc:Text Settings.Unblock}"
-                                            Tag="{Binding MachineId}" Click="BtnUnblock_Click" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock x:Name="LabNoBlocked" Margin="0,8,0,0" Foreground="{DynamicResource BrushGray5}"
-                               Text="{loc:Text Settings.BlocklistEmpty}" />
+                    <controls:Fold x:Name="FoldBlocked">
+                        <ItemsControl x:Name="ListBlocked" Margin="0,4,0,0" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Margin="0,1,0,0" FontSize="12" Foreground="{DynamicResource BrushGray4}"
+                                                       Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                Style="{StaticResource PclTextButton}" Content="{loc:Text Settings.Unblock}"
+                                                Tag="{Binding MachineId}" Click="BtnUnblock_Click" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </controls:Fold>
+                    <controls:Fold x:Name="FoldNoBlocked">
+                        <TextBlock Margin="0,12,0,0" Foreground="{DynamicResource BrushGray5}"
+                                   Text="{loc:Text Settings.BlocklistEmpty}" />
+                    </controls:Fold>
                 </StackPanel>
             </HeaderedContentControl>
 
@@ -254,28 +259,32 @@
                                   Content="{loc:Text Settings.AllowlistOnly}" Click="ChkAllowlistOnly_Click" />
                         <ContentControl Style="{StaticResource PclHelp}" ToolTip="{loc:Text Settings.AllowlistNote}" />
                     </StackPanel>
-                    <ItemsControl x:Name="ListAllowed" Margin="0,4,0,0" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,8,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Margin="0,1,0,0" FontSize="12" Foreground="{DynamicResource BrushGray4}"
-                                                   Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"
-                                            Style="{StaticResource PclTextButton}" Content="{loc:Text Settings.Disallow}"
-                                            Tag="{Binding MachineId}" Click="BtnDisallow_Click" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock x:Name="LabNoAllowed" Margin="0,8,0,0" Foreground="{DynamicResource BrushGray5}"
-                               Text="{loc:Text Settings.AllowlistEmpty}" />
+                    <controls:Fold x:Name="FoldAllowed">
+                        <ItemsControl x:Name="ListAllowed" Margin="0,4,0,0" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Margin="0,1,0,0" FontSize="12" Foreground="{DynamicResource BrushGray4}"
+                                                       Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                Style="{StaticResource PclTextButton}" Content="{loc:Text Settings.Disallow}"
+                                                Tag="{Binding MachineId}" Click="BtnDisallow_Click" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </controls:Fold>
+                    <controls:Fold x:Name="FoldNoAllowed">
+                        <TextBlock Margin="0,12,0,0" Foreground="{DynamicResource BrushGray5}"
+                                   Text="{loc:Text Settings.AllowlistEmpty}" />
+                    </controls:Fold>
                 </StackPanel>
             </HeaderedContentControl>
 

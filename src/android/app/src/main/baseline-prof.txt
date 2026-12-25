@@ -1,0 +1,10 @@
+HSPLtop/mccampfire/app/**->**(**)**
+Ltop/mccampfire/app/**;
+HSPLtop/mccampfire/core/**->**(**)**
+Ltop/mccampfire/core/**;
+HSPLcom/zeroui/kit/**->**(**)**
+Lcom/zeroui/kit/**;
+HSPLcom/kyant/**->**(**)**
+Lcom/kyant/**;
+HSPLtop/yukonga/miuix/kmp/**->**(**)**
+Ltop/yukonga/miuix/kmp/**;

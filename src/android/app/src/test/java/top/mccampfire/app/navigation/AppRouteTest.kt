@@ -25,6 +25,17 @@ class AppRouteTest {
             AppRoute.Room,
             AppRoute.LobbyRoom("abc"),
             AppRoute.LobbyPublish,
+            AppRoute.FriendChat("abc"),
+            AppRoute.FriendAdd,
+            AppRoute.FriendRequests,
+            AppRoute.FriendOptions,
+            AppRoute.GroupNew,
+            AppRoute.GroupInvite("abc"),
+            AppRoute.GroupInfo("abc"),
+            AppRoute.ForumPost(12),
+            AppRoute.ForumNew("abc"),
+            AppRoute.ForumDrafts,
+            AppRoute.ForumSaved,
         )
         val serializer = serializer<List<AppRoute>>()
 

@@ -46,8 +46,11 @@ namespace Campfire.Pages
             Motion.SetCardScroll(ScrollPage, true);
             Text.LanguageChanged += (sender, e) =>
             {
-                FillVersions(Selected);
-                Render();
+                ToolMotion.Quietly(() =>
+                {
+                    FillVersions(Selected);
+                    Render();
+                });
             };
             Render();
         }
@@ -97,15 +100,18 @@ namespace Campfire.Pages
         private void FillVersions(InstalledVersion keep)
         {
             CmbVersion.SelectionChanged -= CmbVersion_SelectionChanged;
-            CmbVersion.ItemsSource = _versions.Select(v =>
+            ToolMotion.Refill(CmbVersion, () =>
             {
-                string label = VersionChoices.Label(v);
-                return _times.TryGetValue(v.Directory, out var time) && time.HasValue
-                    ? label + " · " + Text.Format("Crash.LastWritten", time.Value.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture))
-                    : label;
-            }).ToList();
-            int index = keep == null ? -1 : _versions.FindIndex(v => string.Equals(v.Directory, keep.Directory, StringComparison.OrdinalIgnoreCase));
-            CmbVersion.SelectedIndex = index >= 0 ? index : _versions.Count > 0 ? 0 : -1;
+                CmbVersion.ItemsSource = _versions.Select(v =>
+                {
+                    string label = VersionChoices.Label(v);
+                    return _times.TryGetValue(v.Directory, out var time) && time.HasValue
+                        ? label + " · " + Text.Format("Crash.LastWritten", time.Value.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture))
+                        : label;
+                }).ToList();
+                int index = keep == null ? -1 : _versions.FindIndex(v => string.Equals(v.Directory, keep.Directory, StringComparison.OrdinalIgnoreCase));
+                CmbVersion.SelectedIndex = index >= 0 ? index : _versions.Count > 0 ? 0 : -1;
+            });
             CmbVersion.SelectionChanged += CmbVersion_SelectionChanged;
         }
 
@@ -194,7 +200,7 @@ namespace Campfire.Pages
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
                 if (serial == _serial)
-                    LabStatus.Text = Text.Format("Crash.ReadFailed", ex.Message);
+                    ToolMotion.SetText(LabStatus, Text.Format("Crash.ReadFailed", ex.Message));
             }
             finally
             {
@@ -209,26 +215,31 @@ namespace Campfire.Pages
         private void Render()
         {
             bool busy = _scanning || _analyzing;
-            CmbVersion.IsEnabled = !busy && _versions.Count > 0;
-            BtnRescan.IsEnabled = !busy;
-            BtnPickFile.IsEnabled = !busy;
-            BtnAnalyze.IsEnabled = !busy && (Selected != null || _pickedFile != null);
-            BtnCopy.IsEnabled = !busy && _analysis != null && _analysis.Files.Count > 0;
-            LabStatus.Text = _scanning ? Text.Get("ModCheck.Scanning") : _analyzing ? Text.Get("Crash.Analyzing") : "";
+            ToolMotion.SetState(CmbVersion, !busy && _versions.Count > 0);
+            ToolMotion.SetState(BtnRescan, !busy);
+            ToolMotion.SetState(BtnPickFile, !busy);
+            ToolMotion.SetState(BtnAnalyze, !busy && (Selected != null || _pickedFile != null));
+            ToolMotion.SetState(BtnCopy, !busy && _analysis != null && _analysis.Files.Count > 0);
+            ToolMotion.SetText(LabStatus, _scanning ? Text.Get("ModCheck.Scanning") : _analyzing ? Text.Get("Crash.Analyzing") : "");
 
-            RenderFiles();
-            RenderResult();
+            // While the files are read, the result shown last stays dimmed in its place.
+            bool waiting = busy && ToolMotion.CanAnimate(PanResult);
+            ToolMotion.Change(PanFiles, () => RenderFiles(waiting));
+            ToolMotion.Change(PanResult, () => RenderResult(waiting));
+            foreach (var part in new FrameworkElement[] { ListFiles, GridSummary, ListFindings, LabStackMods })
+                ToolMotion.Dim(part, waiting);
         }
 
-        private void RenderFiles()
+        private void RenderFiles(bool waiting)
         {
             var files = _analysis?.Files ?? Array.Empty<CrashFile>();
-            ListFiles.ItemsSource = files.Select(f => new
+            if (!waiting)
             {
-                Kind = Text.Get("Crash.File." + f.Kind),
-                Detail = f.Name + " · " + f.Time.ToString(Text.Get("Backup.TimeFormat"), CultureInfo.InvariantCulture),
-                f.Path,
-            }).ToList();
+                ToolMotion.SetRows(ListFiles, files.Select(f => new FileRow(
+                    Text.Get("Crash.File." + f.Kind),
+                    f.Name + " · " + f.Time.ToString(Text.Get("Backup.TimeFormat"), CultureInfo.InvariantCulture),
+                    f.Path)).ToList(), row => ((FileRow)row).Path, row => ((FileRow)row).Kind + ((FileRow)row).Detail, false);
+            }
 
             string none = null;
             if (_scanning || _analyzing)
@@ -237,21 +248,27 @@ namespace Campfire.Pages
                 none = Text.Get("ModCheck.NoVersions");
             else if (_analysis != null && files.Count == 0)
                 none = Text.Get(_pickedFile != null ? "Crash.FileUnreadable" : "Crash.NoFiles");
-            LabNoFiles.Text = none ?? "";
+            if (none != null)
+                ToolMotion.SetText(LabNoFiles, none);
             LabNoFiles.Visibility = none == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        private void RenderResult()
+        private void RenderResult(bool waiting)
         {
+            if (waiting)
+            {
+                ToolMotion.SetHint(HintResult, LabResult, (Style)FindResource("PclHint"), Text.Get("Crash.Analyzing"), false);
+                return;
+            }
             var analysis = _analysis;
             var summary = analysis?.Summary;
             GridSummary.Visibility = summary == null ? Visibility.Collapsed : Visibility.Visible;
             if (summary != null)
             {
-                LabGameVersion.Text = summary.GameVersion ?? "—";
-                LabJavaVersion.Text = summary.JavaVersion ?? "—";
+                ToolMotion.SetText(LabGameVersion, summary.GameVersion ?? "—");
+                ToolMotion.SetText(LabJavaVersion, summary.JavaVersion ?? "—");
                 LabJavaVersion.ToolTip = summary.JavaVersion;
-                LabMaxMemory.Text = summary.MaxMemory ?? "—";
+                ToolMotion.SetText(LabMaxMemory, summary.MaxMemory ?? "—");
             }
 
             var rows = new List<FindingRow>();
@@ -272,7 +289,8 @@ namespace Campfire.Pages
                     new[] { issue.Mod.FileName }, Text.Get("Crash.SourceFolder"), new[] { issue.Mod.FileName },
                     Resource("BrushRed")));
             }
-            ListFindings.ItemsSource = rows;
+            ToolMotion.SetRows(ListFindings, rows, row => ((FindingRow)row).Title + "\n" + ((FindingRow)row).Evidence,
+                row => ((FindingRow)row).Advice + ((FindingRow)row).Mods + ((FindingRow)row).Source, false);
 
             int causes = (analysis?.Findings.Count(f => f.Level == FindingLevel.Cause) ?? 0) + _folderIssues.Count(i => i.IsError);
             string hint;
@@ -302,12 +320,12 @@ namespace Campfire.Pages
                 hint = Text.Get("Crash.OnlyHints");
                 style = "PclHintOrange";
             }
-            LabResult.Text = hint;
-            HintResult.Style = (Style)FindResource(style);
+            ToolMotion.SetHint(HintResult, LabResult, (Style)FindResource(style), hint, false);
 
             var stack = analysis?.StackMods ?? Array.Empty<string>();
+            if (stack.Count > 0)
+                ToolMotion.SetText(LabStackMods, Text.Format("Crash.StackMods", string.Join(Text.Get("ModCheck.Separator"), stack)));
             LabStackMods.Visibility = stack.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-            LabStackMods.Text = stack.Count == 0 ? "" : Text.Format("Crash.StackMods", string.Join(Text.Get("ModCheck.Separator"), stack));
         }
 
         private static DateTime LogTime(CrashAnalysis analysis)
@@ -377,7 +395,7 @@ namespace Campfire.Pages
             try
             {
                 Clipboard.SetText(masked);
-                LabStatus.Text = Text.Get("Crash.Copied");
+                ToolMotion.SetText(LabStatus, Text.Get("Crash.Copied"));
             }
             catch (System.Runtime.InteropServices.ExternalException)
             {
@@ -388,6 +406,22 @@ namespace Campfire.Pages
         private static Brush Resource(string key)
         {
             return (Brush)(Application.Current.MainWindow?.TryFindResource(key) ?? Application.Current.FindResource(key));
+        }
+
+        private sealed class FileRow
+        {
+            public FileRow(string kind, string detail, string path)
+            {
+                Kind = kind;
+                Detail = detail;
+                Path = path;
+            }
+
+            public string Kind { get; }
+
+            public string Detail { get; }
+
+            public string Path { get; }
         }
 
         private sealed class FindingRow

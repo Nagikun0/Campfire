@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="ExtraTranslation">
+    <string name="clear">清除</string>
+    <string name="color_spec_2021">2021 規範</string>
+    <string name="color_spec_2025">2025 規範</string>
     <string name="dialog_position_bottom">底部</string>
     <string name="dialog_position_center">居中</string>
     <string name="glass_frosted">Miuix-blur</string>
+    <string name="glass_hyper">HyperOS 4</string>
     <string name="glass_liquid">Liquid Glass</string>
     <string name="glass_off">關閉</string>
     <string name="home_bg_cards_solid">不透明</string>

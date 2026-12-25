@@ -4,8 +4,6 @@ using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Shapes;
 using Campfire.Controls;
 using Campfire.Link;
 using Campfire.Localization;
@@ -20,7 +18,8 @@ namespace Campfire.Pages
         private sealed class Row
         {
             public DiagCheck Check;
-            public ContentControl Icon;
+            public Grid Panel;
+            public StateMark Mark;
             public TextBlock Title;
             public TextBlock Detail;
             public DiagState State;
@@ -40,7 +39,7 @@ namespace Campfire.Pages
             {
                 // A page drawn while idle with hit testing off is not a visit.
                 if (IsVisible && IsHitTestVisible)
-                    Start();
+                    LinkMotion.AtOnce(Start);
                 else if (!IsVisible)
                     Stop();
             };
@@ -54,18 +53,18 @@ namespace Campfire.Pages
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            var icon = new ContentControl { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0), Focusable = false };
+            var mark = new StateMark { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
             var title = new TextBlock { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
             var detail = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
             detail.SetResourceReference(TextBlock.ForegroundProperty, "BrushGray4");
             Grid.SetColumn(title, 1);
             Grid.SetColumn(detail, 2);
-            grid.Children.Add(icon);
+            grid.Children.Add(mark);
             grid.Children.Add(title);
             grid.Children.Add(detail);
             PanChecks.Children.Add(grid);
 
-            var row = new Row { Check = check, Icon = icon, Title = title, Detail = detail };
+            var row = new Row { Check = check, Panel = grid, Mark = mark, Title = title, Detail = detail };
             SetState(row, DiagState.Pending, "");
             return row;
         }
@@ -92,8 +91,8 @@ namespace Campfire.Pages
             Stop();
             var run = new CancellationTokenSource();
             _run = run;
-            BtnRun.IsEnabled = false;
-            HintResult.Visibility = Visibility.Collapsed;
+            LinkMotion.SetButton(BtnRun, enabled: false);
+            LinkMotion.SetOpen(HintResult, false);
             foreach (var row in _rows)
                 SetState(row, DiagState.Pending, "");
 
@@ -125,7 +124,7 @@ namespace Campfire.Pages
             finally
             {
                 if (run == _run)
-                    BtnRun.IsEnabled = true;
+                    LinkMotion.SetButton(BtnRun, enabled: true);
             }
         }
 
@@ -137,49 +136,40 @@ namespace Campfire.Pages
                 : warns > 0 ? Text.Format("Diag.Result.Warn", warns)
                 : Text.Get("Diag.Result.Ok");
             HintResult.Style = (Style)FindResource(fails > 0 || warns > 0 ? "PclHintOrange" : "PclHintGreen");
-            Motion.Show(HintResult, true);
+            LinkMotion.SetOpen(HintResult, true);
         }
 
         private void SetState(Row row, DiagState state, string detail)
         {
             row.State = state;
-            row.Detail.Text = detail;
-            row.Detail.Visibility = detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            row.Title.SetResourceReference(TextBlock.ForegroundProperty, state == DiagState.Pending ? "BrushGray4" : "Brush1");
-            row.Icon.Content = CreateIcon(state);
+            row.Mark.State = MarkOf(state);
+            LinkMotion.SetText(row.Title, row.Title.Text, state == DiagState.Pending ? "BrushGray4" : "Brush1");
+            var shown = detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (row.Detail.Text == detail && row.Detail.Visibility == shown)
+                return;
+            LinkMotion.Resize(row.Panel, () => LinkMotion.Exchange(row.Detail, () =>
+            {
+                row.Detail.Text = detail;
+                row.Detail.Visibility = shown;
+            }));
         }
 
-        private static UIElement CreateIcon(DiagState state)
+        private static MarkState MarkOf(DiagState state)
         {
             switch (state)
             {
                 case DiagState.Running:
-                    var spinner = new Control();
-                    spinner.SetResourceReference(StyleProperty, "PclSpinner");
-                    return spinner;
+                    return MarkState.Running;
                 case DiagState.Ok:
-                    var check = new Border { CornerRadius = new CornerRadius(8) };
-                    check.SetResourceReference(Border.BackgroundProperty, "BrushGreen");
-                    var mark = new Path
-                    {
-                        Data = Geometry.Parse("M4.6,8.2 L7,10.4 L11.4,5.8"),
-                        StrokeThickness = 1.6,
-                        StrokeStartLineCap = PenLineCap.Round,
-                        StrokeEndLineCap = PenLineCap.Round,
-                        StrokeLineJoin = PenLineJoin.Round,
-                        Stretch = Stretch.None,
-                        Width = 16,
-                        Height = 16,
-                    };
-                    mark.SetResourceReference(Shape.StrokeProperty, "BrushOnAccent");
-                    check.Child = mark;
-                    return check;
+                    return MarkState.Done;
+                case DiagState.Info:
+                    return MarkState.Note;
+                case DiagState.Warn:
+                    return MarkState.Warning;
+                case DiagState.Fail:
+                    return MarkState.Failed;
                 default:
-                    var dot = new Ellipse { Width = 7, Height = 7 };
-                    dot.SetResourceReference(Shape.FillProperty,
-                        state == DiagState.Fail ? "BrushLampRed" : state == DiagState.Warn ? "BrushLampYellow"
-                        : state == DiagState.Info ? "BrushGray4" : "BrushGray7");
-                    return dot;
+                    return MarkState.Waiting;
             }
         }
     }

@@ -19,7 +19,7 @@ Both networking components also connect to nodes, but only so the players can fi
 
 Each room is its own encrypted virtual network. The 16 characters of an invite code encode both the network name and its secret: the first half determines the name, the second half the secret. The code alone is therefore enough to enter the network, while anyone without it can neither find nor join the room. Codes carry a checksum, so typing mistakes are caught immediately.
 
-The network is carried by an open-source networking component. It is downloaded on first use, and every file is compared with a built-in SHA-256 value, so no mirror can substitute a modified program. The component runs as a separate process inside a Windows job object: when Campfire exits, even after a crash, the component exits too and nothing is left running in the background.
+The network is carried by an open-source networking component. The x86_64 build is included in Campfire and builds for other processors are downloaded on first use. Every file is compared with a built-in SHA-256 value, so no mirror can substitute a modified program. The component runs as a separate process inside a Windows job object: when Campfire exits, even after a crash, the component exits too and nothing is left running in the background.
 
 ### Finding the host's world
 
@@ -30,6 +30,10 @@ The host never types a port. Campfire reads the system table of listening TCP po
 On the friend's side, Campfire opens a local port that forwards through the virtual network to the host's world, and announces it on this computer in Minecraft's own Open to LAN format. The room then appears among the LAN worlds at the bottom of the multiplayer screen.
 
 Entering from that list is not only convenient; it is what lets offline accounts in. When the host opens LAN with a premium account, the game verifies every joining player, and only a world picked from the LAN list carries on after the check fails.
+
+### Bedrock rooms
+
+Bedrock Edition carries the data of LAN worlds over WebRTC. On the host's side, Campfire finds the world open on this computer; on the friend's side, it announces that world to the local game in Bedrock's own LAN discovery format. When a friend enters it from the world list, the information needed to set up the connection reaches the host's game through the room service, and the game traffic then travels through one UDP port in the virtual network. Earlier game versions use plain UDP, which Campfire forwards through the same port. If the link that carries this information drops, it is restored automatically, and players already in the world are not affected.
 
 ### Room service
 

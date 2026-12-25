@@ -16,8 +16,9 @@ using System.Threading.Tasks;
 namespace Campfire.Link.Runtime
 {
     /// <summary>
-    /// The networking component that multiplayer runs on. It is downloaded on first use into
-    /// the EasyTier folder in the data folder and every file is checked against a known SHA-256 hash.
+    /// The networking component that multiplayer runs on. On first use it is unpacked from Campfire.exe
+    /// (x86_64) or downloaded (other processors) into the EasyTier folder in the data folder, and every
+    /// file is checked against a known SHA-256 hash.
     /// </summary>
     internal static class EasyTierPackage
     {
@@ -110,7 +111,7 @@ namespace Campfire.Link.Runtime
             }
         }
 
-        /// <summary>Deletes every downloaded version; it is downloaded again the next time it is needed.</summary>
+        /// <summary>Deletes every installed version; it is installed again the next time it is needed.</summary>
         public static void Uninstall()
         {
             lock (Sync)
@@ -122,13 +123,19 @@ namespace Campfire.Link.Runtime
             }
         }
 
-        /// <summary>Downloads whatever is missing or damaged, trying the fastest source first.</summary>
+        /// <summary>
+        /// Restores whatever is missing or damaged, from the embedded copy when there is one, else by download
+        /// with the fastest source first.
+        /// </summary>
         public static async Task InstallAsync(IProgress<DownloadProgress> progress, CancellationToken cancellation)
         {
             if (await Task.Run(() => IsInstalled()).ConfigureAwait(false))
                 return;
 
             Directory.CreateDirectory(InstallDirectory);
+            if (await Task.Run(() => UnpackBundled()).ConfigureAwait(false))
+                return;
+
             using (var client = CreateClient())
             {
                 var sources = await RankSourcesAsync(client, cancellation).ConfigureAwait(false);
@@ -159,6 +166,41 @@ namespace Campfire.Link.Runtime
                     }
                 }
                 throw new LinkException(last, "Link.Error.DownloadFailed", last?.Message);
+            }
+        }
+
+        // ======================== Embedded copy ========================
+
+        /// <summary>Writes the files embedded for this processor; <c>true</c> when all files are then intact.</summary>
+        private static bool UnpackBundled()
+        {
+            var assembly = Assembly.GetExecutingAssembly();
+            lock (Sync)
+            {
+                try
+                {
+                    foreach (string file in Files.Where(f => !IsFileValid(f)))
+                    {
+                        using (var resource = assembly.GetManifestResourceStream($"Campfire.EasyTier.{Architecture}.{file}.gz"))
+                        {
+                            if (resource == null)
+                                return false;
+
+                            string temp = TempPath(file);
+                            using (var gzip = new GZipStream(resource, CompressionMode.Decompress))
+                            using (var output = File.Create(temp))
+                                gzip.CopyTo(output);
+                            CommitFile(file, temp);
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+                {
+                    LinkLog.Warn("Unpacking the component failed: " + ex.Message);
+                    return false;
+                }
+                _verified = Files.All(IsFileValid);
+                return _verified;
             }
         }
 

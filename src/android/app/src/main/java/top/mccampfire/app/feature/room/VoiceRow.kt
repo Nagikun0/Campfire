@@ -1,6 +1,5 @@
 package top.mccampfire.app.feature.room
 
-import com.zeroui.kit.components.SwitchPreference
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -9,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -19,7 +19,7 @@ import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.ListRow
 import com.zeroui.kit.components.LoadingIndicator
 import com.zeroui.kit.components.ManagedBottomSheet
-import com.zeroui.kit.components.TextButton
+import com.zeroui.kit.components.Switch
 import kotlinx.coroutines.launch
 import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
@@ -27,10 +27,15 @@ import top.mccampfire.app.feature.linksettings.versionSummary
 import top.mccampfire.app.game.GameVersion
 import top.mccampfire.app.game.VoiceInstallException
 import top.mccampfire.app.link.VoiceState
+import top.mccampfire.app.ui.StatusRow
+import top.mccampfire.app.ui.motion.Swap
+
+/** What the end of the row offers. */
+private enum class VoiceAction { None, Open, Wait, Switch }
 
 /** The voice chat row of the room tools. */
 @Composable
-fun VoiceRow(onFolders: () -> Unit) {
+fun VoiceRow(onFolders: () -> Unit, startAction: @Composable (() -> Unit)? = null) {
     val voice = (LocalContext.current.applicationContext as CampfireApp).container.voice
     val ui by voice.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -57,24 +62,43 @@ fun VoiceRow(onFolders: () -> Unit) {
         VoiceState.GuestPortBusy -> stringResource(R.string.voice_guest_port_busy, ui.port.toString())
     }
 
-    when (ui.state) {
-        VoiceState.HostNeedFolder, VoiceState.GuestNoFolder -> ArrowPreference(title = title, summary = summary, onClick = onFolders)
-        VoiceState.GuestInstalling, VoiceState.GuestChecking ->
-            ListRow(title = title, summary = summary, endActions = { LoadingIndicator() })
-        VoiceState.HostOff, VoiceState.HostProblem, VoiceState.HostInstalling, VoiceState.HostRestart, VoiceState.HostReady -> SwitchPreference(
-            title = title,
-            summary = summary,
-            checked = ui.state == VoiceState.HostInstalling || ui.state == VoiceState.HostRestart || ui.state == VoiceState.HostReady,
-            enabled = ui.state != VoiceState.HostInstalling,
-            onCheckedChange = { on -> if (on) scope.launch { choosing = voice.versions() } else voice.turnOff() },
-        )
-        VoiceState.GuestMissing, VoiceState.GuestProblem -> ArrowPreference(
-            title = title,
-            summary = summary,
-            onClick = { scope.launch { voice.guestTarget()?.let(voice::installForGuest) } },
-        )
-        else -> ListRow(title = title, summary = summary)
+    fun turn(on: Boolean) {
+        if (on) scope.launch { choosing = voice.versions() } else voice.turnOff()
     }
+
+    fun install() {
+        scope.launch { voice.guestTarget()?.let(voice::installForGuest) }
+    }
+
+    val action = when (ui.state) {
+        VoiceState.HostNeedFolder, VoiceState.GuestNoFolder, VoiceState.GuestMissing, VoiceState.GuestProblem -> VoiceAction.Open
+        VoiceState.GuestInstalling, VoiceState.GuestChecking -> VoiceAction.Wait
+        VoiceState.HostOff, VoiceState.HostProblem, VoiceState.HostInstalling, VoiceState.HostRestart, VoiceState.HostReady -> VoiceAction.Switch
+        else -> VoiceAction.None
+    }
+    val on = ui.state == VoiceState.HostInstalling || ui.state == VoiceState.HostRestart || ui.state == VoiceState.HostReady
+    val usable = ui.state != VoiceState.HostInstalling
+    StatusRow(
+        title = title,
+        summary = summary,
+        startAction = startAction,
+        opens = action == VoiceAction.Open,
+        onClick = when {
+            action == VoiceAction.Switch && usable -> ({ turn(!on) })
+            ui.state == VoiceState.HostNeedFolder || ui.state == VoiceState.GuestNoFolder -> onFolders
+            action == VoiceAction.Open -> ::install
+            else -> null
+        },
+        endActions = {
+            Swap(action, alignment = Alignment.CenterEnd) { shown ->
+                when (shown) {
+                    VoiceAction.Switch -> Switch(checked = on, onCheckedChange = ::turn, enabled = usable)
+                    VoiceAction.Wait -> LoadingIndicator()
+                    else -> Unit
+                }
+            }
+        },
+    )
 
     choosing?.let { versions ->
         ManagedBottomSheet(onDismiss = { choosing = null }, title = stringResource(R.string.voice_choose_version)) {

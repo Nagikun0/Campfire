@@ -21,10 +21,12 @@ import top.mccampfire.app.data.effectivePlayerName
 import top.mccampfire.app.link.LinkController
 import top.mccampfire.app.link.VoiceController
 import top.mccampfire.app.link.VoiceState
+import top.mccampfire.core.link.GameEdition
 import top.mccampfire.core.link.LinkRole
 import top.mccampfire.core.link.LinkStage
 import top.mccampfire.core.link.LinkState
 import top.mccampfire.core.link.minecraft.MinecraftProbe
+import top.mccampfire.core.lobby.BedrockVersion
 import top.mccampfire.core.lobby.LobbyClient
 import top.mccampfire.core.lobby.LobbyError
 import top.mccampfire.core.lobby.LobbyException
@@ -66,7 +68,8 @@ class LobbyPublisher(
     private val settings: SettingsRepository,
     private val identity: LinkIdentity,
     private val telemetry: Telemetry,
-    baseUrl: String? = CampfireService.baseUrl,
+    private val baseUrl: String? = CampfireService.baseUrl,
+    private val publishingToken: () -> String? = { null },
 ) {
     private val client = baseUrl?.let { LobbyClient(it, CampfireService.userAgent) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -104,17 +107,18 @@ class LobbyPublisher(
         mutableState.value = PublishState(PublishPhase.Publishing, title(current), locked = password.isNotEmpty())
         job = scope.launch {
             val prefs = settings.settings.value.link
-            val status = withContext(Dispatchers.IO) { MinecraftProbe.status(current.gamePort, ProbeTimeoutMillis) }
+            val bedrock = current.edition == GameEdition.Bedrock
+            val status = if (bedrock) null else withContext(Dispatchers.IO) { MinecraftProbe.status(current.gamePort, ProbeTimeoutMillis) }
             val listing = LobbyListing(
                 owner = identity.lobbyId,
                 app = BuildConfig.VERSION_NAME,
                 code = code,
                 title = title(current),
                 host = prefs.effectivePlayerName(identity),
-                version = status?.version.orEmpty(),
-                map = status?.worldName.orEmpty(),
+                version = if (bedrock) BedrockVersion.listed(current.world?.version) else status?.version.orEmpty(),
+                map = (if (bedrock) current.world?.name else status?.worldName).orEmpty(),
                 tags = prefs.lobbyTags.take(MaxTags),
-                maxPlayers = current.room?.maxPlayers ?: 0,
+                maxPlayers = maxPlayers(current),
                 showRegion = prefs.lobbyShowRegion,
                 description = prefs.lobbyDescription.trim(),
                 voice = voiceOn(),
@@ -143,7 +147,10 @@ class LobbyPublisher(
                 val held = ticket
                 if (held == null) {
                     val players = playerCount()
-                    val listed = withContext(Dispatchers.IO) { api.publish(listing, players) }
+                    val listed = withContext(Dispatchers.IO) {
+                        val token = if (baseUrl == CampfireService.baseUrl) publishingToken() else null
+                        api.publish(listing, players, token)
+                    }
                     ticket = listed
                     telemetry.count("lobby.publish")
                     link.log.info("The room is listed in the lobby.")
@@ -153,7 +160,7 @@ class LobbyPublisher(
                     val current = link.state.value
                     val title = title(current)
                     val seconds = withContext(Dispatchers.IO) {
-                        api.heartbeat(held, title, playerCount(), current.room?.maxPlayers ?: 0, voiceOn())
+                        api.heartbeat(held, title, playerCount(), maxPlayers(current), voiceOn())
                     }
                     mutableState.value = PublishState(PublishPhase.Listed, title, listing.password.isNotEmpty())
                     seconds * 1000L
@@ -198,6 +205,9 @@ class LobbyPublisher(
         val points = name.codePointCount(0, name.length)
         return if (points <= MaxTitle) name else name.substring(0, name.offsetByCodePoints(0, MaxTitle))
     }
+
+    /** The room's own limit, or the one of its Bedrock world; 0 for none. */
+    private fun maxPlayers(state: LinkState): Int = state.room?.maxPlayers?.takeIf { it > 0 } ?: state.world?.maxPlayers ?: 0
 
     private fun playerCount(): Int = link.state.value.players.size.coerceAtLeast(1)
 

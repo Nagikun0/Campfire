@@ -8,9 +8,11 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Campfire.Controls;
 using Campfire.Link;
 using Campfire.Link.Runtime;
 using Campfire.Localization;
+using Campfire.Online;
 
 namespace Campfire.Pages
 {
@@ -29,12 +31,12 @@ namespace Campfire.Pages
             InitializeComponent();
 
             BuildServerRows();
-            PublicNodes.Changed += (sender, e) => Dispatcher.BeginInvoke(new Action(UpdateServers));
-            PublicNodes.ListChanged += (sender, e) => Dispatcher.BeginInvoke(new Action(() =>
+            PublicNodes.Changed += (sender, e) => Dispatcher.BeginInvoke(new Action(() => UpdateServers()));
+            PublicNodes.ListChanged += (sender, e) => Dispatcher.BeginInvoke(new Action(() => ListMotion.Change(PanServers, () =>
             {
                 BuildServerRows();
                 Load();
-            }));
+            })));
 
             foreach (int seconds in LinkSettings.SearchTimeoutChoices)
             {
@@ -50,8 +52,8 @@ namespace Campfire.Pages
             }
 
             Text.LanguageChanged += (sender, e) => Load();
-            Blocklist.Changed += (sender, e) => Dispatcher.BeginInvoke(new Action(LoadBlocklist));
-            Allowlist.Changed += (sender, e) => Dispatcher.BeginInvoke(new Action(LoadAllowlist));
+            Blocklist.Changed += (sender, e) => Dispatcher.BeginInvoke(new Action(() => LoadBlocklist(true)));
+            Allowlist.Changed += (sender, e) => Dispatcher.BeginInvoke(new Action(() => LoadAllowlist(true)));
             IsVisibleChanged += (sender, e) =>
             {
                 if (IsVisible)
@@ -93,6 +95,8 @@ namespace Campfire.Pages
             _loading = true;
             try
             {
+                LabPlayerName.Visibility = TxtPlayerName.Visibility =
+                    AccountService.SavedNickname == null ? Visibility.Visible : Visibility.Collapsed;
                 TxtPlayerName.Text = LinkSettings.PlayerName;
                 TxtPlayerName.Tag = Text.Format("Settings.PlayerNamePlaceholder", LinkSettings.FallbackPlayerName);
                 TxtLanName.Text = LinkSettings.LanEntryName;
@@ -130,13 +134,13 @@ namespace Campfire.Pages
                     string provider = Text.Format("Settings.ServerProvider", row.Node.Provider);
                     row.Provider.Text = row.Node.IsLimited ? provider + " · " + Text.Get("Settings.ServerLimited") : provider;
                 }
-                UpdateServers();
+                UpdateServers(false);
                 ChkHideAddress.IsChecked = LinkSettings.HideAddress;
                 ChkGameAccount.IsChecked = LinkSettings.ReadGameAccount;
                 ChkSkins.IsChecked = LinkSettings.ShowSkins;
                 ChkVersion.IsChecked = LinkSettings.ShareVersion;
-                LoadBlocklist();
-                LoadAllowlist();
+                LoadBlocklist(false);
+                LoadAllowlist(false);
             }
             finally
             {
@@ -144,16 +148,38 @@ namespace Campfire.Pages
             }
         }
 
-        private void LoadAllowlist()
+        /// <summary>A person on the allowlist or the blocklist.</summary>
+        private sealed class PersonRow
         {
-            var allowed = Allowlist.All.OrderByDescending(p => p.Time).ToList();
-            ListAllowed.ItemsSource = allowed.Select(p => new
+            public PersonRow(string machineId, string name, string gameName, string detail)
             {
-                p.MachineId,
-                Title = p.GameName == null ? p.Name : p.Name + " · " + p.GameName,
-                Detail = Text.Format("Settings.AllowedAt", p.Time.ToString("yyyy-MM-dd HH:mm")),
-            }).ToList();
-            LabNoAllowed.Visibility = allowed.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                MachineId = machineId;
+                Title = gameName == null ? name : name + " · " + gameName;
+                Detail = detail;
+            }
+
+            public string MachineId { get; }
+
+            public string Title { get; }
+
+            public string Detail { get; }
+        }
+
+        /// <summary>Shows the people of a list, or the line for an empty one. The rows of a list that empties stay while it closes.</summary>
+        private static void ShowPeople(ItemsControl list, Fold people, Fold none, List<PersonRow> rows, bool animate)
+        {
+            if (!animate)
+                list.ItemsSource = rows;
+            else if (rows.Count > 0)
+                ListMotion.Change(list, rows, row => ((PersonRow)row).MachineId);
+            people.Set(rows.Count > 0, animate);
+            none.Set(rows.Count == 0, animate);
+        }
+
+        private void LoadAllowlist(bool animate)
+        {
+            ShowPeople(ListAllowed, FoldAllowed, FoldNoAllowed, Allowlist.All.OrderByDescending(p => p.Time).Select(p =>
+                new PersonRow(p.MachineId, p.Name, p.GameName, Text.Format("Settings.AllowedAt", p.Time.ToString("yyyy-MM-dd HH:mm")))).ToList(), animate);
             ChkAllowlistOnly.IsChecked = LinkSettings.AllowlistOnly;
         }
 
@@ -186,16 +212,10 @@ namespace Campfire.Pages
             Changed();
         }
 
-        private void LoadBlocklist()
+        private void LoadBlocklist(bool animate)
         {
-            var blocked = Blocklist.All.OrderByDescending(p => p.Time).ToList();
-            ListBlocked.ItemsSource = blocked.Select(p => new
-            {
-                p.MachineId,
-                Title = p.GameName == null ? p.Name : p.Name + " · " + p.GameName,
-                Detail = Text.Format("Settings.BlockedAt", p.Time.ToString("yyyy-MM-dd HH:mm")),
-            }).ToList();
-            LabNoBlocked.Visibility = blocked.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ShowPeople(ListBlocked, FoldBlocked, FoldNoBlocked, Blocklist.All.OrderByDescending(p => p.Time).Select(p =>
+                new PersonRow(p.MachineId, p.Name, p.GameName, Text.Format("Settings.BlockedAt", p.Time.ToString("yyyy-MM-dd HH:mm")))).ToList(), animate);
         }
 
         private void BtnUnblock_Click(object sender, RoutedEventArgs e)
@@ -290,24 +310,33 @@ namespace Campfire.Pages
         private sealed class ServerRow
         {
             public PublicNode Node;
+            public FrameworkElement View;
             public CheckBox Check;
             public TextBlock Provider;
             public TextBlock Latency;
         }
 
-        /// <summary>One row per node of the current list.</summary>
+        /// <summary>One row per node of the current list; a node that was there before keeps its row.</summary>
         private void BuildServerRows()
         {
+            var known = _servers.ToList();
             PanServers.Children.Clear();
             _servers.Clear();
             foreach (var node in PublicNodes.All)
-                PanServers.Children.Add(CreateServerRow(node));
+            {
+                var row = known.Find(r => r.Node.Id == node.Id) ?? CreateServerRow();
+                known.Remove(row);
+                row.Node = node;
+                ListMotion.SetKey(row.View, node.Id);
+                _servers.Add(row);
+                PanServers.Children.Add(row.View);
+            }
         }
 
-        private FrameworkElement CreateServerRow(PublicNode node)
+        private ServerRow CreateServerRow()
         {
-            var row = new ServerRow { Node = node };
             var grid = new Grid { Margin = new Thickness(0, 10, 0, 0) };
+            var row = new ServerRow { View = grid };
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -331,50 +360,67 @@ namespace Campfire.Pages
             Grid.SetColumn(row.Latency, 1);
             grid.Children.Add(row.Latency);
 
-            _servers.Add(row);
-            return grid;
+            return row;
         }
 
         /// <summary>Scrolls to the relay servers, for the status lamp on the title bar.</summary>
-        public void ShowServers()
+        /// <param name="glide">Whether the movement is shown.</param>
+        public void ShowServers(bool glide)
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 double top = CardServers.TranslatePoint(new Point(0, 0), (UIElement)ScrollSettings.Content).Y;
-                ScrollSettings.ScrollToVerticalOffset(Math.Max(0, top - 8));
+                if (glide)
+                    ListMotion.ScrollTo(ScrollSettings, start => Math.Max(0, top - 8));
+                else
+                    ScrollSettings.ScrollToVerticalOffset(Math.Max(0, top - 8));
             }), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
-        private void UpdateServers()
+        /// <summary>Shows the results of the last test. A changed result fades from the old one into the new one.</summary>
+        private void UpdateServers(bool animate = true)
         {
             bool testing = PublicNodes.IsTesting;
             foreach (var row in _servers)
             {
-                string brush;
+                string text, brush;
                 if (PublicNodes.TryGetLatency(row.Node, out var latency))
                 {
-                    row.Latency.Text = latency == null
+                    text = latency == null
                         ? Text.Get("Settings.ServerUnreachable")
                         : Text.Format("Settings.ServerLatency", Math.Round(latency.Value).ToString(CultureInfo.InvariantCulture));
                     brush = latency == null ? "BrushRed" : latency <= PublicNodes.HighLatencyMs ? "BrushGreen" : "BrushOrange";
                 }
                 else
                 {
-                    row.Latency.Text = Text.Get(testing ? "Settings.ServerTesting" : "Settings.ServerUntested");
+                    text = Text.Get(testing ? "Settings.ServerTesting" : "Settings.ServerUntested");
                     brush = "BrushGray5";
                 }
-                row.Latency.SetResourceReference(TextBlock.ForegroundProperty, brush);
+                void Show()
+                {
+                    row.Latency.Text = text;
+                    row.Latency.SetResourceReference(TextBlock.ForegroundProperty, brush);
+                }
+                if (animate && row.Latency.Text != text)
+                    PageMotion.ExchangeInPlace(row.Latency, Show);
+                else
+                    Show();
             }
 
             BtnTestServers.IsEnabled = !testing && EasyTierPackage.IsSupportedSystem;
+            string status;
             if (testing)
-                LabServers.Text = Text.Get("Settings.ServersTesting");
+                status = Text.Get("Settings.ServersTesting");
             else if (_testError != null)
-                LabServers.Text = Text.Format("Settings.ServersTestFailed", _testError);
+                status = Text.Format("Settings.ServersTestFailed", _testError);
             else if (PublicNodes.TestedAt.HasValue)
-                LabServers.Text = Text.Format("Settings.ServersTestedAt", PublicNodes.TestedAt.Value.ToString("HH:mm", CultureInfo.InvariantCulture));
+                status = Text.Format("Settings.ServersTestedAt", PublicNodes.TestedAt.Value.ToString("HH:mm", CultureInfo.InvariantCulture));
             else
-                LabServers.Text = _componentMissing ? Text.Get("Settings.ServersFirstTest") : "";
+                status = _componentMissing ? Text.Get("Settings.ServersFirstTest") : "";
+            if (animate)
+                PageMotion.ChangeStatus(LabServers, status);
+            else
+                LabServers.Text = status;
         }
 
         /// <summary>Measures the servers when the page opens, unless the last results are recent.</summary>

@@ -31,10 +31,11 @@ import com.zeroui.kit.components.Text
 import com.zeroui.kit.theme.ZeroTheme
 import top.mccampfire.app.R
 import top.mccampfire.app.feature.update.openDownload
+import top.mccampfire.app.core.vector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Favorites
-import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
-import top.yukonga.miuix.kmp.icon.extended.MindMap
+import top.yukonga.miuix.kmp.icon.symbol.Favorites
+import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
+import top.yukonga.miuix.kmp.icon.symbol.MindMap
 
 /** Sponsorship links shown on the support page. */
 object SupportLinks {
@@ -43,8 +44,8 @@ object SupportLinks {
 }
 
 /** Icon of the support entry and the developer row. */
-val SupportIcon = SettingIcon({ MiuixIcons.Favorites }, { MiuixIcons.FavoritesFill }, IconHue.Pink)
-private val EasyTierIcon = SettingIcon({ MiuixIcons.MindMap }, { MiuixIcons.MindMap }, IconHue.Teal)
+val SupportIcon = SettingIcon({ MiuixIcons.Symbol.Favorites.vector() }, { MiuixIcons.Symbol.FavoritesFill.vector() }, IconHue.Pink)
+private val EasyTierIcon = SettingIcon({ MiuixIcons.Symbol.MindMap.vector() }, { MiuixIcons.Symbol.MindMap.vector() }, IconHue.Teal)
 
 /** Support page with the Campfire and EasyTier sponsorship entries. */
 @Composable
@@ -68,7 +69,7 @@ fun SupportPage(pad: PaddingValues) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.FavoritesFill,
+                        imageVector = MiuixIcons.Symbol.FavoritesFill.vector(),
                         contentDescription = null,
                         tint = IconHue.Pink.color,
                         modifier = Modifier.size(36.dp),

@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.sp
 import com.zeroui.kit.glass.LiquidBackdrop
 import com.kyant.shapes.RoundedRectangle
 import top.mccampfire.app.R
+import top.mccampfire.app.core.vector
 import com.zeroui.kit.motion.ZeroMotion
 import com.zeroui.kit.glass.liquidGlass
 import kotlinx.coroutines.delay
@@ -95,8 +96,8 @@ import com.zeroui.kit.components.IconButton
 import com.zeroui.kit.components.Text
 import com.zeroui.kit.components.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -643,12 +644,9 @@ private fun DrawScope.drawTrimmedPolyline(points: List<Offset>, t: Float, color:
     drawPath(path, color, style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
-/** Documents linked from the first page. */
-internal enum class AgreementDoc { Disclaimer, Terms }
-
-/** Entry buttons for the documents. */
+/** Entry button for the user agreement. */
 @Composable
-internal fun AgreementLinks(onOpen: (AgreementDoc) -> Unit, modifier: Modifier = Modifier) {
+internal fun AgreementLinks(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
@@ -658,39 +656,25 @@ internal fun AgreementLinks(onOpen: (AgreementDoc) -> Unit, modifier: Modifier =
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (doc in AgreementDoc.entries) {
-                TextButton(
-                    text = stringResource(doc.titleRes()),
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        onOpen(doc)
-                    },
-                    containerColor = AccentBlue.copy(alpha = 0.12f),
-                    contentColor = AccentBlue,
-                    minHeight = 36.dp,
-                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    textStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium),
-                )
-            }
-        }
+        TextButton(
+            text = stringResource(R.string.welcome_doc_terms),
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onOpen()
+            },
+            containerColor = AccentBlue.copy(alpha = 0.12f),
+            contentColor = AccentBlue,
+            minHeight = 36.dp,
+            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            textStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+        )
     }
-}
-
-private fun AgreementDoc.titleRes(): Int = when (this) {
-    AgreementDoc.Disclaimer -> R.string.welcome_doc_disclaimer
-    AgreementDoc.Terms -> R.string.welcome_doc_terms
-}
-
-private fun AgreementDoc.bodyRes(): Int = when (this) {
-    AgreementDoc.Disclaimer -> R.string.welcome_doc_disclaimer_body
-    AgreementDoc.Terms -> R.string.welcome_doc_terms_body
 }
 
 /** Full-screen document page. */
 @Composable
-internal fun AgreementPage(doc: AgreementDoc, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val body = stringResource(doc.bodyRes())
+internal fun AgreementPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val body = stringResource(R.string.welcome_doc_terms_body)
     val paragraphs = remember(body) { body.split("\n\n") }
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
@@ -704,7 +688,7 @@ internal fun AgreementPage(doc: AgreementDoc, onBack: () -> Unit, modifier: Modi
         ) {
             Spacer(Modifier.height(72.dp))
             Text(
-                text = stringResource(doc.titleRes()),
+                text = stringResource(R.string.welcome_doc_terms),
                 modifier = Modifier.revealIn(shown, 0, wipe = true),
                 color = TitleColor,
                 fontSize = 32.sp,
@@ -753,7 +737,7 @@ internal fun AgreementPage(doc: AgreementDoc, onBack: () -> Unit, modifier: Modi
             backgroundColor = Color.White.copy(alpha = 0.8f),
         ) {
             Icon(
-                imageVector = MiuixIcons.Back,
+                imageVector = MiuixIcons.Symbol.Back.vector(),
                 contentDescription = stringResource(R.string.back),
                 tint = TitleColor,
             )
@@ -826,7 +810,7 @@ internal fun StatusListCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Refresh,
+                    imageVector = MiuixIcons.Symbol.Refresh.vector(),
                     contentDescription = null,
                     tint = SubtitleColor,
                     modifier = Modifier

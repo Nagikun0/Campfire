@@ -7,6 +7,29 @@
         <StackPanel>
             <HeaderedContentControl Header="{loc:Text Tools.Header}" Style="{StaticResource PclCard}">
                 <StackPanel Margin="-8,-4,-8,-6">
+                    <Button x:Name="EntryMaps" Style="{StaticResource PclEntry}" Click="EntryMaps_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="40" Height="40" CornerRadius="20" Background="{DynamicResource Brush7}">
+                                <Path Data="M2.5,4 L6,2.5 L10,4 L13.5,2.5 L13.5,12 L10,13.5 L6,12 L2.5,13.5 Z M6,2.5 L6,12 M10,4 L10,13.5"
+                                      Stroke="{DynamicResource Brush3}" StrokeThickness="1.6" StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="None" Width="16" Height="16"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock FontSize="14" Text="{loc:Text Tools.Maps}" />
+                                <TextBlock Margin="0,2,0,0" FontSize="12" Foreground="{DynamicResource BrushGray4}"
+                                           TextTrimming="CharacterEllipsis" Text="{loc:Text Tools.MapsDescription}" />
+                            </StackPanel>
+                            <Path Grid.Column="2" Margin="14,0,0,0" Data="M5.75,3.5 L10.25,8 L5.75,12.5" Stroke="{DynamicResource BrushGray5}"
+                                  StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round" Stretch="None" Width="16" Height="16" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
                     <Button x:Name="EntryRepair" Style="{StaticResource PclEntry}" Click="EntryRepair_Click">
                         <Grid>
                             <Grid.ColumnDefinitions>

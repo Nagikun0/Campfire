@@ -19,7 +19,7 @@ hero:
       link: /guide/getting-started
     - theme: alt
       text: GitHub
-      link: https://github.com/Xocio/Campfire
+      link: https://github.com/Nagikun0/Campfire
 
 features:
   - title: 远程多人游戏
@@ -58,4 +58,16 @@ features:
     details: 浅色与深色模式、六种配色风格与莫奈取色；页面、弹窗与控件均配有细致的过渡动效。
     link: /guide/personalization
     linkText: 个性化
+  - title: 好友与群聊
+    details: 查看好友的状态与正在玩的内容，单独聊天或创建群聊，并将房间邀请直接发送到群聊。
+    link: /guide/friends
+    linkText: 了解好友与聊天
+  - title: 社区
+    details: 寻找队友、求助、分享地图与闲聊；电脑与手机共用同一账号，收藏随账号保存。
+    link: /guide/forum
+    linkText: 了解社区
+  - title: 基岩版联机
+    details: 除 Java 版外，也支持 Windows 与 Android 上的基岩版国际版，电脑与手机上的玩家可进入同一房间。
+    link: /guide/multiplayer#基岩版房间
+    linkText: 了解基岩版房间
 ---

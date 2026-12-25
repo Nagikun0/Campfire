@@ -17,8 +17,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Xocio/Campfire/releases/latest"><img src="https://img.shields.io/github/v/release/Xocio/Campfire?filter=v*&label=%E4%B8%8B%E8%BC%89&color=E2680C" alt="Release" /></a>
-  <a href="https://github.com/Xocio/Campfire/releases"><img src="https://img.shields.io/github/downloads/Xocio/Campfire/total?label=%E4%B8%8B%E8%BC%89%E9%87%8F&color=E2680C" alt="Downloads" /></a>
+  <a href="https://github.com/Nagikun0/Campfire/releases/latest"><img src="https://img.shields.io/github/v/release/Nagikun0/Campfire?filter=v*&label=%E4%B8%8B%E8%BC%89&color=E2680C" alt="Release" /></a>
+  <a href="https://github.com/Nagikun0/Campfire/releases"><img src="https://img.shields.io/github/downloads/Nagikun0/Campfire/total?label=%E4%B8%8B%E8%BC%89%E9%87%8F&color=E2680C" alt="Downloads" /></a>
   <a href="https://mccampfire.top/zh-hant/"><img src="https://img.shields.io/badge/%E6%96%87%E4%BB%B6-mccampfire.top-E2680C" alt="Docs" /></a>
   <img src="https://img.shields.io/badge/%E5%B9%B3%E8%87%BA-Windows%207%20%7C%208%20%7C%2010%20%7C%2011-0B5BCB" alt="Platform" />
   <a href="https://mccampfire.top/zh-hant/download"><img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android" /></a>
@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Xocio/Campfire/releases/latest"><b>下載</b></a> · <a href="https://mccampfire.top/zh-hant/guide/getting-started">快速上手</a> · <a href="https://mccampfire.top/zh-hant/">文件</a> · <a href="CHANGELOG.md">更新日誌</a>
+  <a href="https://github.com/Nagikun0/Campfire/releases/latest"><b>下載</b></a> · <a href="https://mccampfire.top/zh-hant/guide/getting-started">快速上手</a> · <a href="https://mccampfire.top/zh-hant/">文件</a> · <a href="CHANGELOG.md">更新日誌</a>
 </p>
 
 ## 概覽
@@ -85,7 +85,7 @@
   <tr>
     <td width="33%" valign="top">
       <h3>邀請碼連線</h3>
-      進入單人世界後自動對區域網開放並生成邀請碼，無需公網地址或埠對映。
+      進入單人世界後自動對區域網開放並生成邀請碼，無需公網地址或埠對映；同時支援 Windows 與 Android 上的基岩版。
     </td>
     <td width="33%" valign="top">
       <h3>點對點優先</h3>
@@ -99,7 +99,7 @@
   <tr>
     <td width="33%" valign="top">
       <h3>隱私為先</h3>
-      支援隱藏 IP 地址，從不讀取登入憑據；使用統計僅在授權後傳送，內容隨時可查。
+      支援隱藏 IP 地址，從不讀取登入憑據；使用統計匿名傳送，可隨時關閉，內容隨時可查。
     </td>
     <td width="33%" valign="top">
       <h3>簽名更新</h3>
@@ -126,7 +126,7 @@ Campfire 的更新、公告、連線大廳與線上地圖服務由 **Cloudflare*
 
 | | 多人連線 | 啟動器修復 |
 | --- | --- | --- |
-| **1** | 自 [Releases](https://github.com/Xocio/Campfire/releases/latest) 下載並執行 `Campfire.exe` | 將 `Campfire.exe` 置於啟動器所在的資料夾 |
+| **1** | 自 [Releases](https://github.com/Nagikun0/Campfire/releases/latest) 下載並執行 `Campfire.exe` | 將 `Campfire.exe` 置於啟動器所在的資料夾 |
 | **2** | 房主點選 **建立房間**，隨後進入單人世界 | 關閉 PCL，開啟 **工具 › 啟動器修復工具** |
 | **3** | 好友輸入邀請碼，或在 **連線大廳** 中選擇房間 | 點選 **一鍵修復**，完成後照常啟動 PCL |
 
@@ -200,7 +200,7 @@ Campfire 僅修改啟動器中與下載相關的方法：正式版 4 處，社�
 需要 [.NET SDK](https://dotnet.microsoft.com/download) 8 或更高版本，或 Visual Studio 2022 及以上版本。
 
 ```bash
-git clone https://github.com/Xocio/Campfire.git
+git clone https://github.com/Nagikun0/Campfire.git
 cd Campfire
 dotnet build src/Campfire/Campfire.csproj -c Release
 ```
@@ -215,7 +215,7 @@ Android 版位於 `src/android`，需要 JDK 21 與 Android SDK 37。它使用 Z
 
 ```bash
 cd src/android
-git clone https://github.com/Xocio/ZeroUI.git zeroui
+git clone https://github.com/Nagikun0/ZeroUI.git zeroui
 git -C zeroui checkout $(cat zeroui-commit.txt)
 ./gradlew :app:assembleDebug
 ```
@@ -250,7 +250,7 @@ Campfire/
 │  ├─ Assets/                    圖示
 │  ├─ MainWindow.xaml            主視窗與頁面切換
 │  ├─ TrayIcon.cs                通知區域圖示
-│  └─ ILRepack.targets           構建後把 dnlib 合併進 Campfire.exe
+│  └─ ILRepack.targets           構建後把 dnlib 與 WebView2 合併進 Campfire.exe
 ├─ src/java-agent/               附加到房主遊戲的 Java Agent
 ├─ src/android/                  Android 應用
 ├─ tools/                        釋出簽名指令碼
@@ -263,7 +263,7 @@ Campfire/
 
 ## Android 版
 
-Campfire Android 版與桌面版使用同一套連線協定，手機與電腦上的玩家可進入同一房間。它支援憑邀請碼建立與加入房間、瀏覽連線大廳並公開自己的房間、房間設定、白名單、語音、正版玩家皮膚頭像、連線診斷與節點測速，介面基於 [ZeroUI](https://github.com/Xocio/ZeroUI) 設計系統，執行於 Android 7.0 及以上版本。
+Campfire Android 版與桌面版使用同一套連線協定，手機與電腦上的玩家可進入同一房間。它支援憑邀請碼建立與加入房間、瀏覽連線大廳並公開自己的房間、房間設定、白名單、語音、正版玩家皮膚頭像、連線診斷與節點測速，介面基於 [ZeroUI](https://github.com/Nagikun0/ZeroUI) 設計系統，執行於 Android 7.0 及以上版本。
 
 原始碼位於 [`src/android`](src/android)，連網行為見[連網說明](NETWORK.zh-Hant.md#android-版)。
 
@@ -272,7 +272,8 @@ Campfire Android 版與桌面版使用同一套連線協定，手機與電腦上
 | 元件 | 用途 | 許可 |
 | --- | --- | --- |
 | [dnlib](https://github.com/0xd4d/dnlib) | 讀取與寫入 .NET 程式集 | MIT |
-| [EasyTier](https://github.com/EasyTier/EasyTier) | 多人連線的網路元件，首次連線時按需下載 | LGPL-3.0 |
+| [WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2) | 在應用程式內顯示人機驗證 | BSD-3-Clause |
+| [EasyTier](https://github.com/EasyTier/EasyTier) | 多人連線的網路元件；x86_64 版隨程式附帶，其他處理器首次連線時下載 | LGPL-3.0 |
 | [ASM](https://asm.ow2.io) | Java 位元組碼庫，隨遊戲內元件一同打包 | BSD-3-Clause |
 
 各元件的許可原文見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
@@ -283,14 +284,14 @@ Android 版的依賴與許可見 [src/android/THIRD_PARTY_NOTICES.md](src/androi
 
 - Campfire 為獨立的社群專案，與 PCL 及其作者無關。
 - 連線大廳截圖中的房間為示例資料。
-- 問題與建議請提交至 [Issues](https://github.com/Xocio/Campfire/issues)。
+- 問題與建議請提交至 [Issues](https://github.com/Nagikun0/Campfire/issues)。
 
 ## Star History
 
-<a href="https://www.star-history.com/?repos=xocio%2Fcampfire&type=date&legend=top-left">
+<a href="https://www.star-history.com/?repos=nagikun0%2Fcampfire&type=date&legend=top-left">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=xocio/campfire&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=xocio/campfire&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=xocio/campfire&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=nagikun0/campfire&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=nagikun0/campfire&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=nagikun0/campfire&type=date&legend=top-left" />
  </picture>
 </a>

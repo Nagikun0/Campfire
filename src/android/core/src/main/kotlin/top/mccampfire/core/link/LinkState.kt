@@ -1,5 +1,6 @@
 package top.mccampfire.core.link
 
+import top.mccampfire.core.link.bedrock.BedrockWorld
 import top.mccampfire.core.link.room.PlayerProfile
 import top.mccampfire.core.link.room.RoomInfo
 import top.mccampfire.core.link.room.VoiceOffer
@@ -8,6 +9,9 @@ import top.mccampfire.core.link.runtime.NetworkPeer
 
 /** Role of this device in a room. */
 enum class LinkRole { Host, Guest }
+
+/** Edition of the game a room is for. */
+enum class GameEdition { Java, Bedrock }
 
 /** Phase of a session. */
 enum class LinkStage { Idle, Working, Ready, Failed }
@@ -39,12 +43,17 @@ enum class LinkError {
 data class LinkState(
     val stage: LinkStage = LinkStage.Idle,
     val role: LinkRole? = null,
+    val edition: GameEdition = GameEdition.Java,
     val step: LinkStep? = null,
     val code: RoomCode? = null,
     val players: List<PlayerProfile> = emptyList(),
     val room: RoomInfo? = null,
-    /** Guest: local port that leads to the host's world. Host: port of the LAN world. */
+    /** Guest: local port that leads to the host's world. Host: port of the LAN world. 0 in a Bedrock room. */
     val gamePort: Int = 0,
+    /** World of a Bedrock room, or null before it is known. */
+    val world: BedrockWorld? = null,
+    /** Guest: name of a Bedrock room in the game's world list. */
+    val worldEntry: String = "",
     /** Guest: the host as seen by the virtual network. */
     val hostPeer: NetworkPeer? = null,
     /** Host: guests reached directly and through a relay. */

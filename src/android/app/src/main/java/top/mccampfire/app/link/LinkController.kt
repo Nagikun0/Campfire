@@ -31,6 +31,8 @@ import top.mccampfire.core.link.LinkState
 import top.mccampfire.core.link.LinkTexts
 import top.mccampfire.core.link.PublicNodes
 import top.mccampfire.core.link.RoomCode
+import top.mccampfire.core.link.bedrock.BedrockWorld
+import top.mccampfire.core.link.bedrock.BedrockWorlds
 import top.mccampfire.core.link.room.PlayerKind
 import top.mccampfire.core.link.room.PlayerProfile
 import top.mccampfire.core.link.room.RoomGate
@@ -121,6 +123,17 @@ class LinkController(
         telemetry.count("link.host")
         LinkService.start(appContext)
     }
+
+    /** Opens a room for the world the Bedrock Edition game on this device has open, or opens next. */
+    fun hostBedrock() {
+        session.hostBedrock(options(), roomInfo(settings.settings.value.link), gate)
+        telemetry.count("link.host")
+        LinkService.start(appContext)
+    }
+
+    /** The world the Bedrock Edition game on this device has open, or null when none answers within [timeoutMillis]. */
+    suspend fun findBedrockWorld(timeoutMillis: Long): BedrockWorld? =
+        withContext(Dispatchers.IO) { BedrockWorlds.find(scope, log, timeoutMillis) }
 
     /** Name used for a room when the host has not set one. */
     fun defaultRoomName(): String {

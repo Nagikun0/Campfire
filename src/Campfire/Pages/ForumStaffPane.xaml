@@ -1,0 +1,45 @@
+<UserControl x:Class="Campfire.Pages.ForumStaffPane"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Campfire.Localization"
+             xmlns:controls="clr-namespace:Campfire.Controls">
+
+    <UserControl.Resources>
+        <ResourceDictionary Source="../Themes/Panes.xaml" />
+    </UserControl.Resources>
+
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="18,9,8,9" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush6}">
+            <DockPanel MinHeight="30">
+                <Button x:Name="BtnRefresh" DockPanel.Dock="Right" Style="{StaticResource IconButton}"
+                        ToolTip="{loc:Text Forum.Refresh}" Click="BtnRefresh_Click">
+                    <Path Style="{StaticResource Glyph}" Data="M13.2,8 A5.2,5.2 0 1 1 11.6,4.2 L13.4,6 M13.4,2.6 L13.4,6 L10,6" />
+                </Button>
+                <TextBlock VerticalAlignment="Center" Style="{StaticResource PaneTitle}" Text="{loc:Text Forum.Board.staff}" />
+            </DockPanel>
+        </Border>
+        <WrapPanel x:Name="ListViews" DockPanel.Dock="Top" Margin="18,12,12,2" />
+        <!-- The result of the last action. -->
+        <Border x:Name="PanNote" DockPanel.Dock="Bottom" ClipToBounds="True" Visibility="Collapsed">
+            <TextBlock x:Name="LabNote" Margin="18,6,18,10" FontSize="12" TextWrapping="Wrap" />
+        </Border>
+        <ScrollViewer x:Name="ScrollCases" VerticalScrollBarVisibility="Auto" Focusable="False" ScrollChanged="ScrollCases_ScrollChanged">
+            <StackPanel Margin="18,0,14,12">
+                <StackPanel x:Name="ListCases" />
+                <controls:Fold x:Name="FoldBusy" IsOpen="False">
+                    <StackPanel Margin="0,18,0,12" HorizontalAlignment="Center" Orientation="Horizontal">
+                        <Control Margin="0,0,6,0" VerticalAlignment="Center" Style="{StaticResource PclSpinner}" />
+                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Quiet}" Text="{loc:Text Forum.Loading}" />
+                    </StackPanel>
+                </controls:Fold>
+                <controls:Fold x:Name="FoldState" IsOpen="False">
+                    <StackPanel x:Name="PanState" Margin="0,22,0,12">
+                        <TextBlock x:Name="LabState" TextAlignment="Center" Style="{StaticResource Quiet}" />
+                        <Button x:Name="BtnRetry" Margin="0,8,0,0" HorizontalAlignment="Center" Style="{StaticResource PclTextButton}"
+                                Content="{loc:Text Forum.Retry}" Click="BtnRefresh_Click" />
+                    </StackPanel>
+                </controls:Fold>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

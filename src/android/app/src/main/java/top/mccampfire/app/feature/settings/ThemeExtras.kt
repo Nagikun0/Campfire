@@ -1,19 +1,18 @@
 package top.mccampfire.app.feature.settings
 
-import com.zeroui.kit.components.ButtonVariant
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,44 +21,60 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.mccampfire.app.R
-import top.mccampfire.app.data.AppearanceCode
-import com.zeroui.kit.components.TextField
-import com.zeroui.kit.components.TextButton
-import com.zeroui.kit.components.WindowDialog
-import top.yukonga.miuix.kmp.basic.ColorPalette
+import com.zeroui.kit.components.ButtonVariant
 import com.zeroui.kit.components.Icon
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Background
-import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.icon.extended.Image
 import com.zeroui.kit.components.Text
+import com.zeroui.kit.components.TextButton
+import com.zeroui.kit.components.TextField
+import com.zeroui.kit.components.WindowDialog
+import com.zeroui.kit.motion.LocalReducedMotion
+import com.zeroui.kit.motion.Reveal
+import kotlinx.coroutines.flow.drop
+import top.mccampfire.app.R
+import top.mccampfire.app.core.vector
+import top.mccampfire.app.data.AppearanceCode
+import top.mccampfire.app.ui.motion.FadingButton
+import top.mccampfire.app.ui.motion.animatedColor
+import top.yukonga.miuix.kmp.basic.ColorPalette
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Background
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Image
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal const val DefaultCustomKeyColor: Int = 0xFF2196F3.toInt()
@@ -153,7 +168,7 @@ internal fun KeyColorRow(
                 color = wallpaperColor,
                 selected = selected == 0,
                 label = stringResource(R.string.monet_key_color_wallpaper),
-                icon = MiuixIcons.Background,
+                icon = MiuixIcons.Symbol.Background.vector(),
                 onClick = onWallpaper,
             )
         }
@@ -163,7 +178,7 @@ internal fun KeyColorRow(
                     color = if (backgroundSeed != 0) Color(backgroundSeed) else neutral,
                     selected = fromBackground,
                     label = stringResource(R.string.monet_key_color_background),
-                    icon = MiuixIcons.Image,
+                    icon = MiuixIcons.Symbol.Image.vector(),
                     onClick = onBackground,
                 )
             }
@@ -177,7 +192,7 @@ internal fun KeyColorRow(
                 color = if (custom) Color(selected) else neutral,
                 selected = custom,
                 label = stringResource(R.string.monet_key_color_custom),
-                icon = MiuixIcons.Edit,
+                icon = MiuixIcons.Symbol.Edit.vector(),
                 onClick = onCustom,
             )
         }
@@ -193,11 +208,15 @@ private fun KeySwatch(
     icon: ImageVector? = null,
 ) {
     val ring = MiuixTheme.colorScheme.primary
+    val shown by animateFloatAsState(if (selected) 1f else 0f, if (LocalReducedMotion.current) snap() else spring(0.6f, Spring.StiffnessMediumLow), label = "ring")
     Box(
         modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .then(if (selected) Modifier.border(2.dp, ring, CircleShape) else Modifier)
+            .drawBehind {
+                val width = 2.dp.toPx()
+                if (shown > 0f) drawCircle(ring.copy(alpha = ring.alpha * shown.coerceAtMost(1f)), (size.minDimension - width) / 2f * (0.8f + 0.2f * shown), style = Stroke(width))
+            }
             .clickable(onClickLabel = label, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = label }
             .padding(5.dp),
@@ -207,7 +226,7 @@ private fun KeySwatch(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .background(color),
+                .background(animatedColor(color).value),
             contentAlignment = Alignment.Center,
         ) {
             if (icon != null) {
@@ -389,7 +408,7 @@ internal fun ShareAppearanceDialog(show: Boolean, code: String, onDismiss: () ->
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                FadingButton(
                     text = stringResource(if (copied) R.string.share_appearance_copied else R.string.share_appearance_copy),
                     onClick = {
                         context.getSystemService(ClipboardManager::class.java)
@@ -408,7 +427,7 @@ internal fun ShareAppearanceDialog(show: Boolean, code: String, onDismiss: () ->
 @Composable
 internal fun ApplyAppearanceDialog(show: Boolean, onDismiss: () -> Unit, onApply: (String) -> Boolean) {
     val context = LocalContext.current
-    var text by remember(show) { mutableStateOf("") }
+    val input = remember(show) { TextFieldState() }
     var invalid by remember(show) { mutableStateOf(false) }
     LaunchedEffect(show) {
         if (!show) return@LaunchedEffect
@@ -416,8 +435,12 @@ internal fun ApplyAppearanceDialog(show: Boolean, onDismiss: () -> Unit, onApply
             context.getSystemService(ClipboardManager::class.java)
                 ?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
         }.getOrNull().orEmpty()
-        if (AppearanceCode.looksLike(clip)) text = clip.trim()
+        if (AppearanceCode.looksLike(clip)) input.setTextAndPlaceCursorAtEnd(clip.trim())
     }
+    LaunchedEffect(input) {
+        snapshotFlow { input.text.toString() }.drop(1).collect { invalid = false }
+    }
+    val text = input.text.toString()
     WindowDialog(
         show = show,
         title = stringResource(R.string.apply_appearance),
@@ -426,14 +449,13 @@ internal fun ApplyAppearanceDialog(show: Boolean, onDismiss: () -> Unit, onApply
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             TextField(
-                value = text,
-                onValueChange = { text = it; invalid = false },
+                state = input,
                 label = stringResource(R.string.apply_appearance_hint),
                 useLabelAsPlaceholder = true,
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (invalid) {
+            Reveal(invalid) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.apply_appearance_invalid),
@@ -448,7 +470,7 @@ internal fun ApplyAppearanceDialog(show: Boolean, onDismiss: () -> Unit, onApply
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                FadingButton(
                     text = stringResource(R.string.apply_appearance_action),
                     onClick = { if (!onApply(text)) invalid = true },
                     enabled = text.isNotBlank(),

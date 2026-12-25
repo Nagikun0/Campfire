@@ -13,7 +13,7 @@
 
    模組同步會將模組文件寫入所選版本嘅模組文件夾。呢啲文件由遊戲加載，Campfire 本身唔運行佢哋，且僅喺你確認後寫入，詳見[模組同步](#模組同步)。
 3. **無需管理員權限。** Campfire 以普通權限運行，唔安裝驅動，唔創建虛擬網卡，唔寫入系統目錄。
-4. **唔觸及賬號。** Campfire 唔讀取、唔保存、唔上傳任何登錄憑據。
+4. **遊戲帳號同 Campfire 帳號分開。** Campfire 唔讀取遊戲登入憑據。你可以自願註冊 Campfire 帳號，亦可以用訪客身份聯機。
 5. **啟動器修復完全離線。** 修復僅喺本機修改文件，唔聯網，都唔為啟動器添加任何聯網行為。
 6. **源碼構建唔連接 Campfire 服務。** 服務地址僅喺正式版構建時寫入。自行構建嘅版本唔具備更新檢查、公告、使用統計、聯機大廳、在線地圖、CurseForge 模組查詢、中轉服務器列表更新、建議同反饋及提交節點，邀請碼聯機唔受影響。
 
@@ -23,15 +23,19 @@
 | --- | --- | --- | --- |
 | 檢查更新與公告 | Campfire 服務 | 啟動時，此後每隔數小時 | 可喺 設置 › 常規 中關閉 |
 | 下載更新 | Campfire 服務提供嘅 HTTPS 地址 | 發現新版本時 | 隨更新檢查一併關閉 |
-| 使用統計 | Campfire 服務 | 授權後每日至多一次 | 默認唔發送，授權後亦可隨時關閉 |
+| 使用統計 | Campfire 服務 | 同意協議後每日至多一次 | 同意協議時默認開啟，可以取消剔選，之後亦可隨時關閉 |
+| Campfire 帳號 | Campfire 服務 | 註冊、登入、找回、管理帳號及核驗登入狀態時 | 可使用訪客模式 |
+| 人機驗證 | Cloudflare Turnstile | 註冊帳號，或透過電郵找回密碼時 | 使用訪客模式即唔連接 |
+| 好友同聊天 | Campfire 服務 | 登入期間保持連接 | 默認開啟；登出即斷開，可見內容可以喺好友設定中選擇 |
+| 社區 | Campfire 服務 | 登入之後瀏覽或者發佈時 | 唔使用就唔會連接 |
 | 聯機大廳 | Campfire 服務 | 瀏覽大廳或公開房間時 | 唔使用即唔連接 |
 | 在線地圖 | Campfire 服務、CurseForge 文件服務器 | 瀏覽地圖或下載地圖時 | 唔使用即唔連接 |
 | 建議同反饋 | Campfire 服務 | 僅喺按 **提交** 時 | 唔使用即唔連接 |
 | 提交節點 | 所填寫嘅節點、Campfire 服務 | 僅喺按 **測試並提交** 時 | 唔使用即唔連接 |
-| 下載聯機組件 | Gitee、GitHub 及兩個 GitHub 下載加速服務 | 首次聯機時 | 唔使用多人聯機即唔下載 |
+| 下載聯機組件 | Gitee、GitHub 及兩個 GitHub 下載加速服務 | ARM64 與 32 位系統首次聯機時 | x86_64 系統使用隨附組件，唔下載 |
 | 多人聯機 | 聯機節點與房間內嘅其他玩家 | 房間開啟期間 | 節點、中轉與隱藏 IP 均可配置 |
-| 中轉服務器測速 | 已啟用嘅內置聯機節點 | 聯機組件已下載時，啟動後及此後每半小時；打開聯機設置或按測試時 | 唔使用多人聯機即唔進行 |
-| 中轉服務器列表 | Campfire 服務 | 聯機組件已下載時，與測速一同進行，最多每 6 小時一次 | 唔使用多人聯機即唔獲取 |
+| 中轉服務器測速 | 已啟用嘅內置聯機節點 | 聯機組件已安裝時，啟動後及此後每半小時；打開聯機設置或按測試時 | 唔使用多人聯機即唔進行 |
+| 中轉服務器列表 | Campfire 服務 | 聯機組件已安裝時，與測速一同進行，最多每 6 小時一次 | 唔使用多人聯機即唔獲取 |
 | 皮膚頭像 | Mojang 官方服務 | 房間內有正版玩家時 | 可喺 聯機設置 › 隱私 中關閉 |
 | 模組同步 | Modrinth、Campfire 服務、CurseForge 文件服務器、房間內嘅房主 | 喺模組同步頁面開始同步時 | 唔使用即唔連接；房主可隨時關閉模組同步與模組下載 |
 | 語音 | Modrinth、房間內嘅其他玩家 | 房主開啟語音時，或玩家安裝語音模組時 | 默認關閉，房主可喺房間頁面隨時關閉 |
@@ -68,13 +72,58 @@
 
 ### 使用統計
 
-僅喺授權後發送，每日至多一次，內容僅限：
+僅喺同意用戶協議並且 **發送匿名使用統計** 開啟時發送，每日至多一次。呢個選項喺首次同意協議時默認開啟，可以喺同意之前取消剔選。內容僅限：
 
 - 隨機生成嘅統計標識，與聯機所用嘅設備標識無關，可隨時重置；
 - 軟件版本、Windows 版本與系統位數、.NET Framework 版本及界面語言；
 - 各項功能嘅使用次數，例如創建房間與加入房間。
 
 統計唔包含 IP 地址、遊戲賬號與 UUID、玩家名稱、房間與邀請碼、文件路徑、硬件序列號及網卡地址。服務器依據網絡來源推斷大致嘅國家與省份，唔保存 IP 地址。下一次發送嘅完整內容可喺 **設置 › 常規 › 查看發送內容** 中查看。詳見[更新與隱私](./updates-privacy#使用統計)。
+
+### Campfire 帳號
+
+登入使用帳號 ID 或已綁定嘅電郵，以及密碼。暱稱同頭像會公開。帳號 ID 唔會顯示畀其他玩家，但知道呢個 ID 嘅用戶可以用佢搵到你並申請加做好友。帳號 ID 與暱稱會經過違禁詞檢測。客戶端通過 HTTPS 提交帳號請求，喺本機加密保存登入會話。
+
+**綁定電郵** 為選填項。電郵喺服務器加密保存，僅用於登入、找回密碼與安全提醒，郵件由 Brevo 或 Resend 代為發送。驗證碼 10 分鐘內有效。
+
+**忘記密碼** 時有兩種方式：
+
+- 已綁定電郵：以電郵驗證碼設定新密碼。無論電郵有冇綁定帳號，獲取驗證碼時嘅提示均相同。
+- 仍有已登入嘅裝置：喺該裝置上申請重設，等待 24 小時後設定新密碼，此後 7 日內有效。等待期間，任一已登入裝置均可取消申請，使用密碼登入亦會取消。
+
+兩者皆無時，冇辦法找回帳號。
+
+**人機驗證** 由 Cloudflare Turnstile 提供，直接顯示於應用內嘅彈窗。彈窗僅載入 Cloudflare 嘅驗證組件，Cloudflare 可獲知你嘅 IP 地址等連接信息。Windows 版使用系統嘅 WebView2 運行時顯示該彈窗，缺少時提供微軟官方下載頁面嘅入口。
+
+註冊、登入與找回操作會產生安全日誌，記錄時間、結果、IP、地區、裝置型號、隨機安裝標識嘅摘要、系統同客戶端版本。安全日誌保留 90 日，完整 IP 加密保存，默認保留 30 日，最長 90 日。管理員按需查看完整 IP 時會留低操作記錄。安全記錄用於識別批量註冊、異常登入及處理違規，與自願參加嘅使用統計分開。
+
+你可以喺帳號管理中查看登入裝置，並令其他裝置登出。如果收到登入地區變化嘅提示，請核對裝置同登入時間。
+
+**刪除帳號**：可以喺帳號管理度輸入密碼申請刪除，7 日後正式刪除。喺嗰日之前帳號可以照常使用，亦可以撤銷申請。正式刪除時，帳號資料、電郵、好友關係同聊天記錄會永久刪除，冇辦法復原，好友同你嘅聊天記錄亦會一併刪除。你建立嘅群組會轉畀其他成員，冇其他成員時解散；已經傳送嘅群組訊息會去除暱稱，並保留畀群組成員，最長 90 日。安全日誌同群組舉報會按各自嘅期限保留。
+
+### 好友同聊天
+
+登入後，Campfire 會同服務保持一條加密連接，用於收發訊息同更新好友狀態。未登入時唔會建立呢條連接。
+
+- **好友可以睇到**：你嘅在線狀態、遊戲版本同所在房間嘅名稱，唔包括邀請碼。可以喺好友設定中改為只顯示在線狀態，或者唔顯示。
+- **聊天記錄**：保存喺服務器，90 日後自動刪除，方便喺你各部裝置顯示。傳輸過程有加密，但唔係端對端加密。訊息只包含文字同內置貼圖，唔支援圖片同文件。
+- **本機嘅聊天記錄**：好友同群組清單、頭像同你打開過嘅傾偈會保存喺本機，冇網絡嗰陣都可以睇。Windows 版會加密保存，Android 版保存喺應用程式嘅私有目錄，唔會參與系統備份。本機記錄唔會自動刪除，登出之後仍然保留，再次登入同一個帳號就可以睇返。可以喺好友設定中清空本機聊天記錄。其他成員或者好友嘅裝置上面亦可能保留住同你嘅聊天記錄。
+- **文章草稿**：未發佈嘅文章只會保存喺本機，唔會上載。Windows 版會加密保存，Android 版保存喺應用程式嘅私有目錄，唔會參與系統備份。登出之後仍然保留，發佈或者刪除草稿之後就會移除。
+- **群組**：群組嘅名稱、頭像、成員同訊息對全體成員可見，受邀嘅好友可以睇到名稱、頭像同人數。新成員睇唔到加入之前嘅訊息。退出之後，你已經傳送嘅訊息仍然會保留畀其他成員；群組解散之後，全部記錄會即時刪除。
+- **官方群組**：每個帳號會自動加入。淨係群主同管理員可以發言；一般成員嘅成員名單只會顯示群主、管理員同自己，群主同管理員可以睇到成員名單。成員嘅貼圖回應按帳號記錄。
+- **群組舉報**：舉報群組時，會提交舉報原因、補充說明、群組名稱，同埋你睇到嘅最近 30 條訊息，只供 Campfire 管理員處理舉報時查看，查看會留低記錄。舉報保存 90 日，唔會隨群組解散刪除。
+- **房間邀請**：房主傳送到群組嘅房間邀請包含邀請碼，群組成員憑此加入房間。Campfire 唔會自動傳送。
+- **違禁詞檢測**：訊息、好友申請嘅附言、群組名稱同房間名稱會喺服務器同詞表比對。包含違禁詞嘅訊息唔會送達，亦唔會保存。
+- **刪除**：刪除好友或者清空聊天記錄時，你呢一側嘅記錄會即時刪除，對方嘅記錄唔受影響。
+- **黑名單**：加入黑名單後，對方冇辦法傳訊息畀你，亦睇唔到你嘅狀態。
+
+### 社區
+
+登入之後可以瀏覽社區，同好友功能共用同一條加密連接。
+
+- **公開範圍**：文章同留言連同暱稱、頭像，所有登入用戶都睇到；附帶群組時，群組嘅名稱、頭像、群號同人數亦會顯示。
+- **審核**：內容會經過違禁詞檢測，亦可能經過人手或者自動審核。違規內容會被移除，並喺一段時間後刪除。
+- **刪除**：可以隨時刪除自己嘅文章同留言，刪除帳號時會一併刪除。被舉報嘅內容會保存一份副本，保留一段時間。
 
 ### 聯機大廳
 
@@ -118,7 +167,7 @@
 
 ### 聯機組件
 
-多人聯機以開源網絡組件 EasyTier 2.6.4 為基礎。首次聯機時，Campfire 依次探測以下地址，並選擇最快者下載：
+多人聯機以開源網絡組件 EasyTier 2.6.4 為基礎。x86_64 版組件隨 Campfire.exe 附帶，首次聯機時喺本機解出，唔使下載。ARM64 與 32 位系統喺首次聯機時依次探測以下地址，並選擇最快者下載：
 
 - `gitee.com`、`github.com`：官方發佈頁；
 - `ghfast.top`、`gh-proxy.com`：GitHub 下載加速服務。
@@ -142,11 +191,15 @@
 
 ### 房間內共享嘅信息
 
-房間內嘅其他玩家可以睇到你嘅玩家名稱、設備標識，以及你是否使用正版賬號；喺開啟相應選項時，仲可睇到你嘅正版 UUID 與 Campfire 版本。設備標識為隨機生成，可隨時重置。加入房間後，你到房主嘅延遲、連接方式係直連定係中轉，以及丟包率，亦會隨心跳發畀房主，並顯示喺房間內所有玩家嘅列表中。
+房間內嘅其他玩家可以睇到你嘅暱稱、設備標識，以及你是否使用正版賬號；喺開啟相應選項時，仲可睇到你嘅正版 UUID 與 Campfire 版本。設備標識為隨機生成，可隨時重置。加入房間後，你到房主嘅延遲、連接方式係直連定係中轉，以及丟包率，亦會隨心跳發畀房主，並顯示喺房間內所有玩家嘅列表中。
 
 房主開啟 **白名單** 後，唔喺白名單中嘅設備與遊戲內玩家名稱會被房間拒絕。白名單隻保存在房主本機嘅數據目錄中，唔會上傳。
 
 作為房主時，若開啟模組同步，房間內嘅玩家仲可睇到你嘅遊戲版本、模組加載器，以及模組文件夾中各模組嘅文件名、名稱、版本、SHA-1 與 CurseForge 指紋。模組同步可喺聯機設置中以 **容許玩家同步我嘅模組** 設定，亦可喺房間頁面隨時開啟或關閉，關閉後立即生效。
+
+### 基岩版房間
+
+基岩版房間使用同樣嘅聯機組件同節點。Campfire 只會同本機嘅基岩版通訊：經本機嘅 UDP 7551 端口交換局域網世界嘅信息，更早嘅遊戲版本使用 UDP 19132 端口，再代為轉發遊戲數據。房主僅向房間開放房間服務同一個 UDP 端口，遊戲數據經由佢喺雙方之間傳輸。遊戲數據由遊戲自行加密，Campfire 唔讀取其內容，亦唔讀取 Microsoft 賬號。
 
 ### 皮膚頭像
 
@@ -193,6 +246,9 @@ Android 版遵循上述設計原則，以 `Campfire-Android/版本號` 作為客
 | --- | --- | --- | --- |
 | 公告 | Campfire 服務 | 啟動時，此後每隔 6 小時 | 可以喺設置中關閉 **接收公告** |
 | 檢查更新 | Campfire 服務 | 啟動時，或者喺設置中點擊 **檢測更新** 時 | 默認關閉 |
+| Campfire 帳號 | Campfire 服務 | 註冊、登入、找回、管理帳號及核驗登入狀態時 | 可使用訪客模式 |
+| 人機驗證 | Cloudflare Turnstile | 註冊帳號，或透過電郵找回密碼時 | 使用訪客模式即唔連接 |
+| 好友同聊天 | Campfire 服務 | 登入期間保持連接 | 默認開啟；登出即斷開。Android 版只喺使用應用、喺房間入面或者開啟 **即時接收訊息** 時保持連接，其餘時間定時檢查新訊息 |
 | 聯機大廳 | Campfire 服務 | 瀏覽大廳、加入或舉報房間時，以及房間公開至大廳期間 | 唔使用就唔連接；房間關閉後自動從大廳移除 |
 | 使用統計 | Campfire 服務 | 授權後每日至多一次 | 默認唔發送，授權後可以隨時喺應用設置中關閉 |
 | 皮膚頭像 | Mojang 官方服務 | 房間內有正版玩家時 | 可以喺 設置 › 隱私 中關閉 |
@@ -226,38 +282,44 @@ Android 版遵循上述設計原則，以 `Campfire-Android/版本號` 作為客
 ## 隱私選項
 
 - **僅使用啟動器修復**：修復功能本身唔聯網；亦可喺 **設置 › 常規** 中關閉 **啟動時檢查更新與公告**。
-- **唔發送使用統計**：喺首次詢問時拒絕，或喺 **設置 › 常規** 中關閉 **發送匿名使用統計**。
+- **唔發送使用統計**：喺同意協議之前取消剔選，或喺 **設置 › 常規** 中關閉 **發送匿名使用統計**。Android 版會另外詢問，默認唔發送。
 - **聯機時保護隱私**：喺聯機設置中開啟 **隱藏我嘅 IP 地址**，關閉 **顯示正版玩家嘅皮膚頭像** 與 **向其他玩家顯示軟件版本**，作為房主時關閉 **容許玩家同步我嘅模組**，或僅使用自建節點。
-- **完全唔連接 Campfire 服務**：[從源代碼構建](https://github.com/Xocio/Campfire#從源碼構建)。
+- **唔向好友顯示狀態**：喺好友設定中選擇 **唔顯示在線狀態**。
+- **完全唔連接 Campfire 服務**：[從源代碼構建](https://github.com/Nagikun0/Campfire#從源碼構建)。
 
 ## 自行核對
 
 | 內容 | 源代碼 |
 | --- | --- |
-| 服務地址僅喺正式版構建時寫入 | [OnlineService.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Online/OnlineService.cs) 中嘅 `ReadServiceUrl` |
-| 服務器下發內容嘅全部字段 | [OnlineService.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Online/OnlineService.cs) 中嘅 `Parse` |
-| 更新嘅簽名與版本校驗 | [Updater.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Online/Updater.cs) 中嘅 `Verify` |
-| 必須更新僅喺簽名正確時生效 | [OnlineFlow.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Online/OnlineFlow.cs) 中嘅 `OfferUpdateAsync` |
-| 使用統計嘅內容與授權檢查 | [Telemetry.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Online/Telemetry.cs) |
-| 聯機組件嘅固定哈希與下載地址 | [EasyTierPackage.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Link/Runtime/EasyTierPackage.cs) |
-| 聯機組件嘅配置 | [EasyTierConfig.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Link/Runtime/EasyTierConfig.cs) |
-| 內置公共節點 | [PublicNodes.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Link/PublicNodes.cs) |
-| 中轉服務器列表嘅獲取與校驗 | [PublicNodes.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Link/PublicNodes.cs) 中嘅 `RefreshListAsync`、`ParseList` |
-| 建議同反饋、提交節點發送嘅字段 | [Submissions.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Online/Submissions.cs) |
-| 節點測速 | [NodeProbe.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Link/Runtime/NodeProbe.cs) |
-| 聯機大廳發送嘅字段 | [LobbyClient.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Link/Lobby/LobbyClient.cs) |
-| 地圖下載地址限制與解壓保護 | [MapImages.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Worlds/MapImages.cs)、`MapDownloader.cs`、`WorldImporter.cs` |
-| 模組列表與文件提供範圍 | [ModHost.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Mods/ModHost.cs)、[RoomServer.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Link/Room/RoomServer.cs) |
-| 模組下載地址限制與校驗 | [ModrinthLookup.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Mods/ModrinthLookup.cs)、`CurseForgeLookup.cs`、`ModSync.cs` |
-| 模組更新嘅查詢與替換 | [ModUpdates.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Mods/ModUpdates.cs) |
-| 崩潰分析讀取嘅文件 | [CrashSources.cs](https://github.com/Xocio/Campfire/blob/main/src/Campfire/Crash/CrashSources.cs) |
-| 遊戲內 Java 組件 | [java-agent](https://github.com/Xocio/Campfire/tree/main/src/java-agent/src) |
-| Android 版嘅服務地址、更新同公告 | [UpdateChecker.kt](https://github.com/Xocio/Campfire/blob/main/src/android/app/src/main/java/top/mccampfire/app/data/UpdateChecker.kt)、`Notices.kt` |
-| Android 版嘅聯機大廳 | [LobbyClient.kt](https://github.com/Xocio/Campfire/blob/main/src/android/core/src/main/kotlin/top/mccampfire/core/lobby/LobbyClient.kt) |
-| Android 版嘅語音模組下載 | [VoiceMod.kt](https://github.com/Xocio/Campfire/blob/main/src/android/app/src/main/java/top/mccampfire/app/game/VoiceMod.kt) |
-| Android 版聯機組件嘅哈希校驗 | [build.gradle.kts](https://github.com/Xocio/Campfire/blob/main/src/android/easytier/build.gradle.kts) |
-| Android 版嘅使用統計 | [Telemetry.kt](https://github.com/Xocio/Campfire/blob/main/src/android/app/src/main/java/top/mccampfire/app/data/Telemetry.kt) |
-| Android 版嘅大廳公開 | [LobbyPublisher.kt](https://github.com/Xocio/Campfire/blob/main/src/android/app/src/main/java/top/mccampfire/app/lobby/LobbyPublisher.kt) |
-| Android 版嘅皮膚頭像 | [PlayerHeads.kt](https://github.com/Xocio/Campfire/blob/main/src/android/app/src/main/java/top/mccampfire/app/link/PlayerHeads.kt) |
+| 服務地址僅喺正式版構建時寫入 | [OnlineService.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Online/OnlineService.cs) 中嘅 `ReadServiceUrl` |
+| 服務器下發內容嘅全部字段 | [OnlineService.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Online/OnlineService.cs) 中嘅 `Parse` |
+| 更新嘅簽名與版本校驗 | [Updater.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Online/Updater.cs) 中嘅 `Verify` |
+| 必須更新僅喺簽名正確時生效 | [OnlineFlow.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Online/OnlineFlow.cs) 中嘅 `OfferUpdateAsync` |
+| 使用統計嘅內容與授權檢查 | [Telemetry.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Online/Telemetry.cs) |
+| 帳號請求與登入會話嘅保存 | `src/Campfire/Online/AccountService.cs` |
+| 人機驗證彈窗 | `src/Campfire/Pages/CaptchaWindow.xaml.cs` |
+| 社區嘅請求同內容 | [Forum.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Online/Forum.cs) |
+| 聯機組件嘅固定哈希與下載地址 | [EasyTierPackage.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Link/Runtime/EasyTierPackage.cs) |
+| 聯機組件嘅配置 | [EasyTierConfig.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Link/Runtime/EasyTierConfig.cs) |
+| 基岩版房間嘅本機通訊與轉發 | [Link/Bedrock](https://github.com/Nagikun0/Campfire/tree/main/src/Campfire/Link/Bedrock) |
+| 內置公共節點 | [PublicNodes.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Link/PublicNodes.cs) |
+| 中轉服務器列表嘅獲取與校驗 | [PublicNodes.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Link/PublicNodes.cs) 中嘅 `RefreshListAsync`、`ParseList` |
+| 建議同反饋、提交節點發送嘅字段 | [Submissions.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Online/Submissions.cs) |
+| 節點測速 | [NodeProbe.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Link/Runtime/NodeProbe.cs) |
+| 聯機大廳發送嘅字段 | [LobbyClient.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Link/Lobby/LobbyClient.cs) |
+| 地圖下載地址限制與解壓保護 | [MapImages.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Worlds/MapImages.cs)、`MapDownloader.cs`、`WorldImporter.cs` |
+| 模組列表與文件提供範圍 | [ModHost.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Mods/ModHost.cs)、[RoomServer.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Link/Room/RoomServer.cs) |
+| 模組下載地址限制與校驗 | [ModrinthLookup.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Mods/ModrinthLookup.cs)、`CurseForgeLookup.cs`、`ModSync.cs` |
+| 模組更新嘅查詢與替換 | [ModUpdates.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Mods/ModUpdates.cs) |
+| 崩潰分析讀取嘅文件 | [CrashSources.cs](https://github.com/Nagikun0/Campfire/blob/main/src/Campfire/Crash/CrashSources.cs) |
+| 遊戲內 Java 組件 | [java-agent](https://github.com/Nagikun0/Campfire/tree/main/src/java-agent/src) |
+| Android 版嘅服務地址、更新同公告 | [UpdateChecker.kt](https://github.com/Nagikun0/Campfire/blob/main/src/android/app/src/main/java/top/mccampfire/app/data/UpdateChecker.kt)、`Notices.kt` |
+| Android 版嘅聯機大廳 | [LobbyClient.kt](https://github.com/Nagikun0/Campfire/blob/main/src/android/core/src/main/kotlin/top/mccampfire/core/lobby/LobbyClient.kt) |
+| Android 版基岩版房間嘅本機通訊與轉發 | [link/bedrock](https://github.com/Nagikun0/Campfire/tree/main/src/android/core/src/main/kotlin/top/mccampfire/core/link/bedrock) |
+| Android 版嘅語音模組下載 | [VoiceMod.kt](https://github.com/Nagikun0/Campfire/blob/main/src/android/app/src/main/java/top/mccampfire/app/game/VoiceMod.kt) |
+| Android 版聯機組件嘅哈希校驗 | [build.gradle.kts](https://github.com/Nagikun0/Campfire/blob/main/src/android/easytier/build.gradle.kts) |
+| Android 版嘅使用統計 | [Telemetry.kt](https://github.com/Nagikun0/Campfire/blob/main/src/android/app/src/main/java/top/mccampfire/app/data/Telemetry.kt) |
+| Android 版嘅大廳公開 | [LobbyPublisher.kt](https://github.com/Nagikun0/Campfire/blob/main/src/android/app/src/main/java/top/mccampfire/app/lobby/LobbyPublisher.kt) |
+| Android 版嘅皮膚頭像 | [PlayerHeads.kt](https://github.com/Nagikun0/Campfire/blob/main/src/android/app/src/main/java/top/mccampfire/app/link/PlayerHeads.kt) |
 
-如發現與本頁唔符嘅行為，或任何安全問題，請提交至 [Issues](https://github.com/Xocio/Campfire/issues)。
+如發現與本頁唔符嘅行為，或任何安全問題，請提交至 [Issues](https://github.com/Nagikun0/Campfire/issues)。

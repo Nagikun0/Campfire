@@ -56,7 +56,7 @@ namespace Campfire.Pages
         public PreferencesPage()
         {
             InitializeComponent();
-            _shownSection = PanPersonalize;
+            _shownSection = PanAccount;
 
             foreach (var color in ThemeManager.Presets)
                 PanSwatches.Children.Add(CreateSwatch("Color", ColorMath.ToHex(color), color));
@@ -65,7 +65,7 @@ namespace Campfire.Pages
             ThemeManager.Changed += (sender, e) =>
             {
                 if (!_loading)
-                    LoadColors();
+                    LoadColors(true);
             };
             IsVisibleChanged += (sender, e) =>
             {
@@ -97,9 +97,10 @@ namespace Campfire.Pages
 
         private void Nav_Checked(object sender, RoutedEventArgs e)
         {
-            if (PanPersonalize == null)
+            if (_shownSection == null)
                 return;
             var target = sender == NavGeneral ? PanGeneral
+                : sender == NavAccount ? PanAccount
                 : sender == NavLink ? PanLink
                 : sender == NavSupport ? PanSupport
                 : sender == NavFeedback ? PanFeedback
@@ -109,23 +110,24 @@ namespace Campfire.Pages
             if (target == _shownSection)
                 return;
             int direction = Math.Sign(SectionOrder(target) - SectionOrder(_shownSection));
-            Motion.Swap(_shownSection, target, direction);
+            Motion.Swap(_shownSection, target, direction, animate: IsVisible && IsHitTestVisible);
             _shownSection = target;
         }
 
         private int SectionOrder(FrameworkElement section)
         {
-            return section == PanGeneral ? 1 : section == PanLink ? 2 : section == PanSupport ? 3
+            return section == PanAccount ? -1 : section == PanGeneral ? 1 : section == PanLink ? 2 : section == PanSupport ? 3
                 : section == PanFeedback ? 4 : section == PanAbout ? 5 : section == PanLicenses ? 6 : 0;
         }
 
-        /// <summary>Switches to a section by name: personalize, general, link, support, feedback, about or licenses.</summary>
+        /// <summary>Switches to a section by name.</summary>
         internal bool ShowSection(string name)
         {
             RadioButton nav;
             switch (name)
             {
                 case "personalize": nav = NavPersonalize; break;
+                case "account": nav = NavAccount; break;
                 case "general": nav = NavGeneral; break;
                 case "link": nav = NavLink; break;
                 case "support": nav = NavSupport; break;
@@ -144,9 +146,10 @@ namespace Campfire.Pages
         /// <summary>Switches to the multiplayer section; <paramref name="servers"/> scrolls to the relay servers.</summary>
         internal void ShowLinkSettings(bool servers)
         {
+            bool open = PanLink.IsVisible;
             NavLink.IsChecked = true;
             if (servers)
-                PanLink.ShowServers();
+                PanLink.ShowServers(open);
         }
 
         // ======================== Loading ========================
@@ -179,7 +182,7 @@ namespace Campfire.Pages
                     _licensesLanguage = Text.Language;
                     ListLicenses.ItemsSource = LicenseRow.All();
                 }
-                LoadColors();
+                LoadColors(false);
             }
             finally
             {
@@ -208,8 +211,8 @@ namespace Campfire.Pages
             return ThemeManager.ChosenColor == SystemColor ? ColorSource.Windows : ColorSource.Chosen;
         }
 
-        /// <summary>Shows the color choices that belong to the current source.</summary>
-        private void LoadColors()
+        /// <summary>Shows the color choices that belong to the current source. Choices of another source keep their look while they fold away.</summary>
+        private void LoadColors(bool animate)
         {
             bool loading = _loading;
             _loading = true;
@@ -217,49 +220,62 @@ namespace Campfire.Pages
             {
                 var source = CurrentSource();
                 CmbSource.SelectedIndex = (int)source;
-                LabSourceNote.Text = Text.Get("Prefs.Source." + source + "Note");
-                LabStyleNote.Text = Text.Get(Styles.First(s => s.Style == ThemeManager.Style).Key + "Note");
-
-                // Fixed colors.
-                bool chosen = source == ColorSource.Chosen;
-                PanSwatches.Visibility = chosen ? Visibility.Visible : Visibility.Collapsed;
-                PanCustomColor.Visibility = chosen ? Visibility.Visible : Visibility.Collapsed;
-                string color = ThemeManager.ChosenColor;
-                bool preset = false;
-                foreach (RadioButton swatch in PanSwatches.Children)
+                string sourceNote = Text.Get("Prefs.Source." + source + "Note");
+                string styleNote = Text.Get(Styles.First(s => s.Style == ThemeManager.Style).Key + "Note");
+                if (animate)
                 {
-                    bool match = string.Equals((string)swatch.Tag, color, StringComparison.OrdinalIgnoreCase);
-                    swatch.IsChecked = match;
-                    preset |= match;
-                }
-                if (!TxtCustomColor.IsKeyboardFocused)
-                    TxtCustomColor.Text = chosen && !preset ? color : "";
-
-                // Colors of the wallpaper, or the single Windows accent color.
-                PanWallpaperSwatches.Children.Clear();
-                if (source == ColorSource.Wallpaper)
-                {
-                    var candidates = ThemeManager.WallpaperCandidates;
-                    for (int i = 0; i < candidates.Count; i++)
-                    {
-                        var swatch = CreateSwatch("Wallpaper", i, candidates[i]);
-                        swatch.IsChecked = i == Math.Min(ThemeManager.WallpaperChoice, candidates.Count - 1);
-                        PanWallpaperSwatches.Children.Add(swatch);
-                    }
-                    LabNoWallpaperColor.Visibility = candidates.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                    PageMotion.ChangeNote(LabSourceNote, sourceNote);
+                    PageMotion.ChangeNote(LabStyleNote, styleNote);
                 }
                 else
                 {
-                    LabNoWallpaperColor.Visibility = Visibility.Collapsed;
+                    LabSourceNote.Text = sourceNote;
+                    LabStyleNote.Text = styleNote;
                 }
-                if (source == ColorSource.Windows)
+
+                // Fixed colors.
+                bool chosen = source == ColorSource.Chosen;
+                if (chosen)
                 {
-                    var swatch = CreateSwatch("Windows", SystemColor, ThemeManager.Seed);
-                    swatch.IsChecked = true;
-                    PanWallpaperSwatches.Children.Add(swatch);
+                    string color = ThemeManager.ChosenColor;
+                    bool preset = false;
+                    foreach (RadioButton swatch in PanSwatches.Children)
+                    {
+                        bool match = string.Equals((string)swatch.Tag, color, StringComparison.OrdinalIgnoreCase);
+                        swatch.IsChecked = match;
+                        preset |= match;
+                    }
+                    if (!TxtCustomColor.IsKeyboardFocused)
+                        TxtCustomColor.Text = preset ? "" : color;
                 }
-                PanWallpaperSwatches.Visibility = chosen ? Visibility.Collapsed : Visibility.Visible;
-                BtnRefreshWallpaper.Visibility = source == ColorSource.Wallpaper ? Visibility.Visible : Visibility.Collapsed;
+                else
+                {
+                    // Colors of the wallpaper, or the single Windows accent color.
+                    bool wallpaper = source == ColorSource.Wallpaper;
+                    var candidates = wallpaper ? ThemeManager.WallpaperCandidates.ToList() : new List<Color> { ThemeManager.Seed };
+                    string group = wallpaper ? "Wallpaper" : "Windows";
+                    var found = PanWallpaperSwatches.Children.Cast<RadioButton>();
+                    if (!found.Select(s => (s.GroupName, ((SolidColorBrush)s.Background).Color)).SequenceEqual(candidates.Select(c => (group, c))))
+                    {
+                        void Refill()
+                        {
+                            PanWallpaperSwatches.Children.Clear();
+                            for (int i = 0; i < candidates.Count; i++)
+                                PanWallpaperSwatches.Children.Add(CreateSwatch(group, wallpaper ? (object)i : SystemColor, candidates[i]));
+                        }
+                        if (animate)
+                            PageMotion.Refill(PanWallpaperSwatches, Refill);
+                        else
+                            Refill();
+                    }
+                    int choice = wallpaper ? Math.Min(ThemeManager.WallpaperChoice, candidates.Count - 1) : 0;
+                    for (int i = 0; i < candidates.Count; i++)
+                        ((RadioButton)PanWallpaperSwatches.Children[i]).IsChecked = i == choice;
+                    FoldNoColor.Set(candidates.Count == 0, animate);
+                    FoldRefresh.Set(wallpaper, animate);
+                }
+                FoldChosen.Set(chosen, animate);
+                FoldFound.Set(!chosen, animate);
             }
             finally
             {
@@ -395,8 +411,7 @@ namespace Campfire.Pages
             var language = LanguageChoices[CmbLanguage.SelectedIndex];
             if (language == Text.Language)
                 return;
-            Text.Language = language;
-            AppSettings.SaveLanguage(language);
+            (Window.GetWindow(this) as MainWindow)?.ChangeLanguage(language);
         }
 
         private async void BtnStorageChange_Click(object sender, RoutedEventArgs e)
@@ -476,19 +491,23 @@ namespace Campfire.Pages
             var content = (UIElement)Window.GetWindow(this).Content;
             var progress = new Progress<int>(percent => LabStorageState.Text = Text.Format("Storage.Moving", percent));
             LabStorageState.Text = Text.Format("Storage.Moving", 0);
-            LabStorageState.Visibility = Visibility.Visible;
+            Motion.Unfold(LabStorageState, true);
             content.IsEnabled = false;
             string error = null;
             try
             {
-                await Task.Run(() => DataLocation.Copy(current, target, progress));
+                await Task.Run(() =>
+                {
+                    ForumDrafts.Flush();
+                    ChatStore.WhileClosed(() => DataLocation.Copy(current, target, progress));
+                });
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
                 error = ex.Message;
             }
             content.IsEnabled = true;
-            LabStorageState.Visibility = Visibility.Collapsed;
+            Motion.Unfold(LabStorageState, false);
             if (error == null)
                 return true;
             await Dialogs.Of(this).ErrorAsync(Text.Get("Storage.Header"), Text.Format("Storage.Failed", error));
@@ -524,12 +543,12 @@ namespace Campfire.Pages
             if (flow == null)
                 return;
             BtnCheckUpdate.IsEnabled = false;
-            LabUpdateStatus.Text = Text.Get("Prefs.Checking");
+            PageMotion.ChangeStatus(LabUpdateStatus, Text.Get("Prefs.Checking"));
             try
             {
                 var result = await flow.CheckAsync(manual: true);
-                LabUpdateStatus.Text = Text.Get(result == CheckResult.UpToDate ? "Prefs.UpToDate"
-                    : result == CheckResult.Failed ? "Prefs.CheckFailed" : "Prefs.UpdateFound");
+                PageMotion.ChangeStatus(LabUpdateStatus, Text.Get(result == CheckResult.UpToDate ? "Prefs.UpToDate"
+                    : result == CheckResult.Failed ? "Prefs.CheckFailed" : "Prefs.UpdateFound"));
             }
             finally
             {

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using Campfire.Controls;
 using Campfire.Link;
 using Campfire.Localization;
 using Campfire.Worlds;
@@ -26,7 +27,7 @@ namespace Campfire.Pages
         public BackupPage()
         {
             InitializeComponent();
-            Text.LanguageChanged += (sender, e) => Render();
+            Text.LanguageChanged += (sender, e) => LinkMotion.AtOnce(Render);
         }
 
         /// <summary>Shows the backups of the world <paramref name="session"/>'s room runs.</summary>
@@ -40,9 +41,13 @@ namespace Campfire.Pages
         {
             var session = _session;
             string worldName = await Task.Run(() => session?.WorldName);
+            // The copies of the same world stay listed until they are read again.
+            if (worldName == null || worldName != _world)
+            {
+                _entries = Array.Empty<BackupEntry>();
+                _info = null;
+            }
             _world = worldName;
-            _entries = Array.Empty<BackupEntry>();
-            _info = null;
             Render();
             if (worldName == null)
                 return;
@@ -62,19 +67,23 @@ namespace Campfire.Pages
 
         private void Render()
         {
-            CardWorld.Header = !string.IsNullOrWhiteSpace(_info?.LevelName) ? _info.LevelName : _world ?? Text.Get("Page.Backup");
-            LabVersion.Text = _info?.VersionName ?? "—";
-            LabMode.Text = _info == null ? "—"
+            LinkMotion.SetHeader(CardWorld, !string.IsNullOrWhiteSpace(_info?.LevelName) ? _info.LevelName : _world ?? Text.Get("Page.Backup"));
+            LinkMotion.SetText(LabVersion, _info?.VersionName ?? "—");
+            LinkMotion.SetText(LabMode, _info == null ? "—"
                 : _info.Hardcore ? Text.Get("World.Mode.Hardcore")
                 : Text.Has("World.Mode." + _info.GameType) ? Text.Get("World.Mode." + _info.GameType)
-                : "—";
-            LabKept.Text = Text.Format("Backup.KeptValue", _entries.Count, MapText.Size(_entries.Sum(e => e.Size)));
+                : "—");
+            LinkMotion.SetText(LabKept, Text.Format("Backup.KeptValue", _entries.Count, MapText.Size(_entries.Sum(e => e.Size))));
             LabNote.Text = Text.Format("Backup.Note", WorldBackup.KeepPerWorld);
 
-            ListBackups.ItemsSource = _entries.Select(e => new BackupRow(e, _session?.IsRoomBackup(e.Path) == true)).ToList();
-            LabEmpty.Visibility = _entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            BtnBackupNow.IsEnabled = !_busy && _session?.Role == LinkRole.Host && _session.Stage == LinkStage.Ready;
-            BtnBackupNow.Content = Text.Get(_busy ? "Backup.Working" : "Backup.Now");
+            LinkMotion.Resize(PanBackups, () =>
+            {
+                LinkMotion.Refill(ListBackups, _entries.Select(e => new BackupRow(e, _session?.IsRoomBackup(e.Path) == true)).ToList(),
+                    row => ((BackupRow)row).Path, false);
+                LinkMotion.SetShown(LabEmpty, _entries.Count == 0);
+            });
+            LinkMotion.SetButton(BtnBackupNow, Text.Get(_busy ? "Backup.Working" : "Backup.Now"),
+                !_busy && _session?.Role == LinkRole.Host && _session.Stage == LinkStage.Ready);
         }
 
         private async void BtnBackupNow_Click(object sender, RoutedEventArgs e)

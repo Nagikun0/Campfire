@@ -74,7 +74,7 @@
                       ScrollChanged="ScrollMaps_ScrollChanged">
             <StackPanel Margin="10,4,10,8">
                 <HeaderedContentControl x:Name="CardMaps" Header="{loc:Text Maps.Header}" Style="{StaticResource PclCard}">
-                    <StackPanel>
+                    <StackPanel x:Name="PanMaps">
                         <StackPanel x:Name="ListMaps" Margin="-8,-4,-8,0" />
                         <!-- Loading, empty and error states, and loading more at the end of the list. -->
                         <StackPanel x:Name="PanState" Margin="0,4,0,2" HorizontalAlignment="Center" Orientation="Horizontal">

@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Campfire.Controls;
 using Campfire.Localization;
 using Campfire.Online;
 using Campfire.Worlds;
@@ -16,7 +17,7 @@ using Campfire.Worlds;
 namespace Campfire.Pages
 {
     /// <summary>
-    /// "Maps" tab: the entry to importing a downloaded map, and maps from CurseForge to search and browse.
+    /// Maps: the entry to importing a downloaded map, and maps from CurseForge to search and browse.
     /// </summary>
     public partial class MapsPage : UserControl
     {
@@ -149,11 +150,21 @@ namespace Campfire.Pages
         {
             if (!MapCatalog.IsAvailable)
                 return;
+            // A list that is scrolled is replaced as a whole, together with its position.
+            if (ScrollMaps.VerticalOffset > 0)
+                ToolMotion.Dissolve(ScrollMaps, () => ToolMotion.Quietly(Restart), ScrollMaps);
+            else
+                ToolMotion.Change(PanMaps, Restart);
+        }
+
+        /// <summary>Empties the list and loads its first page.</summary>
+        private void Restart()
+        {
             _typing.Stop();
             _generation++;
             _query = TxtSearch.Text.Trim();
             _maps.Clear();
-            ListMaps.Children.Clear();
+            ToolMotion.ChangeRows(ListMaps, ListMaps.Children.Clear);
             _page = 0;
             _total = 0;
             _hasMore = true;
@@ -187,17 +198,14 @@ namespace Campfire.Pages
                 if (generation != _generation)
                     return;
 
-                // Maps already in the list are skipped.
-                var known = new HashSet<int>(_maps.Select(m => m.Id));
-                foreach (var map in result.Maps.Where(m => known.Add(m.Id)))
+                ToolMotion.Change(PanMaps, () =>
                 {
-                    _maps.Add(map);
-                    ListMaps.Children.Add(MapRow(map));
-                }
-                _page++;
-                _total = result.Total;
-                _hasMore = result.Maps.Count > 0 && _page * result.PageSize < result.Total;
-                SetState(_maps.Count == 0 ? ListState.Empty : ListState.None);
+                    AddMaps(result.Maps);
+                    _page++;
+                    _total = result.Total;
+                    _hasMore = result.Maps.Count > 0 && _page * result.PageSize < result.Total;
+                    SetState(_maps.Count == 0 ? ListState.Empty : ListState.None);
+                });
             }
             catch (MapCatalogException ex)
             {
@@ -215,6 +223,22 @@ namespace Campfire.Pages
         }
 
         // ======================== Rendering ========================
+
+        /// <summary>Adds maps to the end of the list; they fade in one after the other. Maps already in the list are skipped.</summary>
+        private void AddMaps(IEnumerable<MapSummary> maps)
+        {
+            var known = new HashSet<int>(_maps.Select(m => m.Id));
+            bool animate = ToolMotion.CanAnimate(ListMaps);
+            int added = 0;
+            foreach (var map in maps.Where(m => known.Add(m.Id)))
+            {
+                var row = MapRow(map);
+                _maps.Add(map);
+                ListMaps.Children.Add(row);
+                if (animate)
+                    ListMotion.Enter(row, added++);
+            }
+        }
 
         private Button MapRow(MapSummary map)
         {
@@ -249,13 +273,13 @@ namespace Campfire.Pages
         {
             var image = await MapImages.LoadAsync(url, 96);
             if (image != null)
-                target.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+                ToolMotion.SetPicture(target, image);
         }
 
         private void SetState(ListState state)
         {
             _state = state;
-            RenderState();
+            ToolMotion.Change(PanMaps, RenderState);
         }
 
         private void RenderState()
@@ -284,12 +308,14 @@ namespace Campfire.Pages
                     key = "Maps.NoService";
                     break;
             }
+            // Each state counts as an entry of its own, which fades in where the one before fades out.
+            ListMotion.SetKey(PanState, _state);
             PanState.Visibility = key == null ? Visibility.Collapsed : Visibility.Visible;
             LabState.Text = key == null ? "" : Text.Get(key);
             SpinState.Visibility = _state == ListState.Loading || _state == ListState.LoadingMore ? Visibility.Visible : Visibility.Collapsed;
             BtnRetry.Visibility = _state == ListState.Error || _state == ListState.Unavailable ? Visibility.Visible : Visibility.Collapsed;
             PanState.Margin = new Thickness(0, _maps.Count > 0 ? 10 : 4, 0, 2);
-            CardMaps.Header = _total > 0 ? Text.Format("Maps.HeaderCount", _total.ToString("N0", CultureInfo.InvariantCulture)) : Text.Get("Maps.Header");
+            ToolMotion.SetHeader(CardMaps, _total > 0 ? Text.Format("Maps.HeaderCount", _total.ToString("N0", CultureInfo.InvariantCulture)) : Text.Get("Maps.Header"));
         }
 
         /// <summary>Fills the filters, keeping what is chosen; called again when categories or versions arrive.</summary>
@@ -362,17 +388,20 @@ namespace Campfire.Pages
         private void ScrollMaps_ScrollChanged(object sender, ScrollChangedEventArgs e)
         {
             if (_state == ListState.None && _hasMore && !_loading
-                && ScrollMaps.ExtentHeight - ScrollMaps.VerticalOffset - ScrollMaps.ViewportHeight < LoadAhead)
+                && ScrollMaps.ExtentHeight + ToolMotion.Hidden(PanMaps) - ScrollMaps.VerticalOffset - ScrollMaps.ViewportHeight < LoadAhead)
                 _ = LoadPageAsync();
         }
 
         private void OnLanguageChanged(object sender, EventArgs e)
         {
-            FillFilters();
-            ListMaps.Children.Clear();
-            foreach (var map in _maps)
-                ListMaps.Children.Add(MapRow(map));
-            RenderState();
+            ToolMotion.Quietly(() =>
+            {
+                FillFilters();
+                ListMaps.Children.Clear();
+                foreach (var map in _maps)
+                    ListMaps.Children.Add(MapRow(map));
+                RenderState();
+            });
         }
     }
 }

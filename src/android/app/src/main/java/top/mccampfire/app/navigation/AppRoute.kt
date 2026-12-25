@@ -10,6 +10,9 @@ sealed interface AppRoute : NavKey {
     data object Main : AppRoute
 
     @Serializable
+    data object Account : AppRoute
+
+    @Serializable
     data object AppSettings : AppRoute
 
     @Serializable
@@ -46,6 +49,42 @@ sealed interface AppRoute : NavKey {
     data class LobbyRoom(val id: String) : AppRoute
 
     @Serializable
+    data class FriendChat(val id: String) : AppRoute
+
+    @Serializable
+    data object FriendAdd : AppRoute
+
+    @Serializable
+    data object FriendRequests : AppRoute
+
+    @Serializable
+    data object FriendOptions : AppRoute
+
+    @Serializable
+    data object GroupNew : AppRoute
+
+    @Serializable
+    data class GroupInvite(val id: String) : AppRoute
+
+    @Serializable
+    data class GroupInfo(val id: String) : AppRoute
+
+    @Serializable
+    data class ForumPost(val id: Long) : AppRoute
+
+    @Serializable
+    data class ForumNew(val draft: String) : AppRoute
+
+    @Serializable
+    data object ForumDrafts : AppRoute
+
+    @Serializable
+    data object ForumSaved : AppRoute
+
+    @Serializable
+    data object ForumStaff : AppRoute
+
+    @Serializable
     data object Theme : AppRoute
 
     @Serializable
@@ -69,3 +108,12 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object Support : AppRoute
 }
+
+/** The friend or group a chat page belongs to. */
+val AppRoute.chatId: String?
+    get() = when (this) {
+        is AppRoute.FriendChat -> id
+        is AppRoute.GroupInvite -> id
+        is AppRoute.GroupInfo -> id
+        else -> null
+    }

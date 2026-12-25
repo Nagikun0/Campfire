@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using Campfire.Controls;
 using Campfire.Link;
 using Campfire.Localization;
 using Campfire.Mods;
@@ -30,6 +31,8 @@ namespace Campfire.Pages
         private bool _checking;
         private bool _syncing;
         private bool _filling;
+        /// <summary>The differences in the list.</summary>
+        private string _shownChanges;
 
         public ModsPage()
         {
@@ -107,8 +110,8 @@ namespace Campfire.Pages
             try
             {
                 RenderHost();
-                RenderVersions();
-                RenderChanges();
+                ToolMotion.Change(PanVersions, () => ToolMotion.ChangeRows(PanChoice, RenderVersions));
+                ToolMotion.Change(PanChanges, RenderChanges);
                 RenderSources();
             }
             finally
@@ -121,8 +124,8 @@ namespace Campfire.Pages
         private void RenderHost()
         {
             var host = _session?.HostMods;
-            LabHostGame.Text = host == null ? "—" : GameText(host);
-            LabHostCount.Text = host == null ? "" : Text.Format("Mods.HostCount", host.Mods.Count);
+            ToolMotion.SetText(LabHostGame, host == null ? "—" : GameText(host));
+            ToolMotion.SetText(LabHostCount, host == null ? "" : Text.Format("Mods.HostCount", host.Mods.Count));
         }
 
         /// <summary>"1.20.1 · Fabric 0.16.5", or "1.20.1 · Vanilla" without a loader.</summary>
@@ -147,48 +150,72 @@ namespace Campfire.Pages
                     ? Text.Format("Mods.NoVersion", GameText(_check.Host))
                     : Text.Get("Mods.NoVersionAny");
 
-            LabVersions.Text = message ?? "";
+            if (message != null)
+                ToolMotion.SetText(LabVersions, message);
             LabVersions.Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
             CmbVersion.Visibility = message == null ? Visibility.Visible : Visibility.Collapsed;
             if (message == null)
             {
                 bool many = _check.Candidates.Select(v => v.Folder.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1;
-                CmbVersion.ItemsSource = _check.Candidates.Select(v => many ? v.Name + "  ·  " + v.Folder.Path : v.Name).ToList();
-                CmbVersion.SelectedIndex = _check.Candidates.ToList().IndexOf(_check.Version);
+                ToolMotion.Refill(CmbVersion, () =>
+                {
+                    CmbVersion.ItemsSource = _check.Candidates.Select(v => many ? v.Name + "  ·  " + v.Folder.Path : v.Name).ToList();
+                    CmbVersion.SelectedIndex = _check.Candidates.ToList().IndexOf(_check.Version);
+                });
             }
 
             string folder = _check?.ModsDirectory;
-            LabTargetPath.Text = folder == null ? "" : Text.Format("Mods.TargetPath", folder);
+            ToolMotion.SetText(LabTargetPath, folder == null ? "" : Text.Format("Mods.TargetPath", folder));
             LabTargetPath.ToolTip = folder;
         }
 
         private void RenderChanges()
         {
-            ListChanges.Children.Clear();
             var comparison = _check?.Comparison;
-            CardChanges.Header = Text.Format("Mods.Changes", comparison?.Changes.Count ?? 0);
+            ToolMotion.SetHeader(CardChanges, Text.Format("Mods.Changes", comparison?.Changes.Count ?? 0));
 
-            if (comparison != null)
+            var changes = comparison?.Changes ?? Array.Empty<ModChange>();
+            string names = string.Join("\n", changes.Select(RowKey));
+            // The first rows arrive and the last ones leave together with their scroll area.
+            if (changes.Count == 0 && ScrollChanges.Visibility == Visibility.Visible)
             {
-                foreach (var change in comparison.Changes)
-                    ListChanges.Children.Add(ChangeRow(change, ListChanges.Children.Count == 0));
+                ScrollChanges.Visibility = Visibility.Collapsed;
+                ListMotion.SetKey(ScrollChanges, new object());
             }
-            ScrollChanges.Visibility = ListChanges.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // The rows stay as they are when the comparison finds the same again.
+            if (names != _shownChanges || !ToolMotion.CanAnimate(ListChanges))
+            {
+                _shownChanges = names;
+                ToolMotion.ChangeRows(ListChanges, () =>
+                {
+                    ListChanges.Children.Clear();
+                    foreach (var change in changes)
+                        ListChanges.Children.Add(ChangeRow(change, ListChanges.Children.Count == 0));
+                });
+            }
+            if (changes.Count > 0)
+                ScrollChanges.Visibility = Visibility.Visible;
 
             string message = comparison == null ? (_checking || _check == null ? Text.Get("Mods.State.Checking") : "")
                 : comparison.IsMatch ? Text.Get("Mods.NoChanges")
                 : null;
-            LabChanges.Text = message ?? "";
+            if (!string.IsNullOrEmpty(message))
+                ToolMotion.SetText(LabChanges, message);
             LabChanges.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
 
-            LabIgnored.Text = comparison == null ? "" : Text.Format("Mods.Ignored", comparison.Ignored);
+            if (comparison != null)
+                ToolMotion.SetText(LabIgnored, Text.Format("Mods.Ignored", comparison.Ignored));
             LabIgnored.Visibility = comparison != null && comparison.Ignored > 0 ? Visibility.Visible : Visibility.Collapsed;
             PanRemoveExtra.Visibility = comparison != null && comparison.Count(ModDifference.Extra) > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
+        /// <summary>Names the difference a row shows.</summary>
+        private static string RowKey(ModChange change) => change.Kind + "|" + change.Title + "|" + Detail(change);
+
         private static FrameworkElement ChangeRow(ModChange change, bool first)
         {
             var row = new Grid { Margin = new Thickness(0, first ? 0 : 8, 0, 0) };
+            ListMotion.SetKey(row, RowKey(change));
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -254,7 +281,7 @@ namespace Campfire.Pages
         private void RenderSources()
         {
             bool offered = _session?.HostMods?.FilesOffered == true;
-            CmbSource.IsEnabled = offered && !_syncing;
+            ToolMotion.SetState(CmbSource, offered && !_syncing);
             CmbSource.ToolTip = offered ? null : Text.Get("Mods.HostNoFiles");
             if (!offered)
                 CmbSource.SelectedIndex = Array.IndexOf(Sources, ModSource.OfficialOnly);
@@ -270,13 +297,13 @@ namespace Campfire.Pages
             var comparison = _check?.Comparison;
             bool work = comparison != null && (comparison.Changes.Any(c => c.Host != null)
                                                || ChkRemoveExtra.IsChecked == true && comparison.Count(ModDifference.Extra) > 0);
-            BtnSync.IsEnabled = !_syncing && !_checking && work;
-            CmbVersion.IsEnabled = !_syncing && !_checking;
-            BtnAddFolder.IsEnabled = !_syncing && !_checking;
-            BtnOpenFolder.IsEnabled = _check?.ModsDirectoryExists == true;
-            ChkRemoveExtra.IsEnabled = !_syncing;
-            PanSource.Visibility = _syncing ? Visibility.Hidden : Visibility.Visible;
-            PanProgress.Visibility = _syncing ? Visibility.Visible : Visibility.Hidden;
+            ToolMotion.SetState(BtnSync, !_syncing && !_checking && work, _syncing ? null : Text.Get("Mods.Sync"));
+            ToolMotion.SetState(CmbVersion, !_syncing && !_checking);
+            ToolMotion.SetState(BtnAddFolder, !_syncing && !_checking);
+            ToolMotion.SetState(BtnOpenFolder, _check?.ModsDirectoryExists == true);
+            ToolMotion.SetState(ChkRemoveExtra, !_syncing);
+            ToolMotion.Show(PanSource, !_syncing, Visibility.Hidden);
+            ToolMotion.Show(PanProgress, _syncing, Visibility.Hidden);
         }
 
         // ======================== Actions ========================
@@ -336,17 +363,22 @@ namespace Campfire.Pages
             bool removeExtra = ChkRemoveExtra.IsChecked == true;
 
             _syncing = true;
-            BarSync.Value = 0;
+            ToolMotion.SetProgress(BarSync, 0);
             LabProgress.Text = Text.Format("Mods.Syncing", 0);
             Render();
 
             var progress = new Progress<(double Fraction, string Title)>(p =>
             {
-                BarSync.Value = p.Fraction;
+                ToolMotion.SetProgress(BarSync, p.Fraction);
                 LabProgress.Text = p.Title == null
                     ? Text.Format("Mods.Syncing", (int)(p.Fraction * 100))
                     : Text.Format("Mods.SyncingFile", p.Title);
-                BtnSync.Content = Text.Format("Mods.Syncing", (int)(p.Fraction * 100));
+                string caption = Text.Format("Mods.Syncing", (int)(p.Fraction * 100));
+                // The first caption crosses over; the numbers after it change at once.
+                if (Equals(BtnSync.Content, Text.Get("Mods.Sync")))
+                    ToolMotion.SetState(BtnSync, BtnSync.IsEnabled, caption);
+                else
+                    BtnSync.Content = caption;
             });
             Func<int, Task<bool>> confirmHost = count => Dispatcher.Invoke(() => dialogs == null
                 ? Task.FromResult(true)
@@ -372,7 +404,6 @@ namespace Campfire.Pages
             finally
             {
                 _syncing = false;
-                BtnSync.Content = Text.Get("Mods.Sync");
             }
 
             await CheckAsync(check.Version);
@@ -407,10 +438,11 @@ namespace Campfire.Pages
 
         private void OnLanguageChanged(object sender, EventArgs e)
         {
-            FillSources();
-            if (!_syncing)
-                BtnSync.Content = Text.Get("Mods.Sync");
-            Render();
+            ToolMotion.Quietly(() =>
+            {
+                FillSources();
+                Render();
+            });
         }
     }
 }

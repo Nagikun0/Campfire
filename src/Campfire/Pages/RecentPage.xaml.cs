@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Campfire.Controls;
 using Campfire.Link;
 using Campfire.Localization;
 
@@ -22,11 +23,11 @@ namespace Campfire.Pages
         {
             InitializeComponent();
             RoomHistory.Changed += (sender, e) => Dispatcher.BeginInvoke(new Action(Render));
-            Text.LanguageChanged += (sender, e) => Render();
+            Text.LanguageChanged += (sender, e) => LinkMotion.AtOnce(Render);
             IsVisibleChanged += (sender, e) =>
             {
                 if (IsVisible)
-                    Render();
+                    LinkMotion.AtOnce(Render);
             };
             Render();
         }
@@ -41,7 +42,7 @@ namespace Campfire.Pages
         internal event EventHandler<RoomCode> JoinRequested;
 
         /// <summary>Raised when a room opened here before should be opened again with its code.</summary>
-        internal event EventHandler<RoomCode> HostRequested;
+        internal event EventHandler<RoomRecord> HostRequested;
 
         /// <summary>Raised when the picked room is the one already active.</summary>
         internal event EventHandler CurrentRoomRequested;
@@ -54,18 +55,29 @@ namespace Campfire.Pages
 
             Fill(PanFavorites, favorites, "Recent.NoFavorites");
             Fill(PanRecent, recent, "Recent.NoRecent");
-            LabFavoriteCount.Text = favorites.Count > 0 ? favorites.Count.ToString(CultureInfo.InvariantCulture) : "";
-            LabRecentCount.Text = recent.Count > 0 ? recent.Count.ToString(CultureInfo.InvariantCulture) : "";
-            BtnClear.Visibility = all.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            LinkMotion.SetText(LabFavoriteCount, favorites.Count > 0 ? favorites.Count.ToString(CultureInfo.InvariantCulture) : "");
+            LinkMotion.SetText(LabRecentCount, recent.Count > 0 ? recent.Count.ToString(CultureInfo.InvariantCulture) : "");
+            LinkMotion.SetShown(BtnClear, all.Count > 0);
         }
 
         private void Fill(Panel panel, IReadOnlyList<RoomRecord> records, string emptyKey)
         {
-            panel.Children.Clear();
-            foreach (var record in records)
-                panel.Children.Add(CreateRow(record));
-            if (records.Count == 0)
-                panel.Children.Add(CreateEmpty(Text.Get(emptyKey)));
+            LinkMotion.Refill(panel, () =>
+            {
+                panel.Children.Clear();
+                foreach (var record in records)
+                    panel.Children.Add(CreateEntry(record.Code + record.IsHost, CreateRow(record)));
+                if (records.Count == 0)
+                    panel.Children.Add(CreateEntry(emptyKey, CreateEmpty(Text.Get(emptyKey))));
+            });
+        }
+
+        /// <summary>The place of a row in its list; it moves with the list while the row reacts to the pointer.</summary>
+        private static Border CreateEntry(string key, UIElement row)
+        {
+            var entry = new Border { Child = row };
+            ListMotion.SetKey(entry, key);
+            return entry;
         }
 
         private UIElement CreateEmpty(string text)
@@ -97,6 +109,8 @@ namespace Campfire.Pages
             var heading = new StackPanel { Orientation = Orientation.Horizontal };
             heading.Children.Add(new TextBlock { Text = name, FontSize = 14, FontWeight = FontWeights.Bold, MaxWidth = 190, TextTrimming = TextTrimming.CharacterEllipsis });
             heading.Children.Add(CreateTag(Text.Get(record.IsHost ? "Recent.Hosted" : "Recent.Joined")));
+            if (record.Edition == GameEdition.Bedrock)
+                heading.Children.Add(CreateTag(Text.Get("Link.Edition.Bedrock")));
             var meta = new TextBlock
             {
                 Margin = new Thickness(0, 2, 0, 0),
@@ -232,7 +246,10 @@ namespace Campfire.Pages
             }
             if (ConfirmSwitch != null && !await ConfirmSwitch())
                 return;
-            (record.IsHost ? HostRequested : JoinRequested)?.Invoke(this, code);
+            if (record.IsHost)
+                HostRequested?.Invoke(this, record);
+            else
+                JoinRequested?.Invoke(this, code);
         }
 
         private async void BtnClear_Click(object sender, RoutedEventArgs e)

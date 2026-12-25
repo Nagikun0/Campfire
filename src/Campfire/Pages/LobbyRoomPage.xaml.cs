@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Campfire.Controls;
 using Campfire.Link;
 using Campfire.Link.Lobby;
 using Campfire.Localization;
@@ -84,7 +85,9 @@ namespace Campfire.Pages
             LabDescription.Text = room.Description ?? "";
             LabDescription.Visibility = string.IsNullOrEmpty(room.Description) ? Visibility.Collapsed : Visibility.Visible;
             CardPassword.Visibility = room.Locked ? Visibility.Visible : Visibility.Collapsed;
-            LabTip.Text = (room.Version.Length > 0 ? Text.Format("LobbyRoom.Tip", room.Version) : Text.Get("LobbyRoom.TipNoVersion"))
+            string bedrock = LobbyText.BedrockVersion(room.Version);
+            LabTip.Text = (bedrock != null ? Text.Format("LobbyRoom.TipBedrock", LobbyText.VersionName(room))
+                              : room.Version.Length > 0 ? Text.Format("LobbyRoom.Tip", room.Version) : Text.Get("LobbyRoom.TipNoVersion"))
                           + (room.Voice ? Text.Get("LobbyRoom.VoiceTip") : "");
         }
 
@@ -110,7 +113,7 @@ namespace Campfire.Pages
                 return;
 
             _busy = true;
-            BtnJoin.IsEnabled = false;
+            LinkMotion.SetButton(BtnJoin, enabled: false);
             try
             {
                 var code = await LobbyClient.GetCodeAsync(room.Id, room.Locked ? password : null);
@@ -131,7 +134,7 @@ namespace Campfire.Pages
             finally
             {
                 _busy = false;
-                BtnJoin.IsEnabled = true;
+                LinkMotion.SetButton(BtnJoin, enabled: true);
             }
         }
 

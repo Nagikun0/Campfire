@@ -20,20 +20,21 @@ ZeroUI 克隆在 `zeroui` 目录，使用的提交记录在 `zeroui-commit.txt`�
 | `theme` | `ZeroTheme`、`ThemeSettings`、语义颜色和字体 |
 | `components` | 文本、按钮、卡片、列表行、输入、窗口、页面、图标和拖动排序 |
 | `navigation` | `ZeroNavHost`、`page`、`pushUnique`、`DeferUntilSettled` |
-| `motion` | 转场与动效减弱 |
-| `glass` | 模糊、液态玻璃控件和页面背景 |
+| `motion` | 转场、显隐与淡入辅助、动效减弱 |
+| `glass` | 模糊、液态玻璃控件、HyperOS 4 玻璃（`OverlayHost`、导航栏与侧边栏）和页面背景 |
 | `effect` | 流动背景和涟漪着色器 |
 
 ## `:app` 目录
 
 | 包 | 内容 |
 | --- | --- |
-| `core` | `AppContainer` 与 `appViewModel` |
+| `core` | `AppContainer`、`appViewModel` 与符号图标缓存 |
 | `data` | 设置模型与存储、外观分享码、背景图、更新检查、公告、使用统计、语言和日志 |
-| `navigation` | `AppRoute` |
+| `navigation` | `AppRoute`，以及替换顶层页面时的转场 `PageSwap` |
 | `feature/welcome` | 起始页 |
+| `feature/setup` | 起始页之后的界面效果选择，按性能档位应用玻璃与顶栏模糊 |
 | `feature/main` | 主框架和底栏 |
-| `feature/home` | 主页和缩略预览 |
+| `feature/home` | 联机页和缩略预览 |
 | `feature/room` | 创建房间、加入房间、房间页、房间设置与语音 |
 | `feature/lobby` | 联机大厅、房间详情与公开到大厅 |
 | `feature/linksettings` | 联机设置、节点、白名单、联机诊断、游戏文件夹与联机日志 |
@@ -44,13 +45,16 @@ ZeroUI 克隆在 `zeroui` 目录，使用的提交记录在 `zeroui-commit.txt`�
 | `lobby` | 联机大厅数据与房间公开 |
 | `feature/settings` | 应用设置、主题设置、底栏设置、背景设置和关于页 |
 | `feature/update` | 更新弹窗 |
-| `ui` | 应用标志 |
+| `ui` | 应用标志，状态会变化的列表行 `StatusRow` |
+| `ui/camp` | 房间相关页面的动画营地：`Plot` 描述一幅画面，`CampState` 负责画面之间的过渡，`CampPainter` 以等距视角绘制，`CampCard` 为卡片与其下方的信息区，`CampIcon` 为同一画法的列表图标 |
+| `ui/motion` | 应用内共用的动画：列表行移动与展开、内容切换、数字滚动、横幅与提示显隐、按压反馈，`LookChange` 负责更换主题时自右上角向左下角的展开；开启“减弱动效”时不播放 |
+| `ui/glass` | 液态玻璃布局：顶栏、底栏、分段控件、无卡片列表行与页面框架，仅在高级材质为“液态玻璃”时使用；`ToolDock` 是编辑器的悬浮工具栏，`ScenePanel` 是营地画面上的信息区，二者适用于所有材质 |
 
 ## 其他模块
 
 | 模块 | 内容 |
 | --- | --- |
-| `:core` | `link` 为邀请码、房间协议、会话状态机、节点与端口转发，`lobby` 为联机大厅客户端；纯 Kotlin，不依赖 Android |
+| `:core` | `link` 为邀请码、房间协议、会话状态机、节点与端口转发，`link/bedrock` 为基岩版的局域网发现、信令与数据转发，`lobby` 为联机大厅客户端；纯 Kotlin，不依赖 Android |
 | `:easytier` | `EasyTierJNI` 原生接口与 `JniNetworkRuntime` |
 | `:fakegame` | 模拟游戏对局域网开放的测试应用 |
 | `:baselineprofile` | 基线配置文件生成与启动性能测试 |
@@ -69,6 +73,8 @@ ZeroUI 克隆在 `zeroui` 目录，使用的提交记录在 `zeroui-commit.txt`�
 - `CardSlice`：懒加载列表中的分组行。
 - `ButtonVariant.Primary` / `Secondary`：按钮层级。
 - `ZeroPage` / `ZeroPageFrame`：带折叠顶栏和模糊效果的标准页面。
+
+选择 HyperOS 4 玻璃后，顶栏、对话框、底部面板、下拉菜单、标签栏，以及窗口内的按钮、卡片和输入框改用玻璃组件。对话框、底部面板和菜单采样由 `OverlayHost` 录制的屏幕内容，`OverlayHost` 包在应用根部。
 
 ## 页面与状态
 

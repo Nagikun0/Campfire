@@ -22,6 +22,7 @@ import top.mccampfire.app.game.GameVersion
 import top.mccampfire.app.game.VoiceInstall
 import top.mccampfire.app.game.VoiceInstallException
 import top.mccampfire.app.game.VoiceMod
+import top.mccampfire.core.link.GameEdition
 import top.mccampfire.core.link.LinkRole
 import top.mccampfire.core.link.LinkStage
 import top.mccampfire.core.link.LinkState
@@ -116,9 +117,10 @@ class VoiceController(
     /** Re-reads the state after the room, the host's offer or the folders changed. */
     fun refresh() {
         val current = link.state.value
+        val active = current.stage == LinkStage.Ready && current.edition == GameEdition.Java
         when {
-            current.stage == LinkStage.Ready && current.role == LinkRole.Host -> refreshHost()
-            current.stage == LinkStage.Ready && current.role == LinkRole.Guest -> refreshGuest(current)
+            active && current.role == LinkRole.Host -> refreshHost()
+            active && current.role == LinkRole.Guest -> refreshGuest(current)
             else -> {
                 hostJob?.cancel()
                 guestJob?.cancel()

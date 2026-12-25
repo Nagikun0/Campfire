@@ -7,6 +7,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Campfire.Link.Bedrock;
 
 namespace Campfire.Link.Room
 {
@@ -175,6 +176,19 @@ namespace Campfire.Link.Room
             if (!response.IsOk)
                 throw new InvalidDataException("The host did not hand out the file.");
             return response.Body;
+        }
+
+        /// <summary>
+        /// Turns this connection into the one that carries the world and signaling of a Bedrock room. Returns it with
+        /// the host's UDP tunnel port, or <c>null</c> when the host refuses.
+        /// </summary>
+        public async Task<(BedrockLink Link, int TunnelPort)?> OpenBedrockAsync(string machineId, CancellationToken cancellation)
+        {
+            var response = await SendAsync(RoomProtocol.Bedrock, Encoding.UTF8.GetBytes(machineId), QuickTimeout, cancellation)
+                .ConfigureAwait(false);
+            if (!response.IsOk || response.Body.Length != 2)
+                return null;
+            return (new BedrockLink(_stream, Dispose), (response.Body[0] << 8) | response.Body[1]);
         }
 
         public void Dispose()

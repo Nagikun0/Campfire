@@ -73,7 +73,7 @@ class LinkIdentity(context: Context) {
     /** Identifier shared with the other players of a room. */
     val machineId: String get() = read(MachineKey)
 
-    /** Identifier used only by the public lobby. */
+    /** Random installation identifier for account protection and lobby publishing. */
     val lobbyId: String get() = read(LobbyKey)
 
     /** Replaces the identifier shared with other players. */
@@ -110,6 +110,9 @@ class LinkIdentity(context: Context) {
     }
 }
 
-/** Name shown to other players. */
+/** Name shown to other players: the nickname of the signed-in account, or the one typed on this device. */
 fun LinkPrefs.effectivePlayerName(identity: LinkIdentity): String =
-    playerName.trim().ifEmpty { identity.fallbackName() }
+    chosenName(AccountService.nickname.value) ?: identity.fallbackName()
+
+/** The account's [nickname], or the typed name when nobody is signed in; null when neither is set. */
+internal fun LinkPrefs.chosenName(nickname: String?): String? = nickname ?: playerName.trim().ifEmpty { null }

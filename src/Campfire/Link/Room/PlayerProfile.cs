@@ -77,11 +77,11 @@ namespace Campfire.Link.Room
         /// <summary>The player's packet loss to the host in percent, reported with the heartbeat. An optional field.</summary>
         public double? LossPercent { get; }
 
-        /// <summary>The profile of the player on this computer.</summary>
-        public static PlayerProfile CreateLocal(PlayerKind kind)
+        /// <summary>The profile of the player on this computer; <paramref name="withAccount"/> adds the running Java game's account.</summary>
+        public static PlayerProfile CreateLocal(PlayerKind kind, bool withAccount = true)
         {
             // The account id is only shared when skin faces are enabled.
-            var account = GameAccount.Current;
+            var account = withAccount ? GameAccount.Current : null;
             string uuid = LinkSettings.ShowSkins && account != null && account.IsPremium ? account.Uuid : null;
             return new PlayerProfile(LinkSettings.EffectivePlayerName, LinkSettings.MachineId, LocalVendor, kind, uuid, account?.Name);
         }

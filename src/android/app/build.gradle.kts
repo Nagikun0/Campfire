@@ -10,14 +10,18 @@ plugins {
 
 android {
     namespace = "top.mccampfire.app"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "top.mccampfire.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
 
         val localText = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull.orEmpty()
         val localProps = Properties().apply { load(localText.reader()) }
@@ -50,7 +54,7 @@ android {
         buildConfig = true
     }
     androidResources {
-        localeFilters += listOf("en", "zh", "yue")
+        localeFilters += listOf("en", "zh", "b+zh+Hans", "b+zh+Hant", "b+yue+Hant")
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -76,9 +80,11 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
     implementation(libs.kyant.backdrop)
     implementation(libs.kyant.shapes)
     implementation(libs.miuix.blur)
+    implementation(libs.miuix.glass)
     implementation(libs.materialkolor.utilities)
     implementation(libs.aboutlibraries.core)
     implementation(libs.androidx.profileinstaller)

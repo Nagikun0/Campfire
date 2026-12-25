@@ -1,9 +1,5 @@
 package top.mccampfire.app.feature.linksettings
 
-import top.mccampfire.app.data.AllowedPlayer
-import com.zeroui.kit.components.ArrowPreference
-import com.zeroui.kit.components.ConfirmDialog
-import com.zeroui.kit.components.AccentBanner
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -17,19 +13,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.zeroui.kit.components.ArrowPreference
+import com.zeroui.kit.components.ConfirmDialog
 import com.zeroui.kit.components.ListCard
-import com.zeroui.kit.components.ListRow
 import com.zeroui.kit.components.SectionTitle
 import com.zeroui.kit.components.SwitchPreference
-import com.zeroui.kit.components.Text
-import com.zeroui.kit.components.TextButton
-import com.zeroui.kit.theme.ZeroTheme
+import com.zeroui.kit.motion.Reveal
 import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
+import top.mccampfire.app.data.AllowedPlayer
 import top.mccampfire.app.feature.room.AllowlistConfirm
 import top.mccampfire.app.feature.settings.LocalAppController
 import top.mccampfire.app.feature.settings.observe
+import top.mccampfire.app.ui.motion.RevealBanner
+import top.mccampfire.app.ui.motion.RevealRows
 
 private val CardModifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
 
@@ -53,14 +50,11 @@ fun AllowlistPage(pad: PaddingValues) {
             }
         }
         item { SectionTitle(stringResource(R.string.allowlist_players)) }
-        if (prefs.allowlist.isEmpty()) {
-            item {
-                AccentBanner(text = stringResource(R.string.allowlist_empty), modifier = CardModifier)
-            }
-        } else {
-            item {
+        item(key = "empty") { RevealBanner(if (prefs.allowlist.isEmpty()) stringResource(R.string.allowlist_empty) else null, CardModifier, danger = false) }
+        item(key = "players") {
+            Reveal(prefs.allowlist.isNotEmpty()) {
                 ListCard(CardModifier) {
-                    prefs.allowlist.forEach { player ->
+                    RevealRows(prefs.allowlist, keyOf = { it.id }) { player ->
                         ArrowPreference(
                             title = player.name,
                             summary = "#" + player.id.take(4).uppercase(),

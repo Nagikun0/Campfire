@@ -94,8 +94,9 @@ namespace Campfire.Link
 
         private static Task<DiagResult> CheckName(CancellationToken token)
         {
-            return LinkSettings.PlayerName.Length > 0
-                ? Done(DiagState.Ok, "Diag.Name.Ok", LinkSettings.PlayerName)
+            string name = LinkSettings.ChosenName;
+            return name.Length > 0
+                ? Done(DiagState.Ok, "Diag.Name.Ok", name)
                 : Done(DiagState.Warn, "Diag.Name.Empty");
         }
 
@@ -185,7 +186,15 @@ namespace Campfire.Link
                 limit.CancelAfter(TimeSpan.FromSeconds(4));
                 try
                 {
-                    int port = await LocalWorldFinder.WaitForLocalWorldAsync(limit.Token).ConfigureAwait(false);
+                    var java = LocalWorldFinder.WaitForLocalWorldAsync(limit.Token);
+                    using (var finder = Bedrock.BedrockHost.Start())
+                    {
+                        var bedrock = finder.WaitForWorldAsync(limit.Token);
+                        if (await Task.WhenAny(java, bedrock).ConfigureAwait(false) == bedrock && bedrock.Status == TaskStatus.RanToCompletion)
+                            return new DiagResult(DiagState.Ok, finder.World.Version.Length > 0
+                                ? Text.Format("Diag.World.Bedrock", finder.World.Version) : Text.Get("Diag.World.BedrockNoVersion"));
+                    }
+                    int port = await java.ConfigureAwait(false);
                     return new DiagResult(DiagState.Ok, Text.Format("Diag.World.Ok", port));
                 }
                 catch (OperationCanceledException) when (!token.IsCancellationRequested)

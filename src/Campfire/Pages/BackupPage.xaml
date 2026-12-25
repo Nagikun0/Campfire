@@ -86,13 +86,15 @@
 
                 <!-- ======================== Backups ======================== -->
                 <HeaderedContentControl Margin="0,15,0,0" Header="{loc:Text Backup.List}" Style="{StaticResource PclCard}">
-                    <Grid>
-                        <ScrollViewer MaxHeight="184" VerticalScrollBarVisibility="Auto" Focusable="False">
-                            <ItemsControl x:Name="ListBackups" Margin="0,-5" Focusable="False" ItemTemplate="{StaticResource BackupTemplate}" />
-                        </ScrollViewer>
-                        <TextBlock x:Name="LabEmpty" Foreground="{DynamicResource BrushGray4}" Text="{loc:Text Backup.Empty}"
-                                   Visibility="Collapsed" />
-                    </Grid>
+                    <StackPanel x:Name="PanBackups">
+                        <Grid>
+                            <ScrollViewer MaxHeight="184" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                <ItemsControl x:Name="ListBackups" Margin="0,-5" Focusable="False" ItemTemplate="{StaticResource BackupTemplate}" />
+                            </ScrollViewer>
+                            <TextBlock x:Name="LabEmpty" Foreground="{DynamicResource BrushGray4}" Text="{loc:Text Backup.Empty}"
+                                       Visibility="Collapsed" />
+                        </Grid>
+                    </StackPanel>
                 </HeaderedContentControl>
             </StackPanel>
         </DockPanel>

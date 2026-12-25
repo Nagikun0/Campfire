@@ -17,8 +17,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Xocio/Campfire/releases/latest"><img src="https://img.shields.io/github/v/release/Xocio/Campfire?filter=v*&label=download&color=E2680C" alt="Release" /></a>
-  <a href="https://github.com/Xocio/Campfire/releases"><img src="https://img.shields.io/github/downloads/Xocio/Campfire/total?label=downloads&color=E2680C" alt="Downloads" /></a>
+  <a href="https://github.com/Nagikun0/Campfire/releases/latest"><img src="https://img.shields.io/github/v/release/Nagikun0/Campfire?filter=v*&label=download&color=E2680C" alt="Release" /></a>
+  <a href="https://github.com/Nagikun0/Campfire/releases"><img src="https://img.shields.io/github/downloads/Nagikun0/Campfire/total?label=downloads&color=E2680C" alt="Downloads" /></a>
   <a href="https://mccampfire.top/en/"><img src="https://img.shields.io/badge/docs-mccampfire.top-E2680C" alt="Docs" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%207%20%7C%208%20%7C%2010%20%7C%2011-0B5BCB" alt="Platform" />
   <a href="https://mccampfire.top/en/download"><img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android" /></a>
@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Xocio/Campfire/releases/latest"><b>Download</b></a> · <a href="https://mccampfire.top/en/guide/getting-started">Get started</a> · <a href="https://mccampfire.top/en/">Documentation</a> · <a href="CHANGELOG.md">Changelog</a>
+  <a href="https://github.com/Nagikun0/Campfire/releases/latest"><b>Download</b></a> · <a href="https://mccampfire.top/en/guide/getting-started">Get started</a> · <a href="https://mccampfire.top/en/">Documentation</a> · <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 ## Overview
@@ -85,7 +85,7 @@
   <tr>
     <td width="33%" valign="top">
       <h3>Invite codes</h3>
-      A singleplayer world is opened to LAN on entry and given an invite code. No public address or port forwarding required.
+      A singleplayer world is opened to LAN on entry and given an invite code. No public address or port forwarding required. Bedrock Edition for Windows and Android is supported too.
     </td>
     <td width="33%" valign="top">
       <h3>Peer-to-peer first</h3>
@@ -99,7 +99,7 @@
   <tr>
     <td width="33%" valign="top">
       <h3>Privacy by design</h3>
-      Your IP address can be hidden and login credentials are never read. Statistics are sent only with consent, and always open to inspection.
+      Your IP address can be hidden and login credentials are never read. Statistics are anonymous, can be turned off at any time and are always open to inspection.
     </td>
     <td width="33%" valign="top">
       <h3>Signed updates</h3>
@@ -126,7 +126,7 @@ The server can deliver only text and list data, which cannot change settings, ru
 
 | | Multiplayer | Launcher repair |
 | --- | --- | --- |
-| **1** | Download and run `Campfire.exe` from [Releases](https://github.com/Xocio/Campfire/releases/latest) | Place `Campfire.exe` in the launcher's folder |
+| **1** | Download and run `Campfire.exe` from [Releases](https://github.com/Nagikun0/Campfire/releases/latest) | Place `Campfire.exe` in the launcher's folder |
 | **2** | The host clicks **Create a room**, then enters a singleplayer world | Close PCL and open **Tools › Launcher Repair Tool** |
 | **3** | Friends enter the invite code, or choose a room in the **Lobby** | Click **Repair**, then start PCL as usual |
 
@@ -200,7 +200,7 @@ Click **Restore** in Campfire, or delete `Plain Craft Launcher 2.exe` and rename
 Requires the [.NET SDK](https://dotnet.microsoft.com/download) 8 or later, or Visual Studio 2022 or later.
 
 ```bash
-git clone https://github.com/Xocio/Campfire.git
+git clone https://github.com/Nagikun0/Campfire.git
 cd Campfire
 dotnet build src/Campfire/Campfire.csproj -c Release
 ```
@@ -217,7 +217,7 @@ The Android app lives in `src/android` and requires JDK 21 and Android SDK 37. I
 
 ```bash
 cd src/android
-git clone https://github.com/Xocio/ZeroUI.git zeroui
+git clone https://github.com/Nagikun0/ZeroUI.git zeroui
 git -C zeroui checkout $(cat zeroui-commit.txt)
 ./gradlew :app:assembleDebug
 ```
@@ -252,7 +252,7 @@ Campfire/
 │  ├─ Assets/                    Icons
 │  ├─ MainWindow.xaml            Main window and page changes
 │  ├─ TrayIcon.cs                Notification area icon
-│  └─ ILRepack.targets           Merges dnlib into Campfire.exe after the build
+│  └─ ILRepack.targets           Merges dnlib and WebView2 into Campfire.exe after the build
 ├─ src/java-agent/               Java agent attached to the host's game
 ├─ src/android/                  Android app
 ├─ tools/                        Release signing scripts
@@ -265,7 +265,7 @@ To add a repair: derive from `Patch`, implement `TextKey` / `FindTarget` / `GetS
 
 ## Android
 
-Campfire for Android speaks the same multiplayer protocol as the desktop app, so players on phones and computers can share a room. It can create and join rooms with invite codes, browse the lobby and list its own rooms there, change room settings, keep an allowlist, set up voice chat, show the skin faces of premium players, run multiplayer diagnostics and test nodes. Its interface is built on the [ZeroUI](https://github.com/Xocio/ZeroUI) design system and it runs on Android 7.0 and later.
+Campfire for Android speaks the same multiplayer protocol as the desktop app, so players on phones and computers can share a room. It can create and join rooms with invite codes, browse the lobby and list its own rooms there, change room settings, keep an allowlist, set up voice chat, show the skin faces of premium players, run multiplayer diagnostics and test nodes. Its interface is built on the [ZeroUI](https://github.com/Nagikun0/ZeroUI) design system and it runs on Android 7.0 and later.
 
 The source code is in [`src/android`](src/android); its network activity is described in [Network Connections](NETWORK.en.md#android).
 
@@ -274,7 +274,8 @@ The source code is in [`src/android`](src/android); its network activity is desc
 | Component | Purpose | License |
 | --- | --- | --- |
 | [dnlib](https://github.com/0xd4d/dnlib) | Reads and writes .NET assemblies | MIT |
-| [EasyTier](https://github.com/EasyTier/EasyTier) | Networking component for multiplayer, downloaded on first use | LGPL-3.0 |
+| [WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2) | Shows the human verification inside the app | BSD-3-Clause |
+| [EasyTier](https://github.com/EasyTier/EasyTier) | Networking component for multiplayer; included for x86_64, downloaded on first use for other processors | LGPL-3.0 |
 | [ASM](https://asm.ow2.io) | Java bytecode library, packaged with the in-game component | BSD-3-Clause |
 
 Full license texts are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
@@ -285,14 +286,14 @@ Dependencies and licenses of the Android app are listed in [src/android/THIRD_PA
 
 - Campfire is an independent community project, not affiliated with PCL or its author.
 - The rooms shown in the lobby screenshot are sample data.
-- Questions and suggestions are welcome in [Issues](https://github.com/Xocio/Campfire/issues).
+- Questions and suggestions are welcome in [Issues](https://github.com/Nagikun0/Campfire/issues).
 
 ## Star History
 
-<a href="https://www.star-history.com/?repos=xocio%2Fcampfire&type=date&legend=top-left">
+<a href="https://www.star-history.com/?repos=nagikun0%2Fcampfire&type=date&legend=top-left">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=xocio/campfire&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=xocio/campfire&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=xocio/campfire&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=nagikun0/campfire&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=nagikun0/campfire&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=nagikun0/campfire&type=date&legend=top-left" />
  </picture>
 </a>

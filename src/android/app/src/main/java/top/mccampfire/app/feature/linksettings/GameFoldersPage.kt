@@ -1,11 +1,11 @@
 package top.mccampfire.app.feature.linksettings
 
-import com.zeroui.kit.components.ConfirmDialog
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
@@ -21,11 +21,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.zeroui.kit.components.AccentBanner
 import com.zeroui.kit.components.ArrowPreference
+import com.zeroui.kit.components.ConfirmDialog
 import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.ListRow
 import com.zeroui.kit.components.LoadingIndicator
 import com.zeroui.kit.components.SectionTitle
-import com.zeroui.kit.components.TextButton
+import com.zeroui.kit.motion.Reveal
 import kotlinx.coroutines.launch
 import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
@@ -34,6 +35,9 @@ import top.mccampfire.app.feature.settings.observe
 import top.mccampfire.app.game.GameFolderRef
 import top.mccampfire.app.game.GameVersion
 import top.mccampfire.app.game.KnownLauncher
+import top.mccampfire.app.ui.StatusRow
+import top.mccampfire.app.ui.motion.RevealRows
+import top.mccampfire.app.ui.motion.Swap
 
 private val CardModifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
 
@@ -66,8 +70,9 @@ fun GameFoldersPage(pad: PaddingValues, toast: (String) -> Unit) {
                 installed.forEach { launcher ->
                     launcher.sharedUri()?.let { shared ->
                         val sharedRef = folders.firstOrNull { it.launcher == launcher.id && it.isShared() }
-                        ArrowPreference(
+                        StatusRow(
                             title = stringResource(R.string.games_shared, launcher.name),
+                            opens = true,
                             summary = grantSummary(sharedRef, versions),
                             onClick = {
                                 pending = launcher.id
@@ -76,7 +81,8 @@ fun GameFoldersPage(pad: PaddingValues, toast: (String) -> Unit) {
                         )
                     }
                     val own = folders.firstOrNull { it.launcher == launcher.id && !it.isShared() }
-                    ArrowPreference(
+                    StatusRow(
+                        opens = true,
                         title = if (launcher.sharedPath != null) stringResource(R.string.games_private, launcher.name) else launcher.name,
                         summary = grantSummary(own, versions),
                         onClick = {
@@ -101,11 +107,11 @@ fun GameFoldersPage(pad: PaddingValues, toast: (String) -> Unit) {
                 modifier = CardModifier,
             )
         }
-        if (folders.isNotEmpty()) {
-            item { SectionTitle(stringResource(R.string.games_granted_title)) }
-            item {
+        item(key = "granted") {
+            Reveal(folders.isNotEmpty()) {
+                SectionTitle(stringResource(R.string.games_granted_title))
                 ListCard(CardModifier) {
-                    folders.forEach { ref ->
+                    RevealRows(folders, keyOf = { it.tree }) { ref ->
                         ArrowPreference(
                             title = KnownLauncher.byId(ref.launcher)?.name ?: stringResource(R.string.games_other_launcher),
                             summary = stringResource(if (ref.isShared()) R.string.games_folder_shared else R.string.games_folder_private),
@@ -113,17 +119,16 @@ fun GameFoldersPage(pad: PaddingValues, toast: (String) -> Unit) {
                         )
                     }
                 }
-            }
-            item { SectionTitle(stringResource(R.string.games_versions)) }
-            item {
-                val list = versions
-                when {
-                    list == null -> ListCard(CardModifier) {
-                        ListRow(title = stringResource(R.string.games_loading), endActions = { LoadingIndicator() })
-                    }
-                    list.isEmpty() -> AccentBanner(text = stringResource(R.string.games_no_versions), modifier = CardModifier)
-                    else -> ListCard(CardModifier) {
-                        list.forEach { version -> ListRow(title = version.name, summary = versionSummary(version)) }
+                SectionTitle(stringResource(R.string.games_versions))
+                Swap(versions, Modifier.fillMaxWidth()) { list ->
+                    when {
+                        list == null -> ListCard(CardModifier) {
+                            ListRow(title = stringResource(R.string.games_loading), endActions = { LoadingIndicator() })
+                        }
+                        list.isEmpty() -> AccentBanner(text = stringResource(R.string.games_no_versions), modifier = CardModifier)
+                        else -> ListCard(CardModifier) {
+                            list.forEach { version -> ListRow(title = version.name, summary = versionSummary(version)) }
+                        }
                     }
                 }
             }

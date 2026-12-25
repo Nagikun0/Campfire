@@ -139,7 +139,10 @@ namespace Campfire.Themes
         }
 
         /// <summary>Recomputes the palette from the current settings.</summary>
-        /// <param name="animate">Whether every color fades from its old value to the new one.</param>
+        /// <param name="animate">
+        /// Whether the new colors spread over the window from the upper right to the lower left. Every color fades
+        /// when the window cannot be covered.
+        /// </param>
         public static void Apply(bool animate)
         {
             if (_resources == null)
@@ -148,7 +151,8 @@ namespace Campfire.Themes
             IsDark = Mode == ThemeMode.Dark || (Mode == ThemeMode.System && SystemPrefersDark());
             Seed = ResolveSeed();
             var palette = Palette.Create(Seed, Style, IsDark);
-            bool fade = animate && Motion.Enabled;
+            var spread = animate && Differs(palette) ? ThemeSpread.Cover(_resources) : null;
+            bool fade = animate && Motion.Enabled && spread == null;
             foreach (var entry in palette.Solids)
             {
                 var from = fade && _resources[entry.Key] is SolidColorBrush old ? old.Color : (Color?)null;
@@ -164,6 +168,13 @@ namespace Campfire.Themes
             foreach (var entry in palette.Colors)
                 _resources[entry.Key] = entry.Value;
             Changed?.Invoke(null, EventArgs.Empty);
+            spread?.Start();
+        }
+
+        /// <summary>Whether a palette has other colors than the resources.</summary>
+        private static bool Differs(Palette palette)
+        {
+            return palette.Solids.Any(entry => !(_resources[entry.Key] is SolidColorBrush brush) || brush.Color != entry.Value);
         }
 
         private static Color ResolveSeed()

@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
+using Campfire.Controls;
 using Campfire.Launcher;
 using Campfire.Localization;
 using Campfire.Patching;
@@ -94,11 +95,10 @@ namespace Campfire.Pages
         {
             _report = report;
 
-            LabFileName.Text = Path.GetFileName(report.Path);
-            LabFilePath.Text = report.Path;
+            ToolMotion.SetText(LabFileName, Path.GetFileName(report.Path));
+            ToolMotion.SetText(LabFilePath, report.Path);
             LabFilePath.ToolTip = report.Path;
-            PanVersion.Visibility = report.Version == null ? Visibility.Collapsed : Visibility.Visible;
-            LabVersion.Text = report.Version == null ? null : "v" + report.Version;
+            ToolMotion.SetBadge(PanVersion, LabVersion, report.Version == null ? null : "v" + report.Version);
 
             switch (report.Status)
             {
@@ -121,9 +121,9 @@ namespace Campfire.Pages
 
         private void RenderPatches()
         {
-            ListPatches.ItemsSource = _report != null && _report.Patches.Count > 0
+            PatchRow.Show(ListPatches, _report != null && _report.Patches.Count > 0
                 ? _report.Patches.Select(p => PatchRow.From(p, _report.Status)).ToList()
-                : PatchCatalog.All.Select(PatchRow.Placeholder).ToList();
+                : PatchCatalog.All.Select(PatchRow.Placeholder).ToList());
         }
 
         // ======================== Fix / restore ========================
@@ -231,9 +231,12 @@ namespace Campfire.Pages
         /// <summary>Refreshes the texts set from code.</summary>
         private void OnLanguageChanged(object sender, EventArgs e)
         {
-            RenderPatches();
-            UpdateButtons();
-            ShowHint(_hintKind, _hintText);
+            ToolMotion.Quietly(() =>
+            {
+                RenderPatches();
+                UpdateButtons();
+                ShowHint(_hintKind, _hintText);
+            });
         }
 
         private void SetBusy(bool busy, bool fixing = false)
@@ -249,19 +252,13 @@ namespace Campfire.Pages
             bool hasFile = _report != null && File.Exists(_report.Path);
             bool works = _report?.Status == LauncherStatus.Patched || _report?.Status == LauncherStatus.NotBlocked;
 
-            BtnBrowse.IsEnabled = !_busy;
-            BtnFix.IsEnabled = !_busy && _report?.CanFix == true;
-            BtnRestore.IsEnabled = !_busy && hasFile && LauncherFixer.HasBackup(_report.Path);
-            BtnOpenFolder.IsEnabled = hasFile;
-            BtnLaunch.Visibility = hasFile && works ? Visibility.Visible : Visibility.Collapsed;
-            BtnLaunch.IsEnabled = !_busy;
-
-            if (_fixing)
-                BtnFix.Content = Text.Get("Main.Fixing");
-            else if (_report?.Status == LauncherStatus.Patched)
-                BtnFix.Content = Text.Get("Main.Fixed");
-            else
-                BtnFix.Content = Text.Get("Main.Fix");
+            ToolMotion.SetState(BtnBrowse, !_busy);
+            ToolMotion.SetState(BtnRestore, !_busy && hasFile && LauncherFixer.HasBackup(_report.Path));
+            ToolMotion.SetState(BtnOpenFolder, hasFile);
+            ToolMotion.SetState(BtnLaunch, !_busy);
+            ToolMotion.Show(BtnLaunch, hasFile && works);
+            ToolMotion.SetState(BtnFix, !_busy && _report?.CanFix == true,
+                Text.Get(_fixing ? "Main.Fixing" : _report?.Status == LauncherStatus.Patched ? "Main.Fixed" : "Main.Fix"));
         }
 
         /// <summary>Shows a failure in the status bar and as an alert.</summary>
@@ -289,8 +286,7 @@ namespace Campfire.Pages
                     styleKey = "PclHint";
                     break;
             }
-            HintStatus.Style = (Style)FindResource(styleKey);
-            LabStatus.Text = text();
+            ToolMotion.SetHint(HintStatus, LabStatus, (Style)FindResource(styleKey), text(), true);
         }
     }
 }

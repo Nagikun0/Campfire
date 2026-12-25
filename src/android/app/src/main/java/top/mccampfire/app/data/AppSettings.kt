@@ -3,6 +3,7 @@ package top.mccampfire.app.data
 import androidx.compose.runtime.Immutable
 import com.zeroui.kit.components.SettingIconStyle
 import com.zeroui.kit.navigation.PredictiveBackMode
+import com.zeroui.kit.theme.ColorSpecMode
 import com.zeroui.kit.theme.DarkMode
 import com.zeroui.kit.theme.GlassMode
 import com.zeroui.kit.theme.MotionMode
@@ -19,11 +20,14 @@ import com.zeroui.kit.theme.PaletteStyle
 @Serializable
 data class AppSettings(
     val welcomeCompleted: Boolean = false,
+    /** True once the appearance setup after the welcome flow is done. */
+    val lookChosen: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.System,
     val uiStyle: UiStyle = UiStyle.Miuix,
     val monet: Boolean = false,
     val monetKeyColor: Int = 0,
     val monetPaletteStyle: PaletteStyle = PaletteStyle.TonalSpot,
+    val colorSpec: ColorSpecMode = ColorSpecMode.Auto,
     val pureBlack: Boolean = false,
     val reduceMotion: MotionMode = MotionMode.System,
     val glassMode: GlassMode = GlassMode.Liquid,
@@ -50,6 +54,12 @@ data class AppSettings(
     val navHidden: String = "",
     val homeOrder: String = "",
     val homeHidden: String = "",
+    /** Notifications of friend messages and requests. */
+    val friendNotices: Boolean = true,
+    /** Staying connected in the background, with a permanent notification. */
+    val friendRealtime: Boolean = false,
+    /** Send button in chats; without it the Enter key sends. */
+    val chatSendButton: Boolean = false,
     val link: LinkPrefs = LinkPrefs(),
 )
 
@@ -62,6 +72,7 @@ fun AppSettings.withDefaultAppearance(): AppSettings {
         monet = defaults.monet,
         monetKeyColor = defaults.monetKeyColor,
         monetPaletteStyle = defaults.monetPaletteStyle,
+        colorSpec = defaults.colorSpec,
         pureBlack = defaults.pureBlack,
         reduceMotion = defaults.reduceMotion,
         glassMode = defaults.glassMode,
@@ -85,6 +96,7 @@ fun AppSettings.toThemeSettings(backgroundSeed: Int): ThemeSettings = ThemeSetti
     dynamicColor = monet,
     seedColor = if (monetKeyColor == KeyColorFromBackground) backgroundSeed else monetKeyColor,
     palette = monetPaletteStyle,
+    colorSpec = colorSpec,
     pureBlack = pureBlack,
     motion = reduceMotion,
     uiScale = extras.uiScale,

@@ -30,7 +30,7 @@ Builds made from the source code never contact the update and notice service and
 
 ## Usage statistics
 
-Usage statistics help us understand how Campfire is used and improve it. They are **sent only with your consent**; declining changes nothing, and you can turn them off at any time in **Settings › General**.
+Usage statistics help us understand how Campfire is used and improve it. Nothing is sent before you accept the user agreement. On first launch, **Help improve Campfire by sending anonymous usage statistics** below the agreement is on by default. You can clear it before accepting or turn it off at any time in **Settings › General**, and no feature is affected. If you chose not to send statistics earlier, it stays off.
 
 ### What is sent
 

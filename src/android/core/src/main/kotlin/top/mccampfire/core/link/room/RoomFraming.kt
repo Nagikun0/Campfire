@@ -35,6 +35,12 @@ object RoomProtocol {
     /** The room's name, announcement and player limit as JSON. */
     const val Room = "campfire:room"
 
+    /**
+     * Listed only by rooms for Bedrock Edition: turns the connection into the one that carries the world and the
+     * signaling. The body is the machine id of a player in the room; the answer is the host's UDP tunnel port.
+     */
+    const val Bedrock = "campfire:bedrock"
+
     /** Virtual host name prefix of a room's host; the room service port follows it. */
     const val HostNamePrefix = "scaffolding-mc-server-"
 
@@ -58,6 +64,7 @@ object RoomProtocol {
         const val ModsOff = "campfire:mods_off"
         const val ModFileRefused = "campfire:mod_file_refused"
         const val VoiceOff = "campfire:voice_off"
+        const val NotJoined = "campfire:not_joined"
         const val NotImplemented = "Requested protocol hasn't been implemented."
     }
 }

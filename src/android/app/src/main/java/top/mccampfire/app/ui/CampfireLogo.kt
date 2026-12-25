@@ -37,16 +37,28 @@ private const val BackgroundZoom = 1.5f
 private val SourceOffset = IntOffset(3, 9)
 private val SourceSize = IntSize(90, 85)
 
-/** Animated campfire tile, with the icon background unless [background] is false; shows a still frame while reduced motion is on. */
+/**
+ * Animated campfire tile, with the icon background unless [background] is false; shows a still frame while reduced motion is on.
+ *
+ * @param fill Share of the tile that the campfire takes up.
+ * @param playing False shows a still frame.
+ */
 @Composable
-fun CampfireLogo(shape: Shape, modifier: Modifier = Modifier, description: String? = null, background: Boolean = true) {
+fun CampfireLogo(
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    background: Boolean = true,
+    fill: Float = ContentFraction,
+    playing: Boolean = true,
+) {
     val sheet = ImageBitmap.imageResource(R.drawable.campfire_frames)
     val frameSize = sheet.height
     val count = sheet.width / frameSize
     val reduced = LocalReducedMotion.current
     var frame by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reduced, count) {
-        if (reduced) {
+    LaunchedEffect(reduced, playing, count) {
+        if (reduced || !playing) {
             frame = 0
             return@LaunchedEffect
         }
@@ -69,7 +81,7 @@ fun CampfireLogo(shape: Shape, modifier: Modifier = Modifier, description: Strin
             contentScale = ContentScale.Crop,
         )
         Canvas(modifier = Modifier.matchParentSize()) {
-            val scale = size.minDimension * ContentFraction / maxOf(SourceSize.width, SourceSize.height)
+            val scale = size.minDimension * fill / maxOf(SourceSize.width, SourceSize.height)
             val width = (SourceSize.width * scale).roundToInt()
             val height = (SourceSize.height * scale).roundToInt()
             drawImage(

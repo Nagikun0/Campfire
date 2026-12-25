@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Campfire.Controls;
 using Campfire.Localization;
 using Campfire.Worlds;
 
@@ -28,6 +29,7 @@ namespace Campfire.Pages
         private bool _failed;
 
         private CancellationTokenSource _download;
+        private double _progress;
 
         public MapPage()
         {
@@ -50,14 +52,19 @@ namespace Campfire.Pages
             CancelDownload();
             _generation++;
             int generation = _generation;
+            bool hasLogo = _summary?.Id == map.Id && (PanLogo.Child != null || PanLogo.Background is ImageBrush);
             _summary = map;
             _installed = installed ?? new string[0];
             _detail = null;
             _selected = null;
             _failed = false;
             _loading = true;
-            PanLogo.SetResourceReference(Border.BackgroundProperty, "Brush7");
-            LoadHeaderLogo(map.Logo, generation);
+            if (!hasLogo)
+            {
+                PanLogo.Child = null;
+                PanLogo.SetResourceReference(Border.BackgroundProperty, "Brush7");
+                LoadHeaderLogo(map.Logo, generation);
+            }
             ScrollDetail.ScrollToTop();
             Render();
 
@@ -88,7 +95,7 @@ namespace Campfire.Pages
             var image = await MapImages.LoadAsync(url, 112);
             // Skips a logo that arrives after another map was opened.
             if (image != null && generation == _generation)
-                PanLogo.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+                ToolMotion.SetPicture(PanLogo, image);
         }
 
         /// <summary>The newest file for a version installed here, else the newest release, else the newest file.</summary>
@@ -105,45 +112,64 @@ namespace Campfire.Pages
         private void Render()
         {
             MapSummary map = (MapSummary)_detail ?? _summary;
-            LabName.Text = map?.Name ?? "";
+            ToolMotion.SetText(LabName, map?.Name);
             LabName.ToolTip = map?.Name;
-            LabSummary.Text = map?.Summary ?? "";
+            ToolMotion.SetText(LabSummary, map?.Summary);
             LabSummary.ToolTip = string.IsNullOrEmpty(map?.Summary) ? null : map.Summary;
-            LabMeta.Text = map == null ? "" : MapText.Meta(map);
+            ToolMotion.SetText(LabMeta, map == null ? "" : MapText.Meta(map));
             LabMeta.ToolTip = map == null ? null : LabMeta.Text;
-            BtnWebsite.Visibility = string.IsNullOrEmpty(map?.Website) ? Visibility.Collapsed : Visibility.Visible;
+            ToolMotion.Show(BtnWebsite, !string.IsNullOrEmpty(map?.Website));
 
-            RenderFiles();
+            ToolMotion.Change(PanFiles, RenderFiles);
             RenderAbout();
             UpdateButtons();
         }
 
         private void RenderFiles()
         {
-            ListFiles.Children.Clear();
             var files = _detail?.Files ?? new MapFile[0];
-            foreach (var file in files)
+            ToolMotion.ChangeRows(ListFiles, () =>
             {
-                var option = new RadioButton
+                ListFiles.Children.Clear();
+                foreach (var file in files)
                 {
-                    GroupName = "MapFile",
-                    Tag = file,
-                    Margin = new Thickness(0, ListFiles.Children.Count == 0 ? 0 : 10, 0, 0),
-                    Style = (Style)FindResource("PclRadioButton"),
-                    IsChecked = file == _selected,
-                    IsEnabled = _download == null,
-                    Content = FileRow(file),
-                };
-                option.Checked += File_Checked;
-                ListFiles.Children.Add(option);
-            }
+                    var option = new RadioButton
+                    {
+                        GroupName = "MapFile",
+                        Tag = file,
+                        Margin = new Thickness(0, ListFiles.Children.Count == 0 ? 0 : 10, 0, 0),
+                        Style = (Style)FindResource("PclRadioButton"),
+                        IsChecked = file == _selected,
+                        IsEnabled = _download == null,
+                        Content = FileRow(file),
+                    };
+                    ListMotion.SetKey(option, file.Id);
+                    option.Checked += File_Checked;
+                    ListFiles.Children.Add(option);
+                }
+            });
 
             string key = _loading ? "Map.Loading" : _failed ? "Map.Error" : _detail != null && files.Count == 0 ? "Map.NoFiles" : null;
+            // Each state counts as an entry of its own, which fades in where the one before fades out.
+            ListMotion.SetKey(PanState, key ?? "");
             PanState.Visibility = key == null ? Visibility.Collapsed : Visibility.Visible;
             LabState.Text = key == null ? "" : Text.Get(key);
             SpinState.Visibility = _loading ? Visibility.Visible : Visibility.Collapsed;
             BtnRetry.Visibility = _failed ? Visibility.Visible : Visibility.Collapsed;
+            RenderWebsiteHint();
+        }
+
+        /// <summary>Tells that the author keeps the selected file to the website.</summary>
+        private void RenderWebsiteHint()
+        {
             HintWebsite.Visibility = _selected != null && _selected.Url == null ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>The files can be chosen while nothing is being downloaded.</summary>
+        private void UpdateFiles()
+        {
+            foreach (var option in ListFiles.Children.OfType<RadioButton>())
+                ToolMotion.SetState(option, _download == null);
         }
 
         private FrameworkElement FileRow(MapFile file)
@@ -190,7 +216,7 @@ namespace Campfire.Pages
             string description = _detail?.Description;
             LabDescription.Text = string.IsNullOrWhiteSpace(description) ? Text.Get("Map.NoDescription") : description;
             LabDescription.Margin = new Thickness(0, screenshots.Count > 0 ? 8 : 0, 0, 0);
-            CardAbout.Visibility = _detail != null ? Visibility.Visible : Visibility.Collapsed;
+            ToolMotion.ShowCard(CardAbout, _detail != null);
         }
 
         private FrameworkElement ScreenshotTile(MapScreenshot screenshot)
@@ -225,18 +251,17 @@ namespace Campfire.Pages
         {
             var image = await MapImages.LoadAsync(url, 260);
             if (image != null)
-                target.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+                ToolMotion.SetPicture(target, image);
         }
 
         private void UpdateButtons()
         {
             Cursor = _loading ? Cursors.AppStarting : null;
-            BtnCancel.Visibility = _download != null ? Visibility.Visible : Visibility.Collapsed;
+            ToolMotion.Show(BtnCancel, _download != null);
+            ToolMotion.Show(BarDownload, _download != null, Visibility.Hidden);
             if (_download != null)
                 return;
-            BarDownload.Visibility = Visibility.Hidden;
-            BtnDownload.IsEnabled = _selected != null;
-            BtnDownload.Content = Text.Get(_selected != null && _selected.Url == null ? "Map.OpenWebsite" : "Map.Download");
+            ToolMotion.SetState(BtnDownload, _selected != null, Text.Get(_selected != null && _selected.Url == null ? "Map.OpenWebsite" : "Map.Download"));
         }
 
         // ======================== Downloading ========================
@@ -254,18 +279,18 @@ namespace Campfire.Pages
 
             var cancellation = new CancellationTokenSource();
             _download = cancellation;
-            BarDownload.Value = 0;
-            BarDownload.Visibility = Visibility.Visible;
-            BtnDownload.IsEnabled = false;
-            BtnDownload.Content = Text.Format("Map.Downloading", 0);
-            RenderFiles();
+            _progress = 0;
+            ToolMotion.SetProgress(BarDownload, 0);
+            ToolMotion.SetState(BtnDownload, false, Text.Format("Map.Downloading", 0));
+            UpdateFiles();
             UpdateButtons();
 
             var progress = new Progress<double>(value =>
             {
                 if (_download != cancellation)
                     return;
-                BarDownload.Value = value;
+                _progress = value;
+                ToolMotion.SetProgress(BarDownload, value);
                 BtnDownload.Content = Text.Format("Map.Downloading", (int)(value * 100));
             });
             string path = null;
@@ -292,7 +317,7 @@ namespace Campfire.Pages
 
             if (_download == null)
             {
-                RenderFiles();
+                UpdateFiles();
                 UpdateButtons();
             }
             if (path != null && file == _selected && !cancellation.IsCancellationRequested)
@@ -302,7 +327,7 @@ namespace Campfire.Pages
         private void BtnCancel_Click(object sender, RoutedEventArgs e)
         {
             CancelDownload();
-            RenderFiles();
+            UpdateFiles();
             UpdateButtons();
         }
 
@@ -320,7 +345,7 @@ namespace Campfire.Pages
             if (!(sender is RadioButton option) || !(option.Tag is MapFile file) || file == _selected)
                 return;
             _selected = file;
-            HintWebsite.Visibility = file.Url == null ? Visibility.Visible : Visibility.Collapsed;
+            ToolMotion.Change(PanFiles, RenderWebsiteHint);
             UpdateButtons();
         }
 
@@ -354,9 +379,9 @@ namespace Campfire.Pages
 
         private void OnLanguageChanged(object sender, EventArgs e)
         {
-            Render();
+            ToolMotion.Quietly(Render);
             if (_download != null)
-                BtnDownload.Content = Text.Format("Map.Downloading", (int)(BarDownload.Value * 100));
+                BtnDownload.Content = Text.Format("Map.Downloading", (int)(_progress * 100));
         }
     }
 }

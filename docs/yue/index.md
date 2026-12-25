@@ -19,7 +19,7 @@ hero:
       link: /yue/guide/getting-started
     - theme: alt
       text: GitHub
-      link: https://github.com/Xocio/Campfire
+      link: https://github.com/Nagikun0/Campfire
 
 features:
   - title: 遠程多人遊戲
@@ -58,4 +58,16 @@ features:
     details: 淺色與深色模式、六種配色風格與莫奈取色；頁面、彈窗與控件均配有細緻嘅過渡動效。
     link: /yue/guide/personalization
     linkText: 個性化
+  - title: 好友同群組
+    details: 睇好友嘅狀態同玩緊嘅內容，單獨傾偈或者建立群組，並將房間邀請直接傳送去群組。
+    link: /yue/guide/friends
+    linkText: 瞭解好友同聊天
+  - title: 社區
+    details: 搵隊友、求助、分享地圖同吹水；電腦同手機共用同一個帳號，收藏跟帳號保存。
+    link: /yue/guide/forum
+    linkText: 瞭解社區
+  - title: 基岩版聯機
+    details: 除咗 Java 版，亦支援 Windows 同 Android 上嘅基岩版國際版，電腦同手機上嘅玩家可以進入同一個房間。
+    link: /yue/guide/multiplayer#基岩版房間
+    linkText: 瞭解基岩版房間
 ---

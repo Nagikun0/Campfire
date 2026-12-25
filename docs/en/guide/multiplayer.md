@@ -7,13 +7,13 @@ No public IP, port forwarding or dedicated server is needed, and players do not 
 ## Before you begin
 
 - Both sides must run the same game version.
-- A player name must be set before creating or joining a room; if it is missing, Campfire asks for one right away.
+- While signed in, your account nickname is used. While signed out, a nickname must be set first; if it is missing, Campfire asks for one when you create or join a room.
 - Both sides need Campfire running for the whole session. After the window is closed, Campfire can keep running in the notification area; see [Personalization](./personalization#notification-area).
-- The first time, Campfire downloads a networking component of about 14 MB and verifies every file. Windows Firewall may ask whether it may use the network; choosing **Allow** improves the chance of a direct connection.
+- The first time, Campfire installs its networking component and verifies every file. x86_64 systems use the copy inside the program; ARM64 and 32-bit systems download about 14 MB. Windows Firewall may ask whether it may use the network; choosing **Allow** improves the chance of a direct connection.
 
 ## Host: create a room
 
-1. On **Home**, click **Create a room**.
+1. On **Home**, click **Create a room** and choose **Java Edition**. To share a Bedrock world, choose **Bedrock Edition**; see [Bedrock rooms](#bedrock-rooms).
 2. Start the game and enter the singleplayer world you want to share. Campfire opens it to LAN for you; see [Opening to LAN automatically](#opening-to-lan-automatically). If that is not possible, open it to LAN yourself:
    - press Esc, choose **Open to LAN** and click **Start LAN World**;
    - newer game versions have no such button; instead, open **World Options** and turn LAN on under **Multiplayer**.
@@ -21,7 +21,7 @@ No public IP, port forwarding or dedicated server is needed, and players do not 
 
    | Step | What happens |
    | --- | --- |
-   | Prepare the networking component | Downloaded and verified on first use, then reused |
+   | Prepare the networking component | Installed and verified on first use, then reused |
    | Wait for Open to LAN | The game port on this computer is detected; nothing to type |
    | Create the room | The room and its invite code are created |
    | Connect to the network | Campfire connects to the nodes so friends can find the room |
@@ -70,6 +70,23 @@ When the host opens LAN with a premium account, the game verifies every joining 
 :::
 
 After joining, the multiplayer page shows the local server address, latency, connection type and the players in the room. Click **Leave room** to leave.
+
+## Bedrock rooms
+
+The international release of Bedrock Edition for Windows and Android can be played together as well, and players on computers and phones can share a room. Invite codes, the lobby, room settings and the allowlist work as they do for Java Edition. Java and Bedrock players cannot enter each other's worlds.
+
+**Host**
+
+1. On **Home**, click **Create a room** and choose **Bedrock Edition**.
+2. Open Bedrock Edition and enter the world you want to share. In the world settings under **Multiplayer**, **Multiplayer game** and **Visible to LAN players** must stay on.
+3. Campfire finds the world, creates the room and copies the invite code. The room closes when you leave the world.
+
+**Friends**
+
+1. Join with the invite code or from the lobby. Campfire recognizes the edition of the room.
+2. Open Bedrock Edition, choose **Play** and enter the LAN world that carries the room's name. If it is missing from the list, choose to show LAN worlds in the filter.
+
+Both sides must run the same game version; Windows needs 1.21.120 or later. The room page shows the host's version. Some earlier games do not report one, so check with the host. Bedrock rooms do not offer opening to LAN automatically, world backups, voice chat, mod sync or room information in the game. For phones and tablets, see [Android](./android#bedrock-rooms).
 
 ## Room information in the game
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import DownloadCard from './DownloadCard.vue'
 
-/** Windows 版与 Android 版的下载卡片，宽屏并排一行，窄屏上下排列。 */
+/** Download cards for Windows and Android: side by side on wide screens, stacked on narrow ones. */
 </script>
 
 <template>

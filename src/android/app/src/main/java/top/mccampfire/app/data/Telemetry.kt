@@ -128,7 +128,7 @@ class Telemetry(context: Context, private val settings: SettingsRepository) {
 
     private fun storedId(): String? = preferences.getString(IdKey, null)?.takeIf { it.length == 32 && it.all(::isHex) }
 
-    private companion object {
+    internal companion object {
         const val FileName = "stats"
         const val IdKey = "id"
         const val MaxCount = 100_000

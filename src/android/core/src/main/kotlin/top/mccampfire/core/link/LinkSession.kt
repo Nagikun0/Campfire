@@ -9,8 +9,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import top.mccampfire.core.link.bedrock.BedrockGuest
+import top.mccampfire.core.link.bedrock.BedrockHost
+import top.mccampfire.core.link.bedrock.BedrockLink
+import top.mccampfire.core.link.bedrock.BedrockWorld
+import top.mccampfire.core.link.bedrock.ClassicPacket
+import top.mccampfire.core.link.bedrock.DiscoveryPacket
 import top.mccampfire.core.link.minecraft.LanAnnouncer
 import top.mccampfire.core.link.minecraft.MinecraftProbe
 import top.mccampfire.core.link.room.PlayerKind
@@ -33,8 +41,13 @@ import top.mccampfire.core.link.runtime.TcpForwarder
 import top.mccampfire.core.link.runtime.parseIpv4
 import java.io.Closeable
 import java.io.IOException
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetSocketAddress
 import java.security.SecureRandom
 import java.util.Locale
+import kotlin.concurrent.thread
+import kotlin.coroutines.resume
 
 /** A failure that ends a session with [error]. */
 class LinkFailure(val error: LinkError, detail: String? = null, cause: Throwable? = null) : Exception(detail ?: error.name, cause)
@@ -48,6 +61,8 @@ class LinkSession(
     private val clock: () -> Long = System::currentTimeMillis,
     private val timing: Timing = Timing(),
     private val connectorFor: (socksPort: Int) -> Connector = ::Socks5Connector,
+    bedrockPort: Int = DiscoveryPacket.GamePort,
+    bedrockClassicPort: Int = ClassicPacket.GamePort,
 ) {
     /** Intervals and limits of a session. */
     data class Timing(
@@ -61,7 +76,14 @@ class LinkSession(
         val worldWaitMillis: Long = 10 * 60 * 1000L,
         val reconnectMillis: Long = 30_000,
         val hostGoneMillis: Long = 10_000,
+        val bedrockSilenceMillis: Long = BedrockHost.WorldSilenceMillis,
     )
+
+    /** Where the Bedrock game on this device takes part in LAN discovery. */
+    private val bedrockGame = InetSocketAddress(LoopbackV4, bedrockPort)
+
+    /** Where a Bedrock game without the discovery port looks for LAN worlds and answers for its own. */
+    private val bedrockClassicGame = InetSocketAddress(LoopbackV4, bedrockClassicPort)
 
     /** Host: the network settings of the open room. */
     @Volatile
@@ -77,6 +99,7 @@ class LinkSession(
     private var job: Job? = null
     private var client: RoomClient? = null
     private var server: RoomServer? = null
+    private var bedrockHost: BedrockHost? = null
 
     /** The current session. */
     val state: StateFlow<LinkState> = mutableState.asStateFlow()
@@ -100,9 +123,18 @@ class LinkSession(
         launch { runHost(world, options, room, gate, reuseCode) }
     }
 
+    /** Opens a room for a Bedrock Edition world on this device once the game has one open. */
+    fun hostBedrock(options: LinkOptions, room: RoomInfo, gate: RoomGate, reuseCode: RoomCode? = null) {
+        stop()
+        mutableState.value =
+            LinkState(stage = LinkStage.Working, role = LinkRole.Host, edition = GameEdition.Bedrock, step = LinkStep.World)
+        launch { runBedrockHost(options, room, gate, reuseCode) }
+    }
+
     /** Host: takes a guest out of the room until [untilMillis]. */
     fun removePlayer(machineId: String, untilMillis: Long) {
         server?.remove(machineId, untilMillis)
+        bedrockHost?.disconnect(machineId)
     }
 
     /** Host: changes the room's name, announcement and player limit for the players. */
@@ -164,10 +196,45 @@ class LinkSession(
         mutableState.update { it.copy(waitingForWorld = false) }
         log.info("Hosting the LAN world on port $gamePort.")
 
+        val roomServer = io { RoomServer.start(hostProfile(options), gamePort, gate) }
+        openRoom(
+            roomServer, options, room, reuseCode,
+            tcpPorts = listOf(roomServer.port, gamePort),
+            udpPorts = listOf(gamePort),
+            isWorldOpen = { MinecraftProbe.isServer(gamePort, timing.probeTimeoutMillis) },
+        )
+    }
+
+    private suspend fun runBedrockHost(options: LinkOptions, room: RoomInfo, gate: RoomGate, reuseCode: RoomCode?) {
+        val bedrock = io {
+            BedrockHost.start(bedrockGame, bedrockClassicGame, scope, log, RoomServer.PreferredPort, timing.bedrockSilenceMillis)
+        }
+        keep(bedrock)
+        bedrockHost = bedrock
+        bedrock.onWorldChanged = { mutableState.update { it.copy(world = bedrock.world) } }
+        bedrock.awaitWorld()
+        mutableState.update { it.copy(world = bedrock.world) }
+        val roomServer = io { RoomServer.start(hostProfile(options), bedrock, gate) }
+        openRoom(
+            roomServer, options, room, reuseCode,
+            tcpPorts = listOf(roomServer.port),
+            udpPorts = listOf(bedrock.tunnelPort),
+            isWorldOpen = { bedrock.isWorldOpen },
+        )
+    }
+
+    /** Host: opens the network of the room with [roomServer] and the ports of the world, and keeps it running. */
+    private suspend fun openRoom(
+        roomServer: RoomServer,
+        options: LinkOptions,
+        room: RoomInfo,
+        reuseCode: RoomCode?,
+        tcpPorts: List<Int>,
+        udpPorts: List<Int>,
+        isWorldOpen: () -> Boolean,
+    ) {
         setStep(LinkStep.Network)
         val code = reuseCode ?: RoomCode.create()
-        val self = selfProfile(options).withKind(PlayerKind.Host)
-        val roomServer = io { RoomServer.start(self, gamePort, gate) }
         roomServer.room = room
         roomServer.allowlistOnly = options.allowlistOnly
         roomServer.onPlayersChanged = {
@@ -185,8 +252,8 @@ class LinkSession(
             hostname = RoomProtocol.HostNamePrefix + roomServer.port,
             ipv4 = RoomProtocol.HostAddress,
             peers = options.nodes,
-            tcpWhitelist = listOf(roomServer.port.toString(), gamePort.toString()),
-            udpWhitelist = listOf(gamePort.toString()),
+            tcpWhitelist = tcpPorts.map(Int::toString),
+            udpWhitelist = udpPorts.map(Int::toString),
             directOnly = !options.allowRelay,
             hideAddress = options.hideAddress,
         )
@@ -203,10 +270,10 @@ class LinkSession(
             it.copy(stage = LinkStage.Ready, step = null, code = code, room = room, players = roomServer.players())
         }
         log.info("Room ${code.masked()} is open (${mutableState.value.connectedNodes} nodes connected).")
-        monitorHost(gamePort, roomServer)
+        monitorHost(roomServer, isWorldOpen)
     }
 
-    private suspend fun monitorHost(gamePort: Int, roomServer: RoomServer) {
+    private suspend fun monitorHost(roomServer: RoomServer, isWorldOpen: () -> Boolean) {
         var tick = 0
         var silentSince = 0L
         while (true) {
@@ -229,7 +296,7 @@ class LinkSession(
                 }
             }
             if (tick % 3 == 0) {
-                if (io { MinecraftProbe.isServer(gamePort, timing.probeTimeoutMillis) }) {
+                if (io(isWorldOpen)) {
                     silentSince = 0
                     mutableState.update { it.copy(waitingForWorld = false) }
                 } else {
@@ -259,6 +326,7 @@ class LinkSession(
 
     private suspend fun runGuest(code: RoomCode, options: LinkOptions) {
         val socksPort = io { TcpForwarder.freePort() }
+        val tunnelPort = io { freeUdpPort() }
         val config = NetworkConfig(
             instanceName = InstanceName,
             networkName = code.networkName,
@@ -268,6 +336,7 @@ class LinkSession(
             directOnly = !options.allowRelay,
             hideAddress = options.hideAddress,
             socksPort = socksPort,
+            portForwards = listOf(udpForward(tunnelPort, RoomServer.PreferredPort)),
         )
         guestConfig = config
         startNetwork(config)
@@ -281,6 +350,11 @@ class LinkSession(
         setStep(LinkStep.Enter)
         val connector = connectorFor(socksPort)
         val room = connectRoom(connector, hostAddress, servicePort)
+        val protocols = io { room.protocols() }
+        if (RoomProtocol.Bedrock in protocols) {
+            joinBedrock(options, room, connector, hostAddress, servicePort, tunnelPort)
+            return
+        }
         val hostPort = io { room.serverPort() }
         val localPort = chooseLocalPort(options.localPort, hostPort)
         val forwarder = try {
@@ -303,7 +377,6 @@ class LinkSession(
         self = withHostConnection(self)
         io { room.heartbeat(self) }
         val players = io { room.players() }
-        val protocols = io { room.protocols() }
         val sharesRoom = RoomProtocol.Room in protocols
         val roomInfo = if (sharesRoom) runCatching { io { room.roomInfo() } }.getOrNull() else null
         mutableState.update {
@@ -321,11 +394,137 @@ class LinkSession(
         monitorGuest(options, room, connector, hostAddress, servicePort, sharesRoom, self)
     }
 
+    /** Guest: enters a Bedrock room over the connected room service and keeps it running. */
+    private suspend fun joinBedrock(
+        options: LinkOptions,
+        firstRoom: RoomClient,
+        connector: Connector,
+        hostAddress: Inet4Address,
+        servicePort: Int,
+        tunnelPort: Int,
+    ) {
+        var room = firstRoom
+        val self = withHostConnection(selfProfile(options))
+        io { room.heartbeat(self) }
+        val players = io { room.players() }
+        val roomInfo = runCatching { io { room.roomInfo() } }.getOrNull()
+        mutableState.update {
+            withWorldEntry(it.copy(edition = GameEdition.Bedrock, players = markLocal(players, self), room = roomInfo), options)
+        }
+
+        val guest = io { BedrockGuest.start(bedrockGame, bedrockClassicGame, scope, log) { mutableState.value.worldEntry } }
+        keep(guest)
+        guest.onWorldChanged = { mutableState.update { it.copy(world = guest.world) } }
+
+        val signaling = BedrockSignaling(guest, connector, hostAddress, servicePort, self.machineId, tunnelPort)
+        var link: BedrockLink? = null
+        for (attempt in 0 until BedrockTries) {
+            link = signaling.open()
+            if (link != null) break
+            if (signaling.restarted) {
+                room.close()
+                room = connectRoom(connector, hostAddress, servicePort)
+                io { room.heartbeat(self) }
+            } else {
+                delay(timing.connectRetryMillis)
+            }
+        }
+        val opened = link ?: throw LinkFailure(LinkError.HostNoAnswer)
+        val keeper = scope.launch { signaling.keepOpen(opened) }
+        keep { keeper.cancel() }
+
+        mutableState.update { it.copy(stage = LinkStage.Ready, step = null) }
+        log.info("Joined a Bedrock room.")
+        monitorGuest(options, room, connector, hostAddress, servicePort, sharesRoom = true, initialSelf = self)
+    }
+
+    /** Guest: opens the signaling connection of a Bedrock room and leads the game traffic to the host's tunnel port. */
+    private inner class BedrockSignaling(
+        private val guest: BedrockGuest,
+        private val connector: Connector,
+        private val hostAddress: Inet4Address,
+        private val servicePort: Int,
+        private val machineId: String,
+        private val localPort: Int,
+    ) {
+        private var hostPort = RoomServer.PreferredPort
+
+        /** Whether the last [open] restarted the network for another tunnel port of the host. */
+        var restarted = false
+            private set
+
+        init {
+            guest.tunnel = InetSocketAddress(LoopbackV4, localPort)
+        }
+
+        /** A new signaling connection, or null when the host does not answer or refuses, or the network was restarted. */
+        suspend fun open(): BedrockLink? {
+            restarted = false
+            val tunnel = io {
+                val service = RoomClient.tryConnect(connector, hostAddress, servicePort)
+                val opened = try {
+                    service?.openBedrock(machineId)
+                } catch (e: IOException) {
+                    null
+                }
+                if (opened == null) service?.close()
+                opened
+            } ?: return null
+            if (tunnel.port == hostPort) return tunnel.link
+
+            tunnel.link.close()
+            val config = guestConfig ?: return null
+            log.info("The host's Bedrock tunnel uses UDP port ${tunnel.port}; restarting the network to reach it.")
+            hostPort = tunnel.port
+            val next = config.copy(portForwards = listOf(udpForward(localPort, tunnel.port)))
+            guestConfig = next
+            io { runtime.stop(InstanceName) }
+            startNetwork(next)
+            restarted = true
+            return null
+        }
+
+        /** Serves [first] and opens a new connection whenever one ends. */
+        suspend fun keepOpen(first: BedrockLink) {
+            var link: BedrockLink? = first
+            while (true) {
+                if (link != null) {
+                    serve(link)
+                    log.warn("The Bedrock signaling connection ended; connecting again.")
+                }
+                delay(timing.connectRetryMillis)
+                link = try {
+                    open()
+                } catch (e: LinkFailure) {
+                    log.warn("The network could not be restarted: ${e.message}")
+                    null
+                }
+            }
+        }
+
+        private suspend fun serve(link: BedrockLink) = suspendCancellableCoroutine { done ->
+            done.invokeOnCancellation { link.close() }
+            thread(name = "bedrock-signaling", isDaemon = true) {
+                guest.serve(link)
+                done.resume(Unit)
+            }
+        }
+    }
+
+    /** [state] with the name its Bedrock room has in the game's world list. */
+    private fun withWorldEntry(state: LinkState, options: LinkOptions): LinkState {
+        if (state.edition != GameEdition.Bedrock) return state
+        return state.copy(worldEntry = BedrockWorld.plain(entryName(state, options)).take(MaxWorldEntry))
+    }
+
+    private fun udpForward(localPort: Int, hostPort: Int) =
+        PortForward("${LoopbackV4.hostAddress}:$localPort", "${RoomProtocol.HostAddress}:$hostPort", "udp")
+
     private suspend fun monitorGuest(
         options: LinkOptions,
         firstRoom: RoomClient,
         connector: Connector,
-        hostAddress: java.net.Inet4Address,
+        hostAddress: Inet4Address,
         servicePort: Int,
         sharesRoom: Boolean,
         initialSelf: PlayerProfile,
@@ -355,7 +554,7 @@ class LinkSession(
                 }
             }
 
-            if (tick % 5 == 1) {
+            if (tick % 5 == 1 && mutableState.value.edition == GameEdition.Java) {
                 runCatching { io { room.voice() } }.onSuccess { offer ->
                     if (offer != mutableState.value.hostVoice) mutableState.update { it.copy(hostVoice = offer) }
                     if (offer != null) forwardVoice(offer.port)
@@ -363,7 +562,7 @@ class LinkSession(
             }
 
             if (sharesRoom && tick % 5 == 3) {
-                runCatching { io { room.roomInfo() } }.getOrNull()?.let { info -> mutableState.update { it.copy(room = info) } }
+                runCatching { io { room.roomInfo() } }.getOrNull()?.let { info -> mutableState.update { withWorldEntry(it.copy(room = info), options) } }
             }
         }
     }
@@ -379,7 +578,7 @@ class LinkSession(
             mutableState.update { it.copy(voiceForwardPort = 0, voiceForwardBusy = true) }
             return
         }
-        val next = config.copy(portForwards = listOf(PortForward("${LoopbackV4.hostAddress}:$port", "${RoomProtocol.HostAddress}:$port", "udp")))
+        val next = config.copy(portForwards = listOf(udpForward(port, port)))
         guestConfig = next
         io { runtime.stop(InstanceName) }
         startNetwork(next)
@@ -388,7 +587,7 @@ class LinkSession(
     }
 
     /** Reconnects to the room service while the host stays in the network; null when it does not come back. */
-    private suspend fun reconnectRoom(connector: Connector, address: java.net.Inet4Address, port: Int): RoomClient? {
+    private suspend fun reconnectRoom(connector: Connector, address: Inet4Address, port: Int): RoomClient? {
         val deadline = clock() + timing.reconnectMillis
         var goneSince = 0L
         while (clock() < deadline) {
@@ -406,12 +605,15 @@ class LinkSession(
     }
 
     private suspend fun startNetwork(config: NetworkConfig) {
+        keep { runtime.stop(config.instanceName) }
         try {
-            io { runtime.start(config) }
+            withContext(Dispatchers.IO) {
+                runtime.start(config)
+                if (!isActive) runtime.stop(config.instanceName)
+            }
         } catch (e: IOException) {
             throw LinkFailure(LinkError.NetworkStartFailed, e.message, e)
         }
-        keep { runtime.stop(config.instanceName) }
     }
 
     private suspend fun findHost(options: LinkOptions): NetworkPeer {
@@ -453,7 +655,7 @@ class LinkSession(
         }
     }
 
-    private suspend fun connectRoom(connector: Connector, address: java.net.Inet4Address, port: Int): RoomClient {
+    private suspend fun connectRoom(connector: Connector, address: Inet4Address, port: Int): RoomClient {
         val deadline = clock() + timing.connectRoomMillis
         while (clock() < deadline) {
             val room = io { RoomClient.tryConnect(connector, address, port) }
@@ -497,6 +699,8 @@ class LinkSession(
         gameName = options.gameName,
     )
 
+    private fun hostProfile(options: LinkOptions): PlayerProfile = selfProfile(options).withKind(PlayerKind.Host)
+
     private fun withHostConnection(profile: PlayerProfile): PlayerProfile {
         val host = mutableState.value.hostPeer
         val path = host?.let { if (it.isDirect) PlayerProfile.PathDirect else PlayerProfile.PathRelay }
@@ -512,13 +716,17 @@ class LinkSession(
 
     private fun lanEntry(options: LinkOptions): String {
         val state = mutableState.value
-        val name = options.lanEntryName.ifBlank { state.room?.name?.ifBlank { null } ?: texts.defaultLanEntry }
+        val name = entryName(state, options)
         val latency = state.hostPeer?.latencyMs?.let(::formatLatency)
         val status = texts.lanStatus(state.players.size, latency)
         val host = state.players.firstOrNull { it.kind == PlayerKind.Host }
         val hostName = host?.gameName ?: host?.name
         return name + " §8· §7" + (if (hostName.isNullOrBlank()) status else "$hostName · $status")
     }
+
+    /** Name of the room in the game: the one from the settings, or the room's own. */
+    private fun entryName(state: LinkState, options: LinkOptions): String =
+        options.lanEntryName.ifBlank { state.room?.name?.ifBlank { null } ?: texts.defaultLanEntry }
 
     private var loggedNodes = -1
 
@@ -544,6 +752,7 @@ class LinkSession(
         list.asReversed().forEach { runCatching { it.close() } }
         client = null
         server = null
+        bedrockHost = null
         hostConfig = null
         guestConfig = null
         triedVoicePort = 0
@@ -567,12 +776,21 @@ class LinkSession(
         private fun randomHex(bytes: Int): String =
             ByteArray(bytes).also(Random::nextBytes).joinToString("") { "%02x".format(it) }
 
-        /** The host puts the port of its room service at the end of its name. */
+        /** How often the signaling connection of a Bedrock room is tried while joining. */
+        private const val BedrockTries = 3
+
+        /** Longest name of a room in the world list of Bedrock Edition. */
+        private const val MaxWorldEntry = 48
+
+        /** A UDP port nobody listens on right now. */
+        private fun freeUdpPort(): Int = DatagramSocket(InetSocketAddress(LoopbackV4, 0)).use { it.localPort }
+
         /** True when nothing listens on the UDP [port] of the loopback address. */
         fun isUdpPortFree(port: Int): Boolean = runCatching {
-            java.net.DatagramSocket(null).use { it.bind(java.net.InetSocketAddress(LoopbackV4, port)) }
+            DatagramSocket(null).use { it.bind(InetSocketAddress(LoopbackV4, port)) }
         }.isSuccess
 
+        /** The host puts the port of its room service at the end of its name. */
         fun isRoomHost(peer: NetworkPeer): Boolean {
             if (peer.isLocal || !peer.isMember || !peer.hostname.startsWith(RoomProtocol.HostNamePrefix)) return false
             val port = peer.hostname.removePrefix(RoomProtocol.HostNamePrefix).toIntOrNull() ?: return false

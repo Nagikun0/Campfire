@@ -25,9 +25,11 @@ import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.MainActivity
 import top.mccampfire.app.R
 import top.mccampfire.app.data.LocaleHelper
+import top.mccampfire.core.link.GameEdition
 import top.mccampfire.core.link.LinkRole
 import top.mccampfire.core.link.LinkStage
 import top.mccampfire.core.link.LinkState
+import top.mccampfire.core.link.LinkStep
 import top.mccampfire.core.link.room.PlayerKind
 
 /** Foreground service that keeps the room running while the game is in front. */
@@ -95,6 +97,7 @@ class LinkService : Service() {
             Intent(this, LinkService::class.java).setAction(ActionLeave),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val bedrock = state.edition == GameEdition.Bedrock
         val builder = NotificationCompat.Builder(this, ChannelId)
             .setSmallIcon(R.drawable.ic_stat_campfire)
             .setOngoing(true)
@@ -116,11 +119,15 @@ class LinkService : Service() {
         } else if (state.stage == LinkStage.Ready && state.role == LinkRole.Guest) {
             val host = state.players.firstOrNull { it.kind == PlayerKind.Host }
             val title = state.room?.name?.ifBlank { null } ?: host?.name ?: state.code?.code.orEmpty()
-            builder.setContentTitle(text.getString(R.string.notif_joined, title))
-                .setContentText(text.getString(R.string.notif_joined_sub, state.gamePort, state.players.size))
-        } else if (state.role == LinkRole.Host && state.step == top.mccampfire.core.link.LinkStep.World) {
-            builder.setContentTitle(text.getString(R.string.notif_waiting_world))
-                .setContentText(text.getString(R.string.room_world_waiting))
+            val players = if (bedrock) {
+                text.getString(R.string.notif_joined_sub_bedrock, state.players.size)
+            } else {
+                text.getString(R.string.notif_joined_sub, state.gamePort, state.players.size)
+            }
+            builder.setContentTitle(text.getString(R.string.notif_joined, title)).setContentText(players)
+        } else if (state.role == LinkRole.Host && state.step == LinkStep.World) {
+            builder.setContentTitle(text.getString(if (bedrock) R.string.notif_waiting_world_bedrock else R.string.notif_waiting_world))
+                .setContentText(text.getString(if (bedrock) R.string.room_world_waiting_bedrock else R.string.room_world_waiting))
         } else {
             builder.setContentTitle(text.getString(R.string.notif_connecting))
                 .setProgress(0, 0, true)

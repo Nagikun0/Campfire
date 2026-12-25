@@ -1,10 +1,8 @@
 package top.mccampfire.app.feature.settings
 
-import com.zeroui.kit.theme.CardMaterial
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -47,28 +46,40 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.mccampfire.app.R
-import top.mccampfire.app.data.HomeBackground
-import com.zeroui.kit.theme.isMaterial
-import com.zeroui.kit.glass.isLiquidGlassSupported
+import com.zeroui.kit.components.ArrowPreference
 import com.zeroui.kit.components.Badge
+import com.zeroui.kit.components.Card
+import com.zeroui.kit.components.ConfirmDialog
+import com.zeroui.kit.components.DropdownPreference
+import com.zeroui.kit.components.HorizontalDivider
+import com.zeroui.kit.components.Icon
 import com.zeroui.kit.components.PreferenceIcon
 import com.zeroui.kit.components.SettingIcons
-import com.zeroui.kit.components.ArrowPreference
-import com.zeroui.kit.components.Card
-import com.zeroui.kit.components.HorizontalDivider
-import com.zeroui.kit.components.DropdownPreference
-import com.zeroui.kit.components.ConfirmDialog
+import com.zeroui.kit.components.Text
+import com.zeroui.kit.glass.isLiquidGlassSupported
+import com.zeroui.kit.glass.shaderUsable
+import com.zeroui.kit.motion.Reveal
+import com.zeroui.kit.motion.rememberLastNonNull
+import com.zeroui.kit.theme.CardMaterial
+import com.zeroui.kit.theme.isMaterial
+import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.zeroui.kit.components.Icon
-import com.zeroui.kit.components.Text
+import top.mccampfire.app.R
+import top.mccampfire.app.core.vector
+import top.mccampfire.app.data.HomeBackground
+import top.mccampfire.app.ui.StatusRow
+import top.mccampfire.app.ui.motion.Pop
+import top.mccampfire.app.ui.motion.PopIn
+import top.mccampfire.app.ui.motion.RollingText
+import top.mccampfire.app.ui.motion.Swap
+import top.mccampfire.app.ui.motion.animatedColor
+import top.mccampfire.app.ui.motion.fadingIn
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Ok
+import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import java.io.File
-import kotlin.math.abs
 
 private val DimLevels = listOf(0, 20, 40, 60)
 private val DimLabels = listOf(
@@ -133,7 +144,8 @@ internal fun HomeBackgroundPage(pad: PaddingValues, toast: (String) -> Unit) {
                 modifier = Modifier.padding(horizontal = 12.dp),
                 contentPadding = PaddingValues(0.dp)
             ) {
-                ArrowPreference(
+                StatusRow(
+                    opens = true,
                     title = stringResource(R.string.home_bg_pick),
                     startAction = { PreferenceIcon(SettingIcons.homeBackground) },
                     summary = stringResource(if (importing) R.string.home_bg_importing else R.string.home_bg_pick_sub),
@@ -143,7 +155,7 @@ internal fun HomeBackgroundPage(pad: PaddingValues, toast: (String) -> Unit) {
                         }
                     }
                 )
-                AnimatedVisibility(visible = current.isNotEmpty()) {
+                Reveal(current.isNotEmpty()) {
                     Column {
                         val dimIndex = DimLevels.indices.minBy { abs(DimLevels[it] - controller.homeBackgroundDim) }
                         DropdownPreference(
@@ -165,7 +177,11 @@ internal fun HomeBackgroundPage(pad: PaddingValues, toast: (String) -> Unit) {
                         )
 
                         val materials = CardMaterial.entries.filter {
-                            it != CardMaterial.Liquid || (isLiquidGlassSupported() && !isMaterial())
+                            when (it) {
+                                CardMaterial.Liquid -> isLiquidGlassSupported() && !isMaterial()
+                                CardMaterial.Hyper -> shaderUsable() && !isMaterial()
+                                else -> true
+                            }
                         }
                         DropdownPreference(
                             title = stringResource(R.string.home_bg_cards),
@@ -255,9 +271,9 @@ private fun HistoryCard(
                     fontWeight = FontWeight.Bold,
                     color = MiuixTheme.colorScheme.onSurface,
                 )
-                if (history.isNotEmpty()) {
-                    Spacer(Modifier.size(8.dp))
-                    Badge(text = "${history.size}/${HomeBackground.MAX_HISTORY}", accent = false)
+                val count = rememberLastNonNull(history.size.takeIf { it > 0 })
+                PopIn(history.isNotEmpty()) {
+                    RollingText("${count ?: 0}/${HomeBackground.MAX_HISTORY}", Modifier.padding(start = 8.dp)) { Badge(text = it, accent = false) }
                 }
             }
             Spacer(Modifier.height(3.dp))
@@ -271,31 +287,35 @@ private fun HistoryCard(
             HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.dividerLine)
             Spacer(Modifier.height(14.dp))
 
-            if (history.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.home_bg_history_empty),
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            } else {
-                val configuration = LocalConfiguration.current
-                val ratio = minOf(configuration.screenWidthDp, configuration.screenHeightDp).toFloat() /
-                    maxOf(configuration.screenWidthDp, configuration.screenHeightDp).toFloat()
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    history.chunked(HistoryColumns).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            row.forEach { file ->
-                                HistoryThumb(
-                                    file = file,
-                                    selected = file.name == current,
-                                    ratio = ratio,
-                                    onClick = { onApply(file) },
-                                    onLongClick = { onDelete(file) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+            Swap(history, keyOf = { files -> files.map { it.name }.toSet() }) { files ->
+                if (files.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.home_bg_history_empty),
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                } else {
+                    val configuration = LocalConfiguration.current
+                    val ratio = minOf(configuration.screenWidthDp, configuration.screenHeightDp).toFloat() /
+                        maxOf(configuration.screenWidthDp, configuration.screenHeightDp).toFloat()
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        files.chunked(HistoryColumns).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { file ->
+                                    key(file.name) {
+                                        HistoryThumb(
+                                            file = file,
+                                            selected = file.name == current,
+                                            ratio = ratio,
+                                            onClick = { onApply(file) },
+                                            onLongClick = { onDelete(file) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
 
-                            repeat(HistoryColumns - row.size) { Spacer(Modifier.weight(1f)) }
+                                repeat(HistoryColumns - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
                         }
                     }
                 }
@@ -324,29 +344,27 @@ private fun HistoryThumb(
             .aspectRatio(ratio)
             .clip(shape)
             .background(primary.copy(alpha = 0.08f))
-            .then(if (selected) Modifier.border(2.dp, primary, shape) else Modifier)
+            .border(2.dp, animatedColor(if (selected) primary else primary.copy(alpha = 0f)).value, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         thumb?.let {
             Image(
                 bitmap = it,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().fadingIn(true),
                 contentScale = ContentScale.Crop
             )
         }
-        if (selected) {
+        Pop(selected, Modifier.align(Alignment.TopEnd).padding(6.dp)) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
                     .size(20.dp)
                     .clip(CircleShape)
                     .background(primary),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Ok,
+                    imageVector = MiuixIcons.Symbol.Ok.vector(),
                     contentDescription = stringResource(R.string.home_bg_in_use),
                     tint = Color.White,
                     modifier = Modifier.size(14.dp)

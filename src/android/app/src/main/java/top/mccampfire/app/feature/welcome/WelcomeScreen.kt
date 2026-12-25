@@ -239,11 +239,10 @@ fun WelcomeScreen() {
         if (pagerState.settledPage == PAGE_DONE) doneVisits++
     }
 
-    var openDoc by rememberSaveable { mutableStateOf<AgreementDoc?>(null) }
-    var shownDoc by rememberSaveable { mutableStateOf(AgreementDoc.Disclaimer) }
-    BackHandler(enabled = openDoc != null) { openDoc = null }
+    var agreementOpen by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = agreementOpen) { agreementOpen = false }
     val docProgress by animateFloatAsState(
-        targetValue = if (openDoc != null) 1f else 0f,
+        targetValue = if (agreementOpen) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.9f, stiffness = 320f),
         label = "docRecede",
     )
@@ -415,10 +414,7 @@ fun WelcomeScreen() {
 
                             if (page == PAGE_WELCOME) {
                                 AgreementLinks(
-                                    onOpen = { doc ->
-                                        shownDoc = doc
-                                        openDoc = doc
-                                    },
+                                    onOpen = { agreementOpen = true },
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .padding(horizontal = 28.dp)
@@ -479,13 +475,12 @@ fun WelcomeScreen() {
         }
 
         AnimatedVisibility(
-            visible = openDoc != null,
+            visible = agreementOpen,
             enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
             exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
         ) {
             AgreementPage(
-                doc = shownDoc,
-                onBack = { openDoc = null },
+                onBack = { agreementOpen = false },
                 modifier = Modifier.fillMaxSize(),
             )
         }

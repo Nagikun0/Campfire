@@ -11,7 +11,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Border Width="22" Height="22" Margin="0,0,12,0" CornerRadius="11"
+                <Border x:Name="PanIcon" Width="22" Height="22" Margin="0,0,12,0" CornerRadius="11"
                         VerticalAlignment="Center" BorderThickness="1.5" BorderBrush="{Binding Accent}">
                     <Path Width="16" Height="16" Stretch="None" Data="{Binding Icon}"
                           Stroke="{Binding Accent}" StrokeThickness="1.8"
@@ -22,7 +22,7 @@
                     <TextBlock Margin="0,1,0,0" FontSize="12" Foreground="{DynamicResource BrushGray4}"
                                Text="{Binding Description}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <TextBlock Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12"
+                <TextBlock x:Name="LabState" Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12"
                            Foreground="{Binding Accent}" Text="{Binding StateText}" />
             </Grid>
         </DataTemplate>

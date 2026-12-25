@@ -14,6 +14,13 @@ using Campfire.Localization;
 
 namespace Campfire.Link
 {
+    /// <summary>The Minecraft edition a room is for.</summary>
+    internal enum GameEdition
+    {
+        Java,
+        Bedrock,
+    }
+
     internal enum LinkRole
     {
         None,
@@ -113,7 +120,7 @@ namespace Campfire.Link
     /// Creates or joins one room and keeps it running. All members are read and changed on the UI thread;
     /// <see cref="Changed"/> is raised there whenever something visible changes.
     /// </summary>
-    internal sealed class LinkSession
+    internal sealed partial class LinkSession
     {
         private static readonly TimeSpan DirectGracePeriod = TimeSpan.FromSeconds(8);
         private static readonly TimeSpan ConnectRoomTimeout = TimeSpan.FromSeconds(30);
@@ -195,6 +202,9 @@ namespace Campfire.Link
 
         public LinkRole Role { get; private set; }
 
+        /// <summary>The edition of the room; a guest learns it while entering.</summary>
+        public GameEdition Edition { get; private set; }
+
         public LinkStage Stage { get; private set; }
 
         /// <summary>Whether a room is being set up or is open.</summary>
@@ -208,13 +218,13 @@ namespace Campfire.Link
 
         public RoomCode Code { get; private set; }
 
-        /// <summary>Host: the port of the LAN world.</summary>
+        /// <summary>Host: the port of the LAN world; 0 in a Bedrock room.</summary>
         public int MinecraftPort { get; private set; }
 
         /// <summary>Host: whether Campfire is opening the world to LAN itself while the room is set up.</summary>
         public AutoLanState AutoLan { get; private set; }
 
-        /// <summary>Guest: the local port that leads to the host's world.</summary>
+        /// <summary>Guest: the local port that leads to the host's world; 0 in a Bedrock room.</summary>
         public int LocalPort { get; private set; }
 
         /// <summary>Guest: whether other devices in the local network can also reach the room.</summary>
@@ -273,15 +283,20 @@ namespace Campfire.Link
         // ======================== Host ========================
 
         /// <summary>Opens a room for the LAN world on this computer.</summary>
-        /// <param name="manualPort">The game port typed by the user, or <c>null</c> to detect it.</param>
+        /// <param name="manualPort">The port of a Java world typed by the user, or <c>null</c> to detect it.</param>
         /// <param name="reuseCode">The invite code of an earlier room to open again, or <c>null</c> for a new one.</param>
-        public async void StartHost(int? manualPort, RoomCode reuseCode = null)
+        public async void StartHost(GameEdition edition, int? manualPort, RoomCode reuseCode = null)
         {
-            var run = Begin(LinkRole.Host);
+            var run = Begin(LinkRole.Host, edition);
             var token = run.Token;
             try
             {
                 EnsureSupportedSystem();
+                if (edition == GameEdition.Bedrock)
+                {
+                    await HostBedrockAsync(run, reuseCode);
+                    return;
+                }
 
                 // The world can be opened while the component downloads; both are waited for together.
                 SetStep(LinkStep.World, StepState.Active);
@@ -331,24 +346,7 @@ namespace Campfire.Link
                 config.TcpWhitelist.Add(_server.Port.ToString());
                 config.TcpWhitelist.Add(_gate.Port.ToString());
                 config.UdpWhitelist.Add(_gate.Port.ToString());
-                await StartNetworkAsync(config, run);
-
-                // Waits up to a few seconds for a node connection.
-                for (int i = 0; i < 10 && ConnectedNodes <= 0; i++)
-                {
-                    ConnectedNodes = await _network.CountConnectedNodesAsync(token);
-                    if (ConnectedNodes <= 0)
-                        await Task.Delay(1000, token);
-                }
-
-                Players = _server.GetPlayers();
-                SetStep(LinkStep.Network, StepState.Done);
-                _backupCheckedUtc = DateTime.UtcNow;
-                Stage = LinkStage.Ready;
-                LinkLog.Info($"Room {Mask(Code)} is open ({ConnectedNodes} nodes connected).");
-                RoomHistory.Record(true, Code, _self.Name);
-                Online.Telemetry.Count("link.host");
-                OnChanged();
+                await OpenRoomAsync(config, run);
                 if (LinkSettings.Voice)
                     _ = PrepareVoiceAsync(run, false);
 
@@ -358,6 +356,30 @@ namespace Campfire.Link
             {
                 HandleFailure(run, ex);
             }
+        }
+
+        /// <summary>Host: connects the prepared room to the network and shows it as open.</summary>
+        private async Task OpenRoomAsync(EasyTierConfig config, CancellationTokenSource run)
+        {
+            var token = run.Token;
+            await StartNetworkAsync(config, run);
+
+            // Waits up to a few seconds for a node connection.
+            for (int i = 0; i < 10 && ConnectedNodes <= 0; i++)
+            {
+                ConnectedNodes = await _network.CountConnectedNodesAsync(token);
+                if (ConnectedNodes <= 0)
+                    await Task.Delay(1000, token);
+            }
+
+            Players = _server.GetPlayers();
+            SetStep(LinkStep.Network, StepState.Done);
+            _backupCheckedUtc = DateTime.UtcNow;
+            Stage = LinkStage.Ready;
+            LinkLog.Info($"Room {Mask(Code)} is open ({ConnectedNodes} nodes connected).");
+            RoomHistory.Record(true, Code, _self.Name, Edition);
+            Online.Telemetry.Count("link.host");
+            OnChanged();
         }
 
         private async Task MonitorHostAsync(CancellationTokenSource run)
@@ -382,7 +404,12 @@ namespace Campfire.Link
                     ConnectedNodes = await _network.CountConnectedNodesAsync(token);
 
                     // The room closes once the host leaves the world, unless the game is restarting for voice chat.
-                    if (await MinecraftProbe.IsServerAsync(MinecraftPort, TimeSpan.FromSeconds(4)))
+                    if (Edition == GameEdition.Bedrock)
+                    {
+                        if (!_bedrockHost.IsWorldOpen)
+                            throw new LinkException("Link.Error.WorldClosed");
+                    }
+                    else if (await MinecraftProbe.IsServerAsync(MinecraftPort, TimeSpan.FromSeconds(4)))
                     {
                         missedPings = 0;
                     }
@@ -514,6 +541,12 @@ namespace Campfire.Link
                     throw new LinkException("Link.Error.ForwardFailed");
 
                 _client = await ConnectRoomAsync(_serviceLocalPort, token);
+                if ((await _client.GetProtocolsAsync(token)).Contains(RoomProtocol.Bedrock))
+                {
+                    Edition = GameEdition.Bedrock;
+                    await JoinBedrockAsync(run);
+                    return;
+                }
                 int hostPort = await _client.GetServerPortAsync(token);
                 // Shared with the LAN, the port listens on every interface; otherwise only on this computer.
                 IsSharedWithLan = LinkSettings.ShareWithLan;
@@ -546,13 +579,7 @@ namespace Campfire.Link
                 // The room always appears in this computer's LAN list.
                 _announcer = new LanWorldAnnouncer(LanEntryWithStatus, localPort, !IsSharedWithLan);
 
-                SetStep(LinkStep.Enter, StepState.Done);
-                Stage = LinkStage.Ready;
-                LinkLog.Info($"Joined room {Mask(Code)}.");
-                var hostPlayer = Players.FirstOrDefault(p => p.Kind == PlayerKind.Host);
-                RoomHistory.Record(false, Code, hostPlayer?.Name);
-                Online.Telemetry.Count("link.join");
-                OnChanged();
+                ShowJoined();
                 _ = FetchHostModsAsync(run);
                 _ = FetchHostVoiceAsync(run);
                 _ = FetchRoomInfoAsync(run);
@@ -564,6 +591,18 @@ namespace Campfire.Link
             {
                 HandleFailure(run, ex);
             }
+        }
+
+        /// <summary>Guest: shows the room as joined and remembers it.</summary>
+        private void ShowJoined()
+        {
+            SetStep(LinkStep.Enter, StepState.Done);
+            Stage = LinkStage.Ready;
+            LinkLog.Info($"Joined room {Mask(Code)}.");
+            var hostPlayer = Players.FirstOrDefault(p => p.Kind == PlayerKind.Host);
+            RoomHistory.Record(false, Code, hostPlayer?.Name, Edition);
+            Online.Telemetry.Count("link.join");
+            OnChanged();
         }
 
         private async Task<EasyTierPeer> FindHostAsync(bool directOnly, bool hideAddress, CancellationToken token)
@@ -641,8 +680,8 @@ namespace Campfire.Link
                 if (host != null)
                     HostPeer = host;
 
-                // Reads the game's player name and skin every ten seconds.
-                if (tick % 5 == 0)
+                // Reads the Java game's player name and skin every ten seconds.
+                if (tick % 5 == 0 && Edition == GameEdition.Java)
                 {
                     await GameAccount.RefreshAsync();
                     var refreshed = PlayerProfile.CreateLocal(PlayerKind.Local);
@@ -838,6 +877,7 @@ namespace Campfire.Link
             }
             int closed = _gate?.Disconnect(name => names.Contains(name, StringComparer.OrdinalIgnoreCase),
                 Text.Get(block ? "Link.Game.BlockedKick" : "Link.Game.RemovedKick")) ?? 0;
+            closed += _bedrockHost?.Disconnect(player.MachineId) ?? 0;
             LinkLog.Info((block ? "Blocked" : "Removed") + $" a player; {closed} game connection(s) closed.");
 
             Players = _server.GetPlayers();
@@ -916,7 +956,7 @@ namespace Campfire.Link
         /// <summary>Host: copies the world now and returns the result.</summary>
         public Task<BackupResult> BackupNowAsync()
         {
-            if (Role != LinkRole.Host || _run == null || Backup.State == BackupState.Working)
+            if (Role != LinkRole.Host || Edition != GameEdition.Java || _run == null || Backup.State == BackupState.Working)
                 return Task.FromResult(Backup);
             return RunBackupAsync(_run, MinecraftPort);
         }
@@ -933,7 +973,7 @@ namespace Campfire.Link
             get
             {
                 int minutes = LinkSettings.BackupIntervalMinutes;
-                if (Role != LinkRole.Host || Stage != LinkStage.Ready || minutes <= 0)
+                if (Role != LinkRole.Host || Edition != GameEdition.Java || Stage != LinkStage.Ready || minutes <= 0)
                     return null;
                 return (_backupCheckedUtc + TimeSpan.FromMinutes(minutes)).ToLocalTime();
             }
@@ -946,7 +986,7 @@ namespace Campfire.Link
         private void ScheduleBackup(CancellationTokenSource run)
         {
             int minutes = LinkSettings.BackupIntervalMinutes;
-            if (minutes <= 0 || WaitingForWorld || Backup.State == BackupState.Working
+            if (minutes <= 0 || Edition != GameEdition.Java || WaitingForWorld || Backup.State == BackupState.Working
                 || DateTime.UtcNow - _backupCheckedUtc < TimeSpan.FromMinutes(minutes))
                 return;
             _backupCheckedUtc = DateTime.UtcNow;
@@ -1153,7 +1193,7 @@ namespace Campfire.Link
         {
             LinkSettings.Voice = on;
             LinkLog.Info("Voice chat turned " + (on ? "on" : "off") + " by the host.");
-            if (Role != LinkRole.Host || Stage != LinkStage.Ready || _run == null)
+            if (Role != LinkRole.Host || Edition != GameEdition.Java || Stage != LinkStage.Ready || _run == null)
             {
                 OnChanged();
                 return;
@@ -1420,6 +1460,10 @@ namespace Campfire.Link
                 {
                     listing.MaxPlayers = limit;
                 }
+                else if (Edition == GameEdition.Bedrock)
+                {
+                    listing.MaxPlayers = BedrockWorld?.MaxPlayers ?? 0;
+                }
                 else
                 {
                     var status = await MinecraftProbe.GetStatusAsync(MinecraftPort, TimeSpan.FromSeconds(3));
@@ -1518,12 +1562,13 @@ namespace Campfire.Link
 
         // ======================== Helpers ========================
 
-        private CancellationTokenSource Begin(LinkRole role)
+        private CancellationTokenSource Begin(LinkRole role, GameEdition edition = GameEdition.Java)
         {
             Release();
             _run = new CancellationTokenSource();
             _steps.Clear();
             Role = role;
+            Edition = edition;
             Stage = LinkStage.Working;
             Error = null;
             Download = null;
@@ -1592,6 +1637,10 @@ namespace Campfire.Link
             _pulse = null;
             _server?.Dispose();
             _server = null;
+            _bedrockHost?.Dispose();
+            _bedrockHost = null;
+            _bedrockGuest?.Dispose();
+            _bedrockGuest = null;
             _network?.Dispose();
             _network = null;
         }
@@ -1833,7 +1882,7 @@ namespace Campfire.Link
         }
 
         /// <summary>
-        /// Checks the system's listener tables.
+        /// Checks the system's listener tables, and that the port can be opened.
         /// </summary>
         private static bool IsPortFree(int port, IPAddress bindAddress)
         {
@@ -1843,7 +1892,8 @@ namespace Campfire.Link
                 bool Clashes(IPEndPoint used) => used.Port == port
                     && (IPAddress.Any.Equals(bindAddress) || IPAddress.Any.Equals(used.Address)
                         || IPAddress.IPv6Any.Equals(used.Address) || used.Address.Equals(bindAddress));
-                return !properties.GetActiveTcpListeners().Any(Clashes) && !properties.GetActiveUdpListeners().Any(Clashes);
+                return !properties.GetActiveTcpListeners().Any(Clashes) && !properties.GetActiveUdpListeners().Any(Clashes)
+                    && EasyTierInstance.CanBind(port, bindAddress);
             }
             catch (System.Net.NetworkInformation.NetworkInformationException)
             {

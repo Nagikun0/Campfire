@@ -2,7 +2,7 @@
 
 <script setup>
 import rel from '../.vitepress/release.json'
-const GH = 'https://github.com/Xocio/Campfire/releases'
+const GH = 'https://github.com/Nagikun0/Campfire/releases'
 const app = rel.app || {}
 const mirror = app.drive || ''
 const android = rel.android || {}
@@ -54,7 +54,7 @@ The result must match the value above exactly.
 | Operating system | Windows 7 SP1, 8, 8.1, 10, 11 |
 | Runtime | .NET Framework 4.8, included in Windows 10 and 11 |
 | Multiplayer | Windows 7 additionally needs updates KB3063858 and KB4474419 |
-| Disk space | About 14 MB for the networking component, downloaded on first use |
+| Disk space | About 35 MB for the installed networking component |
 
 On Windows 7 and 8, download .NET Framework 4.8 from [Microsoft](https://dotnet.microsoft.com/download/dotnet-framework/net48) if it is not installed yet.
 
@@ -99,7 +99,7 @@ See [Getting Started](/en/guide/getting-started) for the first steps.
 | --- | --- |
 | System | Android 7.0 or later |
 | Processor | 64-bit ARM |
-| Game | An Android launcher that runs Minecraft: Java Edition |
+| Game | An Android launcher that runs Minecraft: Java Edition, or the international release of Bedrock Edition |
 
 The package is signed with Campfire's release certificate. On first install, Android may ask you to allow your browser or file manager to install apps from unknown sources. To update, install the new version over the old one; app data is kept. See [Android](/en/guide/android) for the full guide.
 
@@ -107,5 +107,5 @@ The package is signed with Campfire's release certificate. On first install, And
 
 - **The cloud drive is slow or interrupted**: downloads may be throttled without signing in or a membership; sign in and retry, or use GitHub instead.
 - **The browser or Windows warns about an uncommon file**: new releases have few downloads yet and may trigger reputation checks such as SmartScreen. Once the SHA-256 matches, choose Keep or Run anyway.
-- **An antivirus blocks the file**: tools that modify other programs are occasionally flagged by mistake. Campfire is fully open source; review the code or [build it yourself](https://github.com/Xocio/Campfire/blob/main/README.en.md#building-from-source).
+- **An antivirus blocks the file**: tools that modify other programs are occasionally flagged by mistake. Campfire is fully open source; review the code or [build it yourself](https://github.com/Nagikun0/Campfire/blob/main/README.en.md#building-from-source).
 - **It does not start**: make sure .NET Framework 4.8 is installed, and see the [FAQ](/en/guide/faq).

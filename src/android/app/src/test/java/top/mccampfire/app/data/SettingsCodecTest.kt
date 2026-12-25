@@ -2,6 +2,7 @@ package top.mccampfire.app.data
 
 import com.zeroui.kit.navigation.PageTransition
 import com.zeroui.kit.navigation.PredictiveBackMode
+import com.zeroui.kit.theme.ColorSpecMode
 import com.zeroui.kit.theme.GlassMode
 import com.zeroui.kit.theme.MotionMode
 import com.zeroui.kit.theme.UiStyle
@@ -23,6 +24,7 @@ class SettingsCodecTest {
         monet = true,
         monetKeyColor = 0xFF00A87E.toInt(),
         monetPaletteStyle = PaletteStyle.Vibrant,
+        colorSpec = ColorSpecMode.Spec2025,
         pureBlack = true,
         reduceMotion = MotionMode.Reduced,
         glassMode = GlassMode.Liquid,
@@ -58,6 +60,7 @@ class SettingsCodecTest {
         assertTrue(reset.welcomeCompleted)
         assertEquals(2, reset.language)
         assertEquals(AppSettings().uiStyle, reset.uiStyle)
+        assertEquals(AppSettings().colorSpec, reset.colorSpec)
         assertEquals(AppSettings().extras, reset.extras)
     }
 

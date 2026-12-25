@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
+using Campfire.Controls;
 using Campfire.Launcher;
 using Campfire.Localization;
 using Campfire.Patching;
@@ -101,11 +102,10 @@ namespace Campfire.Pages
         {
             _report = report;
 
-            LabFileName.Text = Path.GetFileName(report.Path);
-            LabFilePath.Text = report.Path;
+            ToolMotion.SetText(LabFileName, Path.GetFileName(report.Path));
+            ToolMotion.SetText(LabFilePath, report.Path);
             LabFilePath.ToolTip = report.Path;
-            PanVersion.Visibility = report.Version == null ? Visibility.Collapsed : Visibility.Visible;
-            LabVersion.Text = report.Version == null ? null : "v" + report.Version;
+            ToolMotion.SetBadge(PanVersion, LabVersion, report.Version == null ? null : "v" + report.Version);
 
             switch (report.State)
             {
@@ -149,10 +149,10 @@ namespace Campfire.Pages
                     break;
             }
 
-            ListRows.ItemsSource = new[]
+            PatchRow.Show(ListRows, new[]
             {
                 PatchRow.Create(Text.Get("Jre.Item"), Text.Get("Jre.ItemDescription"), stateText, state),
-            };
+            });
         }
 
         // ======================== Unlock / restore ========================
@@ -240,9 +240,12 @@ namespace Campfire.Pages
         /// <summary>Refreshes the texts set from code.</summary>
         private void OnLanguageChanged(object sender, EventArgs e)
         {
-            RenderRows();
-            UpdateButtons();
-            ShowHint(_hintKind, _hintText);
+            ToolMotion.Quietly(() =>
+            {
+                RenderRows();
+                UpdateButtons();
+                ShowHint(_hintKind, _hintText);
+            });
         }
 
         private void SetBusy(bool busy, bool working = false)
@@ -257,17 +260,12 @@ namespace Campfire.Pages
         {
             bool hasFile = _report != null && File.Exists(_report.Path);
 
-            BtnBrowse.IsEnabled = !_busy;
-            BtnUnlock.IsEnabled = !_busy && _report?.CanUnlock == true;
-            BtnRestore.IsEnabled = !_busy && hasFile && JreUnlocker.HasBackup(_report.Path);
-            BtnOpenFolder.IsEnabled = hasFile;
+            ToolMotion.SetState(BtnBrowse, !_busy);
+            ToolMotion.SetState(BtnRestore, !_busy && hasFile && JreUnlocker.HasBackup(_report.Path));
+            ToolMotion.SetState(BtnOpenFolder, hasFile);
 
-            if (_working)
-                BtnUnlock.Content = Text.Get("Jre.Working");
-            else if (_report?.IsDone == true)
-                BtnUnlock.Content = Text.Get("Jre.Done");
-            else
-                BtnUnlock.Content = Text.Get("Jre.Unlock");
+            ToolMotion.SetState(BtnUnlock, !_busy && _report?.CanUnlock == true,
+                Text.Get(_working ? "Jre.Working" : _report?.IsDone == true ? "Jre.Done" : "Jre.Unlock"));
         }
 
         /// <summary>Shows a failure in the status bar and as an alert.</summary>
@@ -295,8 +293,7 @@ namespace Campfire.Pages
                     styleKey = "PclHint";
                     break;
             }
-            HintStatus.Style = (Style)FindResource(styleKey);
-            LabStatus.Text = text();
+            ToolMotion.SetHint(HintStatus, LabStatus, (Style)FindResource(styleKey), text(), true);
         }
     }
 }

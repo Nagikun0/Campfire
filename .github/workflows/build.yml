@@ -13,7 +13,7 @@ on:
           - Windows 和 Android
         default: Windows
       release:
-        description: "同时发布 Release：Windows 使用下方版本号，Android 使用 app/build.gradle.kts 中的版本号，标签为 android-v版本号"
+        description: "同时发布 Release：Windows 使用下方版本号，Android 使用下方的 Android 版版本号，标签为 android-v版本号"
         type: boolean
         default: false
       version:
@@ -24,12 +24,16 @@ on:
         description: "Windows 版更新日志：多条用 ； 或 | 分隔；也可用 \\n 换行写 Markdown。留空则使用 CHANGELOG.md 中的对应章节"
         type: string
         required: false
+      android_version:
+        description: "Android 版版本号（如 v0.1.4），发布时写入 app/build.gradle.kts 并提交。留空则沿用文件中的版本号"
+        type: string
+        required: false
       android_notes:
         description: "Android 版更新日志，写法同上。留空则使用 src/android/CHANGELOG.md 中的对应章节"
         type: string
         required: false
       mirror:
-        description: "同步下载页并显示网盘链接，仅在发布 Release 时生效"
+        description: "同步下载页并显示网盘链接（文件需手动上传到网盘），仅在发布 Release 时生效"
         type: boolean
         default: true
       sign_test:
@@ -244,6 +248,7 @@ jobs:
         working-directory: src/android
     env:
       NOTES: ${{ inputs.android_notes }}
+      NEW_VERSION: ${{ inputs.android_version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -255,7 +260,7 @@ jobs:
       # Checks out ZeroUI at src/android/zeroui; a private ZeroUI needs the ZEROUI_TOKEN secret.
       - uses: actions/checkout@v4
         with:
-          repository: Xocio/ZeroUI
+          repository: Nagikun0/ZeroUI
           ref: ${{ steps.zeroui.outputs.commit }}
           path: src/android/zeroui
           token: ${{ secrets.ZEROUI_TOKEN || github.token }}
@@ -266,6 +271,10 @@ jobs:
           java-version: "21"
 
       - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set version
+        if: inputs.android_version != ''
+        run: bash tools/set-version.sh app/build.gradle.kts "$NEW_VERSION"
 
       # Version name of the app, e.g. 0.1.0, and the release tag android-v0.1.0.
       - name: Read version
@@ -364,6 +373,28 @@ jobs:
           hash=$(sha256sum Campfire.apk | cut -d' ' -f1)
           printf '\n### 文件校验\n\n`Campfire.apk` SHA256：`%s`\n' "$hash" >> release-notes.md
 
+      # Writes the new version into app/build.gradle.kts on the branch; the release tag points at that commit.
+      - name: Commit version
+        if: inputs.release && inputs.android_version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/contents/src/android/app/build.gradle.kts"
+          current=$(gh api "$api?ref=$BRANCH")
+          printf '%s' "$current" | jq -r '.content' | base64 -d > "$RUNNER_TEMP/build.gradle.kts"
+          cp "$RUNNER_TEMP/build.gradle.kts" "$RUNNER_TEMP/build.gradle.kts.old"
+          bash tools/set-version.sh "$RUNNER_TEMP/build.gradle.kts" "$NEW_VERSION"
+          if cmp -s "$RUNNER_TEMP/build.gradle.kts" "$RUNNER_TEMP/build.gradle.kts.old"; then
+            exit 0
+          fi
+          commit=$(gh api --method PUT "$api" \
+            -f "message=chore: 安卓版版本号改为 $VERSION" \
+            -f "content=$(base64 -w0 "$RUNNER_TEMP/build.gradle.kts")" \
+            -f "sha=$(printf '%s' "$current" | jq -r '.sha')" \
+            -f "branch=$BRANCH" --jq .commit.sha)
+          echo "RELEASE_COMMIT=$commit" >> "$GITHUB_ENV"
+
       # Not marked as latest: releases/latest stays the desktop release.
       - name: Publish release
         if: inputs.release
@@ -371,7 +402,7 @@ jobs:
         with:
           tag_name: ${{ env.TAG }}
           name: Campfire Android ${{ env.VERSION }}
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ env.RELEASE_COMMIT || github.sha }}
           body_path: src/android/release-notes.md
           make_latest: "false"
           files: src/android/Campfire.apk

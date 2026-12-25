@@ -6,12 +6,16 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import androidx.annotation.StringRes
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import top.mccampfire.app.R
+import top.mccampfire.app.data.AccountService
 import top.mccampfire.app.data.LinkIdentity
 import top.mccampfire.app.data.LinkPrefs
+import top.mccampfire.app.data.chosenName
 import top.mccampfire.core.link.LinkRole
 import top.mccampfire.core.link.LinkSession
 import top.mccampfire.core.link.PublicNodes
@@ -74,8 +78,8 @@ class Diagnostics(
     }
 
     private fun name(): DiagResult {
-        val name = prefs().playerName.trim()
-        return if (name.isNotEmpty()) {
+        val name = prefs().chosenName(AccountService.nickname.value)
+        return if (name != null) {
             DiagResult(DiagState.Ok, R.string.diag_name_ok, listOf(name))
         } else {
             DiagResult(DiagState.Info, R.string.diag_name_default, listOf(identity.fallbackName()))
@@ -127,14 +131,30 @@ class Diagnostics(
         return if (free) DiagResult(DiagState.Ok, R.string.diag_port_free, listOf(port)) else DiagResult(DiagState.Fail, R.string.diag_port_busy, listOf(port))
     }
 
-    private suspend fun world(): DiagResult {
-        if (!LocalNetwork.isGranted(context)) return DiagResult(DiagState.Warn, R.string.diag_world_permission)
+    private suspend fun world(): DiagResult = coroutineScope {
+        val bedrock = async { link.findBedrockWorld(WorldWaitMillis) }
+        val java = async { javaWorldPort() }
+        val port = java.await()
+        if (port != null) {
+            bedrock.cancel()
+            return@coroutineScope DiagResult(DiagState.Ok, R.string.diag_world_ok, listOf(port))
+        }
+        val world = bedrock.await()
+        when {
+            world != null && world.version.isEmpty() -> DiagResult(DiagState.Ok, R.string.diag_world_bedrock_no_version)
+            world != null -> DiagResult(DiagState.Ok, R.string.diag_world_bedrock, listOf(world.version))
+            !LocalNetwork.isGranted(context) -> DiagResult(DiagState.Warn, R.string.diag_world_permission)
+            else -> DiagResult(DiagState.Info, R.string.diag_world_none)
+        }
+    }
+
+    /** Port of a Java Edition world announced on this device, or null. */
+    private suspend fun javaWorldPort(): Int? {
+        if (!LocalNetwork.isGranted(context)) return null
         val listener = LanWorldListener(context)
         return try {
             listener.start()
-            val worlds = withTimeoutOrNull(WorldWaitMillis) { listener.worlds.first { it.isNotEmpty() } }
-            val world = worlds?.firstOrNull() ?: return DiagResult(DiagState.Info, R.string.diag_world_none)
-            DiagResult(DiagState.Ok, R.string.diag_world_ok, listOf(world.port))
+            withTimeoutOrNull(WorldWaitMillis) { listener.worlds.first { it.isNotEmpty() } }?.firstOrNull()?.port
         } finally {
             listener.close()
         }

@@ -1,0 +1,207 @@
+<UserControl x:Class="Campfire.Pages.ForumPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Campfire.Localization"
+             xmlns:controls="clr-namespace:Campfire.Controls"
+             xmlns:pages="clr-namespace:Campfire.Pages">
+
+    <UserControl.Resources>
+        <ResourceDictionary Source="../Themes/Panes.xaml" />
+    </UserControl.Resources>
+
+    <Grid Margin="20,18,20,18">
+
+        <!-- ======================== Not connected ======================== -->
+        <HeaderedContentControl x:Name="PanAway" VerticalAlignment="Center" MaxWidth="400" Style="{StaticResource Pane}" Visibility="Collapsed">
+            <StackPanel Margin="28,26,28,26">
+                <TextBlock x:Name="LabAway" FontSize="14" LineHeight="22" TextAlignment="Center" TextWrapping="Wrap" />
+                <Button x:Name="BtnSignIn" Margin="0,18,0,0" Height="32" MinWidth="120" HorizontalAlignment="Center" FontWeight="Bold"
+                        Style="{StaticResource PclButtonHighlight}" Content="{loc:Text Friends.SignIn}" Click="BtnSignIn_Click" />
+            </StackPanel>
+        </HeaderedContentControl>
+
+        <Grid x:Name="PanMain">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="148" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ======================== Boards ======================== -->
+            <HeaderedContentControl Style="{StaticResource Pane}">
+                <StackPanel>
+                    <Button x:Name="BtnNew" Margin="12,12,12,8" Height="32" FontWeight="Bold" Style="{StaticResource PclButtonHighlight}"
+                            Content="{loc:Text Forum.New}" Click="BtnNew_Click" />
+                    <StackPanel x:Name="ListBoards" />
+                </StackPanel>
+            </HeaderedContentControl>
+
+            <HeaderedContentControl Grid.Column="2" Style="{StaticResource Pane}">
+                <Grid ClipToBounds="True">
+                    <!-- ======================== Posts ======================== -->
+                    <DockPanel x:Name="PanFeed">
+                        <Border DockPanel.Dock="Top" Padding="18,9,8,9" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush6}">
+                            <DockPanel MinHeight="30">
+                                <Button x:Name="BtnRefresh" DockPanel.Dock="Right" Style="{StaticResource IconButton}"
+                                        ToolTip="{loc:Text Forum.Refresh}" Click="BtnRefresh_Click">
+                                    <Path Style="{StaticResource Glyph}" Data="M13.2,8 A5.2,5.2 0 1 1 11.6,4.2 L13.4,6 M13.4,2.6 L13.4,6 L10,6" />
+                                </Button>
+                                <TextBlock x:Name="LabKept" DockPanel.Dock="Right" Margin="12,0,8,0" VerticalAlignment="Center" FontSize="12" />
+                                <TextBlock x:Name="LabBoard" VerticalAlignment="Center" Style="{StaticResource PaneTitle}" />
+                            </DockPanel>
+                        </Border>
+                        <ScrollViewer x:Name="ScrollFeed" VerticalScrollBarVisibility="Auto" Focusable="False" ScrollChanged="ScrollFeed_ScrollChanged">
+                            <StackPanel Margin="6,6,6,10">
+                                <StackPanel x:Name="ListPosts" />
+                                <StackPanel x:Name="ListDrafts" />
+                                <controls:Fold x:Name="FoldFeedBusy">
+                                    <StackPanel x:Name="PanFeedBusy" Margin="0,18,0,12" HorizontalAlignment="Center" Orientation="Horizontal">
+                                        <Control Margin="0,0,6,0" VerticalAlignment="Center" Style="{StaticResource PclSpinner}" />
+                                        <TextBlock x:Name="LabFeedBusy" VerticalAlignment="Center" Style="{StaticResource Quiet}" />
+                                    </StackPanel>
+                                </controls:Fold>
+                                <controls:Fold x:Name="FoldFeedNote" IsOpen="False">
+                                    <StackPanel x:Name="PanFeedNote" Margin="12,22,12,12">
+                                        <TextBlock x:Name="LabFeedNote" TextAlignment="Center" Style="{StaticResource Quiet}" />
+                                        <Button x:Name="BtnFeedRetry" Margin="0,8,0,0" HorizontalAlignment="Center" Style="{StaticResource PclTextButton}"
+                                                Content="{loc:Text Forum.Retry}" Click="BtnFeedRetry_Click" />
+                                    </StackPanel>
+                                </controls:Fold>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+
+                    <pages:ForumStaffPane x:Name="PanStaff" Visibility="Collapsed" />
+
+                    <!-- ======================== One post ======================== -->
+                    <DockPanel x:Name="PanPost" Visibility="Collapsed">
+                        <Border DockPanel.Dock="Top" Padding="10,9,8,9" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush6}">
+                            <DockPanel>
+                                <Button x:Name="BtnPostBack" Style="{StaticResource IconButton}" ToolTip="{loc:Text App.Back}" Click="BtnBack_Click">
+                                    <Path Style="{StaticResource Glyph}" Data="M10,3 L5,8 L10,13" />
+                                </Button>
+                                <Button x:Name="BtnPostMore" DockPanel.Dock="Right" Style="{StaticResource IconButton}"
+                                        ToolTip="{loc:Text Forum.More}" Click="BtnPostMore_Click">
+                                    <Path Style="{StaticResource Glyph}" StrokeThickness="2.6" Data="M3,8 L3.01,8 M8,8 L8.01,8 M13,8 L13.01,8" />
+                                </Button>
+                                <TextBlock x:Name="LabPostBoard" Margin="4,0,0,0" VerticalAlignment="Center" Style="{StaticResource PaneTitle}" />
+                            </DockPanel>
+                        </Border>
+                        <Border x:Name="PanComposer" DockPanel.Dock="Bottom" Padding="18,10,18,12" BorderThickness="0,1,0,0"
+                                BorderBrush="{DynamicResource Brush6}">
+                            <StackPanel>
+                                <controls:Fold x:Name="FoldReply" IsOpen="False">
+                                    <DockPanel x:Name="PanReply" Margin="0,0,0,6" LastChildFill="False">
+                                        <TextBlock x:Name="LabReply" VerticalAlignment="Center" MaxWidth="280" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                                   Style="{StaticResource Quiet}" />
+                                        <Button x:Name="BtnReplyCancel" Margin="4,0,0,0" Width="20" Height="20" Style="{StaticResource IconButton}"
+                                                ToolTip="{loc:Text Dialog.Cancel}" Click="BtnReplyCancel_Click">
+                                            <Path Style="{StaticResource Glyph}" Width="8" Height="8" StrokeThickness="1.4" Data="M1,1 L7,7 M7,1 L1,7" />
+                                        </Button>
+                                    </DockPanel>
+                                </controls:Fold>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="TxtComment" MaxHeight="96" Style="{StaticResource TextArea}" Tag="{loc:Text Forum.CommentHint}"
+                                             PreviewKeyDown="TxtComment_PreviewKeyDown" TextChanged="TxtComment_TextChanged" />
+                                    <Button x:Name="BtnComment" Grid.Column="1" Margin="8,0,0,0" Height="32" MinWidth="64" VerticalAlignment="Bottom"
+                                            FontWeight="Bold" Style="{StaticResource PclButtonHighlight}" AutomationProperties.Name="{loc:Text Forum.Send}"
+                                            Click="BtnComment_Click">
+                                        <Grid>
+                                            <TextBlock x:Name="LabSend" Text="{loc:Text Forum.Send}" />
+                                            <Control x:Name="SpinSend" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"
+                                                     Visibility="Collapsed" Style="{StaticResource PclSpinner}" />
+                                        </Grid>
+                                    </Button>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <!-- The result of the last action. -->
+                        <Border x:Name="PanPostNote" DockPanel.Dock="Bottom" ClipToBounds="True" Visibility="Collapsed">
+                            <TextBlock x:Name="LabPostNote" Margin="18,6,18,6" FontSize="12" TextWrapping="Wrap" />
+                        </Border>
+                        <ScrollViewer x:Name="ScrollPost" VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <Grid>
+                                <StackPanel x:Name="PanPostBusy" Margin="0,40,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Orientation="Horizontal">
+                                    <Control Margin="0,0,6,0" VerticalAlignment="Center" Style="{StaticResource PclSpinner}" />
+                                    <TextBlock VerticalAlignment="Center" Style="{StaticResource Quiet}" Text="{loc:Text Forum.Loading}" />
+                                </StackPanel>
+                                <StackPanel x:Name="PanPostContent" Margin="18,16,14,14">
+                                    <ContentControl x:Name="PostHeader" Focusable="False" />
+                                    <TextBox x:Name="TxtPostTitle" Margin="0,14,0,0" FontSize="17" FontWeight="Bold" />
+                                    <TextBlock x:Name="LabPostState" Margin="0,8,0,0" Style="{StaticResource Quiet}" Foreground="{DynamicResource Brush3}" />
+                                    <RichTextBox x:Name="TxtPostBody" Margin="-3,10,0,0" FontSize="14" />
+                                    <ContentControl x:Name="PostGroup" Margin="0,14,4,0" HorizontalContentAlignment="Stretch" Focusable="False" />
+                                    <ContentControl x:Name="PostLike" Margin="-8,12,0,0" HorizontalAlignment="Left" Focusable="False" />
+                                    <Border Margin="0,10,4,0" Height="1" Background="{DynamicResource Brush6}" />
+                                    <TextBlock x:Name="LabComments" Style="{StaticResource Section}" Margin="0,14,0,4" />
+                                    <controls:Fold x:Name="FoldNoComments">
+                                        <TextBlock x:Name="LabNoComments" Margin="0,8,0,0" Style="{StaticResource Quiet}" Text="{loc:Text Forum.NoComments}" />
+                                    </controls:Fold>
+                                    <StackPanel x:Name="ListComments" />
+                                    <controls:Fold x:Name="FoldMoreComments">
+                                        <Grid Margin="0,12,0,0" HorizontalAlignment="Center">
+                                            <Button x:Name="BtnMoreComments" Style="{StaticResource PclTextButton}" Content="{loc:Text Forum.MoreComments}"
+                                                    Click="BtnMoreComments_Click" />
+                                            <Control x:Name="SpinMoreComments" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"
+                                                     Visibility="Collapsed" Style="{StaticResource PclSpinner}" />
+                                        </Grid>
+                                    </controls:Fold>
+                                </StackPanel>
+                            </Grid>
+                        </ScrollViewer>
+                    </DockPanel>
+
+                    <!-- ======================== New post ======================== -->
+                    <DockPanel x:Name="PanNew" Visibility="Collapsed">
+                        <Border DockPanel.Dock="Top" Padding="10,9,8,9" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush6}">
+                            <DockPanel>
+                                <Button x:Name="BtnNewBack" Style="{StaticResource IconButton}" ToolTip="{loc:Text App.Back}" Click="BtnBack_Click">
+                                    <Path Style="{StaticResource Glyph}" Data="M10,3 L5,8 L10,13" />
+                                </Button>
+                                <TextBlock Margin="4,0,0,0" VerticalAlignment="Center" Style="{StaticResource PaneTitle}" Text="{loc:Text Forum.New}" />
+                            </DockPanel>
+                        </Border>
+                        <DockPanel DockPanel.Dock="Bottom" Margin="18,10,18,16">
+                            <Button x:Name="BtnPublish" DockPanel.Dock="Right" Height="32" MinWidth="96" FontWeight="Bold"
+                                    Style="{StaticResource PclButtonHighlight}" AutomationProperties.Name="{loc:Text Forum.Publish}" Click="BtnPublish_Click">
+                                <Grid>
+                                    <TextBlock x:Name="LabPublish" Text="{loc:Text Forum.Publish}" />
+                                    <Control x:Name="SpinPublish" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"
+                                             Visibility="Collapsed" Style="{StaticResource PclSpinner}" />
+                                </Grid>
+                            </Button>
+                            <TextBlock x:Name="LabLength" DockPanel.Dock="Right" Margin="12,0,12,0" VerticalAlignment="Center" Style="{StaticResource Quiet}" />
+                            <TextBlock x:Name="LabNewProblem" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource BrushRed}" />
+                        </DockPanel>
+                        <Grid DockPanel.Dock="Top" Margin="18,16,18,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="126" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="CmbBoard" Height="32" Style="{StaticResource PclComboBox}"
+                                      SelectionChanged="CmbBoard_SelectionChanged" />
+                            <TextBox x:Name="TxtTitle" Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource PclTextBox}" Tag="{loc:Text Forum.TitleHint}"
+                                     TextChanged="NewPost_TextChanged" />
+                        </Grid>
+                        <controls:Fold x:Name="FoldGroup" DockPanel.Dock="Top" IsOpen="False">
+                            <DockPanel Margin="18,0,18,10">
+                                <TextBlock Width="126" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource Brush1}" Text="{loc:Text Forum.Group}" />
+                                <ComboBox x:Name="CmbGroup" Margin="8,0,0,0" Height="32" Style="{StaticResource PclComboBox}"
+                                          AutomationProperties.Name="{loc:Text Forum.Group}" SelectionChanged="CmbGroup_SelectionChanged" />
+                            </DockPanel>
+                        </controls:Fold>
+                        <controls:Fold x:Name="FoldGroupCard" DockPanel.Dock="Top" IsOpen="False">
+                            <ContentControl x:Name="NewGroup" Margin="18,0,18,10" HorizontalContentAlignment="Stretch" Focusable="False" />
+                        </controls:Fold>
+                        <controls:RichEditor x:Name="TxtBody" Margin="18,0,18,0" Changed="TxtBody_Changed" />
+                    </DockPanel>
+                </Grid>
+            </HeaderedContentControl>
+        </Grid>
+    </Grid>
+</UserControl>

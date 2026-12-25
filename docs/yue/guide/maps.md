@@ -1,14 +1,14 @@
 # 地圖
 
-**地圖** 標籤頁提供 CurseForge 地圖嘅瀏覽與下載，並可導入本機已有啲地圖。導入時，Campfire 會識別地圖嘅遊戲版本，將其置入本機可以開啟佢嘅版本；導入完成後就可以創建房間，與好友共同遊玩。
+**地圖** 位於 **工具** 頁，提供 CurseForge 地圖嘅瀏覽與下載，並可導入本機已有啲地圖。導入時，Campfire 會識別地圖嘅遊戲版本，將其置入本機可以開啟佢嘅版本；導入完成後就可以創建房間，與好友共同遊玩。
 
 ## 瀏覽在線地圖
 
 <p align="center">
-  <img src="../../images/screenshot-maps.png" width="640" alt="地圖標籤頁" />
+  <img src="../../images/screenshot-maps.png" width="640" alt="地圖頁面" />
 </p>
 
-標籤頁中列出 CurseForge 上嘅 Java 版地圖，支持：
+頁面中列出 CurseForge 上嘅 Java 版地圖，支持：
 
 - 按名稱檢索；
 - 按分類篩選，包括冒險、建築、小遊戲、跑酷、解謎、生存與模組地圖；
@@ -37,7 +37,7 @@
 
 ## 導入地圖
 
-喺 **地圖** 標籤頁嘅 **本地地圖** 中按 **導入地圖**，或將地圖文件直接拖入 Campfire 窗口。
+喺 **工具 › 地圖** 嘅 **本地地圖** 中按 **導入地圖**，或將地圖文件直接拖入 Campfire 窗口。
 
 <p align="center">
   <img src="../../images/screenshot-import.png" width="640" alt="導入地圖" />

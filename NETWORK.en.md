@@ -17,7 +17,7 @@ The following principles are enforced in code and held as lasting design constra
 
    Mod sync writes mod files into the mods folder of the version you choose. The game loads these files, not Campfire, and they are written only after you confirm; see [Mod sync](#mod-sync).
 3. **No administrator rights.** Campfire runs as a standard user. It installs no driver, creates no virtual network adapter and writes nothing to system folders.
-4. **Accounts are left untouched.** Campfire never reads, stores or uploads login credentials.
+4. **Game accounts and Campfire accounts are separate.** Campfire never reads game login credentials. Registering a Campfire account is voluntary, and multiplayer works as a guest.
 5. **Launcher repair is entirely offline.** It modifies files on your computer only, and adds no network behavior to the launcher.
 6. **Builds from source never contact the Campfire service.** The service address is written into official builds only. A self-built Campfire has no update check, notices, usage statistics, lobby, online maps, CurseForge mod lookup, relay list updates, feedback or node submission; multiplayer with invite codes is unaffected.
 
@@ -27,15 +27,19 @@ The following principles are enforced in code and held as lasting design constra
 | --- | --- | --- | --- |
 | Update and notice check | Campfire service | At startup, then every few hours | Yes, in Settings › General |
 | Downloading an update | HTTPS addresses provided by the Campfire service | When a new version is available | Together with the update check |
-| Usage statistics | Campfire service | At most once a day, with consent | Off until consent is given, and can be withdrawn at any time |
+| Usage statistics | Campfire service | At most once a day, after the agreement is accepted | On by default when accepting the agreement; can be cleared there and turned off at any time |
+| Campfire account | Campfire service | When registering, signing in, recovering or managing an account, and when checking the sign-in state | Guest mode is available |
+| Human verification | Cloudflare Turnstile | When registering an account or recovering a password by email | Not contacted in guest mode |
+| Friends and chat | Campfire service | Connected while signed in | On by default; ends on sign-out. What friends see can be chosen in the friend settings |
+| Forum | Campfire service | When browsing or posting while signed in | Not contacted unless used |
 | Lobby | Campfire service | When browsing the lobby or listing a room | Not contacted unless used |
 | Online maps | Campfire service, CurseForge file servers | When browsing or downloading maps | Not contacted unless used |
 | Suggestions and feedback | Campfire service | Only when **Submit** is selected | Not contacted unless used |
 | Node submission | The node entered, Campfire service | Only when **Test and submit** is selected | Not contacted unless used |
-| Multiplayer component download | Gitee, GitHub and two GitHub download accelerators | On first use of multiplayer | Not downloaded unless multiplayer is used |
+| Multiplayer component download | Gitee, GitHub and two GitHub download accelerators | On first use of multiplayer on ARM64 and 32-bit systems | x86_64 systems use the included component and download nothing |
 | Multiplayer | Network nodes and the other players in the room | While a room is open | Nodes, relays and IP hiding are configurable |
-| Relay server latency test | The enabled built-in network nodes | Once the multiplayer component is downloaded: after start and every half hour thereafter; when the multiplayer settings are opened or a test is requested | Never performed if multiplayer is not used |
-| Relay server list | Campfire service | Once the multiplayer component is downloaded, together with the latency test, at most every 6 hours | Never fetched if multiplayer is not used |
+| Relay server latency test | The enabled built-in network nodes | Once the multiplayer component is installed: after start and every half hour thereafter; when the multiplayer settings are opened or a test is requested | Never performed if multiplayer is not used |
+| Relay server list | Campfire service | Once the multiplayer component is installed, together with the latency test, at most every 6 hours | Never fetched if multiplayer is not used |
 | Skin faces | Mojang's official services | When a room has premium players | Yes, in Multiplayer settings › Privacy |
 | Mod sync | Modrinth, the Campfire service, CurseForge file servers and the host of the room | When a sync is started on the Mod Sync page | Not contacted unless used; the host can stop mod sync and mod downloads at any time |
 | Voice chat | Modrinth and the other players in the room | When the host turns on voice chat, or a player installs the voice chat mod | Off by default; the host can turn it off on the room page at any time |
@@ -71,13 +75,57 @@ Even if the server or a download mirror were controlled by someone else, it coul
 
 ### Usage statistics
 
-Sent only with consent, at most once a day, and limited to:
+Sent at most once a day, and only after you accept the user agreement and while **Send anonymous usage statistics** is on. The option is on by default when you first accept the agreement, and you can clear it before accepting. The content is limited to:
 
 - a randomly generated statistics ID, unrelated to the multiplayer device ID and resettable at any time;
 - the software version, Windows version and architecture, .NET Framework version and interface language;
 - usage counts for each feature, such as creating and joining rooms.
 
 Reports contain no IP address, game account or UUID, player name, room or invite code, file path, hardware serial number or network adapter address. The server infers a rough country and province from the connection and does not retain the IP address. The exact content of the next report is shown under **Settings › General › View what is sent**.
+
+### Campfire account
+
+Sign in with an account ID or a linked email, and a password. The nickname and avatar are public. The account ID is not shown to other players, but anyone who knows it can use it to find you and send a friend request. Account IDs and nicknames are checked against a list of prohibited words. Account requests are sent over HTTPS, and the sign-in session is stored encrypted on the device.
+
+**Linking an email** is optional. The server stores it encrypted and uses it only for sign-in, password recovery and security notices, which are delivered by Brevo or Resend. Codes are valid for 10 minutes.
+
+**A forgotten password** can be replaced in two ways:
+
+- With a linked email: a code sent to it sets a new password. The response to a code request is the same whether or not the email is linked to an account.
+- On a device that is still signed in: request a reset there, wait 24 hours, then set a new password within the next 7 days. During the wait, any signed-in device can cancel the request, and signing in with the password cancels it as well.
+
+With neither of these, the account cannot be recovered.
+
+**Human verification** is provided by Cloudflare Turnstile and shown in a dialog inside the app. The dialog loads only Cloudflare's verification component; Cloudflare can see connection details such as your IP address. The Windows app displays it with the system's WebView2 Runtime and links to Microsoft's download page when the runtime is missing.
+
+Registration, sign-in and recovery create security events with the time, result, IP address, region, device model, a digest of the random installation ID, and system and app versions. Events are kept for 90 days. Full IP addresses are stored encrypted for 30 days by default and up to 90 days, and administrator access to them is logged. These records serve to detect bulk registration and unusual sign-ins and to handle abuse, and are separate from the optional usage statistics.
+
+Signed-in devices are listed under account management, where other devices can be signed out. If you are notified of a change of sign-in region, check the devices and sign-in times.
+
+**Deleting an account** takes the password and is requested under account management. The account is deleted 7 days later; until then you can keep using it or cancel the request. The profile, email, friends and chats are then deleted permanently and cannot be restored, including your friends' copies of the chats. Groups you own pass to another member, or are disbanded if there is none. Messages you sent to groups lose your nickname and stay visible to their members for up to 90 days. Security events and group reports are kept for their stated periods.
+
+### Friends and chat
+
+While you are signed in, Campfire keeps one encrypted connection to the service to deliver messages and friend status. Without signing in, the connection is never made.
+
+- **What friends can see**: whether you are online, your game version and the name of your room, never the invite code. The friend settings can limit this to your online status or hide it entirely.
+- **Chat history**: kept on the server and deleted after 90 days, which lets every device of yours show it. It is encrypted in transit, but not end to end. Messages consist of text and built-in stickers; pictures and files are not supported.
+- **Chat history on your device**: your friend and group lists, pictures and the chats you have opened are saved on the device, so you can read them without a connection. The Windows app encrypts them. The Android app keeps them in its private storage, outside system backups. They are not deleted automatically. They stay after you sign out and appear again when you sign in to the same account. You can clear them in the friend settings. Friends and group members may also keep their chats with you on their devices.
+- **Groups**: every member can see the name, picture, members and messages of a group. Invited friends see its name, picture and size. New members do not see messages sent before they joined. Messages you sent stay visible to the others after you leave, and disbanding a group deletes everything at once.
+- **The official group**: every account joins it automatically. Only its owner and admins can send messages. Other members see only the owner, the admins and themselves in its member list, while the owner and admins can view the members. Reactions are recorded by account.
+- **Group reports**: reporting a group sends the reason, your details, the group name and the last 30 messages you can see. Only the Campfire administrators can open a report, and each view is logged. Reports are kept for 90 days, even if the group is disbanded.
+- **Room invites**: an invite a host sends to a group contains the invite code, which lets the members join. Campfire never sends one on its own.
+- **Word filter**: messages, request notes, group names and room names are compared with a word list on the server. A message with a prohibited word is neither delivered nor stored.
+- **Deletion**: removing a friend or clearing a chat deletes your copy at once. The other person's copy is not affected.
+- **Blocklist**: a blocked user can no longer message you or see your status.
+
+### Forum
+
+The forum can be read while signed in and shares the encrypted connection of the friends feature.
+
+- **Visibility**: posts and comments, with your nickname and picture, are visible to every signed-in user. A post with a group attached also shows the name, picture, number and size of that group.
+- **Review**: content goes through the word filter and may be reviewed manually or automatically. Content that breaks the rules is removed and deleted after a period.
+- **Deletion**: you can delete your own posts and comments at any time, and they are deleted together with your account. A copy of reported content is kept for a period.
 
 ### Lobby
 
@@ -121,7 +169,7 @@ The server infers the approximate country and province from the connection. The 
 
 ### Multiplayer component
 
-Multiplayer is built on the open-source network component EasyTier 2.6.4. On first use, Campfire probes the following addresses and downloads from the fastest:
+Multiplayer is built on the open-source network component EasyTier 2.6.4. The x86_64 component is included in Campfire.exe and unpacked locally on first use, with no download. On ARM64 and 32-bit systems, Campfire probes the following addresses on first use and downloads from the fastest:
 
 - `gitee.com` and `github.com`: the official release pages;
 - `ghfast.top` and `gh-proxy.com`: GitHub download accelerators.
@@ -148,6 +196,10 @@ Other players in a room can see your player name, your device ID and whether you
 With the **allowlist** turned on, the host's room turns away devices and in-game player names that are not on it. The allowlist is kept only in the host's data folder and is never uploaded.
 
 As a host with mod sync allowed, players in the room can also see your game version, mod loader, and the file name, name, version, SHA-1 and CurseForge fingerprint of each mod in your mods folder. Mod sync is set by **Let players sync my mods** in the multiplayer settings and can be switched on the room page at any time, taking effect at once.
+
+### Bedrock rooms
+
+Bedrock rooms use the same networking component and nodes. Campfire talks only to the Bedrock game on this computer: it exchanges information about LAN worlds over the local UDP port 7551, or port 19132 with earlier game versions, and then forwards the game traffic. The host opens the room service and one UDP port to the room, and the game traffic travels between the two sides through that port. The game encrypts its own traffic; Campfire does not read it, nor does it read any Microsoft account.
 
 ### Skin faces
 
@@ -194,6 +246,9 @@ The Android app follows the principles above and identifies itself as `Campfire-
 | --- | --- | --- | --- |
 | Notices | Campfire service | At startup, then every 6 hours | Turn off **Receive notices** in settings |
 | Update check | Campfire service | At startup, or when you tap **Check for updates** in settings | Off by default |
+| Campfire account | Campfire service | When registering, signing in, recovering or managing an account, and when checking the sign-in state | Guest mode is available |
+| Human verification | Cloudflare Turnstile | When registering an account or recovering a password by email | Not contacted in guest mode |
+| Friends and chat | Campfire service | Connected while signed in | On by default; ends on sign-out. The Android app stays connected only while it is in use, a room is open or **Instant messages** is on, and otherwise checks for new messages from time to time |
 | Lobby | Campfire service | When browsing the lobby, joining or reporting a room, and while a room is listed | Not contacted unless used; a listed room leaves the lobby when it closes |
 | Usage statistics | Campfire service | At most once a day after you agree | Off by default; can be turned off at any time in App settings |
 | Skin faces | Mojang service | When a premium player is in the room | Can be turned off under Settings › Privacy |
@@ -227,8 +282,9 @@ Even if one party were controlled by someone else, the consequences are clearly 
 ## Privacy options
 
 - **Launcher repair only**: the repair itself is offline; **Check for updates and notices at startup** can also be turned off under **Settings › General**.
-- **No usage statistics**: decline when asked, or turn off **Send anonymous usage statistics** under **Settings › General**.
+- **No usage statistics**: clear the option before accepting the agreement, or turn off **Send anonymous usage statistics** under **Settings › General**. The Android version asks separately and sends nothing by default.
 - **Greater privacy in multiplayer**: in the multiplayer settings, enable **Hide my IP address**, disable **Show skin faces of premium players** and **Show the program version to other players**, disable **Let players sync my mods** when hosting, or rely solely on your own nodes.
+- **Hiding your status from friends**: choose **Nothing, I appear offline** in the friend settings.
 - **No contact with the Campfire service at all**: [build from source](README.en.md#building-from-source).
 
 ## Check it yourself
@@ -240,8 +296,12 @@ Even if one party were controlled by someone else, the consequences are clearly 
 | Signature and version checks for updates | `Verify` in `src/Campfire/Online/Updater.cs` |
 | Required updates apply only to correctly signed files | `OfferUpdateAsync` in `src/Campfire/Online/OnlineFlow.cs` |
 | Statistics content and the consent check | `src/Campfire/Online/Telemetry.cs` |
+| Account requests and the stored session | `src/Campfire/Online/AccountService.cs` |
+| The human verification dialog | `src/Campfire/Pages/CaptchaWindow.xaml.cs` |
+| Forum requests and content | `src/Campfire/Online/Forum.cs` |
 | Fixed hashes and download addresses of the multiplayer component | `src/Campfire/Link/Runtime/EasyTierPackage.cs` |
 | Configuration of the multiplayer component | `src/Campfire/Link/Runtime/EasyTierConfig.cs` |
+| Local traffic and forwarding of Bedrock rooms | `src/Campfire/Link/Bedrock` |
 | Built-in public nodes | `src/Campfire/Link/PublicNodes.cs` |
 | Fetching and checking the relay server list | `RefreshListAsync` and `ParseList` in `src/Campfire/Link/PublicNodes.cs` |
 | Fields sent by feedback and node submission | `src/Campfire/Online/Submissions.cs` |
@@ -255,10 +315,11 @@ Even if one party were controlled by someone else, the consequences are clearly 
 | The in-game Java component | `src/java-agent/src` |
 | Android: service address, updates and notices | `src/android/app/src/main/java/top/mccampfire/app/data/UpdateChecker.kt`, `Notices.kt` |
 | Android: lobby | `src/android/core/src/main/kotlin/top/mccampfire/core/lobby/LobbyClient.kt` |
+| Android: local traffic and forwarding of Bedrock rooms | `src/android/core/src/main/kotlin/top/mccampfire/core/link/bedrock` |
 | Android: voice mod download | `src/android/app/src/main/java/top/mccampfire/app/game/VoiceMod.kt` |
 | Android: hash check of the multiplayer component | `src/android/easytier/build.gradle.kts` |
 | Android: usage statistics | `src/android/app/src/main/java/top/mccampfire/app/data/Telemetry.kt` |
 | Android: lobby listing | `src/android/app/src/main/java/top/mccampfire/app/lobby/LobbyPublisher.kt` |
 | Android: skin faces | `src/android/app/src/main/java/top/mccampfire/app/link/PlayerHeads.kt` |
 
-Should Campfire behave differently from this document, or should you discover a security issue, please report it in [Issues](https://github.com/Xocio/Campfire/issues).
+Should Campfire behave differently from this document, or should you discover a security issue, please report it in [Issues](https://github.com/Nagikun0/Campfire/issues).

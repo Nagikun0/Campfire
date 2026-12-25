@@ -34,7 +34,7 @@
                     <TextBlock Margin="0,2,0,0" FontSize="12" Foreground="{DynamicResource BrushGray4}" Text="{Binding Detail}"
                                TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <Button Grid.Column="1" Margin="12,0,0,0" MinWidth="76" VerticalAlignment="Center" Style="{StaticResource PclButton}"
+                <Button x:Name="BtnUpdate" Grid.Column="1" Margin="12,0,0,0" MinWidth="76" VerticalAlignment="Center" Style="{StaticResource PclButton}"
                         Content="{Binding Action}" IsEnabled="{Binding CanApply}" Tag="{Binding}" Click="BtnUpdateOne_Click" />
             </Grid>
         </DataTemplate>
@@ -80,7 +80,7 @@
                     </HeaderedContentControl>
 
                     <HeaderedContentControl x:Name="CardIssues" Margin="0,15,0,0" Header="{loc:Text ModCheck.Issues}" Style="{StaticResource PclCard}">
-                        <StackPanel>
+                        <StackPanel x:Name="PanIssues">
                             <ContentControl x:Name="HintIssues" Style="{StaticResource PclHint}">
                                 <TextBlock x:Name="LabIssues" TextWrapping="Wrap" />
                             </ContentControl>
@@ -90,11 +90,13 @@
 
                     <HeaderedContentControl x:Name="CardUpdates" Margin="0,15,0,0" Header="{loc:Text ModCheck.Updates}" Style="{StaticResource PclCard}"
                                             Visibility="Collapsed">
-                        <StackPanel>
+                        <StackPanel x:Name="PanUpdates">
                             <TextBlock x:Name="LabUpdates" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource BrushGray4}" />
                             <ItemsControl x:Name="ListUpdates" Margin="0,6,0,0" Focusable="False" ItemTemplate="{StaticResource UpdateTemplate}" />
-                            <Button x:Name="BtnUpdateAll" Margin="0,10,0,0" HorizontalAlignment="Left" Height="32" MinWidth="120"
-                                    Style="{StaticResource PclButtonHighlight}" Content="{loc:Text ModCheck.UpdateAll}" Click="BtnUpdateAll_Click" />
+                            <Grid x:Name="PanUpdateAll" Margin="0,10,0,0">
+                                <Button x:Name="BtnUpdateAll" HorizontalAlignment="Left" Height="32" MinWidth="120"
+                                        Style="{StaticResource PclButtonHighlight}" Content="{loc:Text ModCheck.UpdateAll}" Click="BtnUpdateAll_Click" />
+                            </Grid>
                         </StackPanel>
                     </HeaderedContentControl>
                 </StackPanel>

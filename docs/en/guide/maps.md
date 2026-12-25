@@ -1,14 +1,14 @@
 # Maps
 
-The **Maps** tab offers browsing and downloading of CurseForge maps, as well as importing maps already on your computer. On import, Campfire identifies the map's game version and places it into an installed version that can open it; a room can then be created to play it with friends.
+The **Maps** page, found under **Tools**, offers browsing and downloading of CurseForge maps, as well as importing maps already on your computer. On import, Campfire identifies the map's game version and places it into an installed version that can open it; a room can then be created to play it with friends.
 
 ## Browsing online maps
 
 <p align="center">
-  <img src="../../images/en/screenshot-maps.png" width="640" alt="Maps tab" />
+  <img src="../../images/en/screenshot-maps.png" width="640" alt="Maps page" />
 </p>
 
-The tab lists Java Edition maps from CurseForge and supports:
+The page lists Java Edition maps from CurseForge and supports:
 
 - searching by name;
 - filtering by category, including Adventure, Creation, Game Map, Parkour, Puzzle, Survival and Modded World;
@@ -37,7 +37,7 @@ Some authors permit downloads only on the CurseForge website. The details page t
 
 ## Importing a map
 
-Choose **Import Map** under **Local Maps** on the **Maps** tab, or drag a map file into the Campfire window.
+Choose **Import Map** under **Local Maps** on the **Tools › Maps** page, or drag a map file into the Campfire window.
 
 <p align="center">
   <img src="../../images/en/screenshot-import.png" width="640" alt="Import Map" />

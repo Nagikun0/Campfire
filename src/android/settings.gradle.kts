@@ -26,11 +26,11 @@ dependencyResolutionManagement {
 
 rootProject.name = "Campfire"
 
-// ZeroUI is a clone of https://github.com/Xocio/ZeroUI at the commit in zeroui-commit.txt.
+// ZeroUI is a clone of https://github.com/Nagikun0/ZeroUI at the commit in zeroui-commit.txt.
 if (!file("zeroui/settings.gradle.kts").isFile) {
     val commit = file("zeroui-commit.txt").readText().trim()
     throw GradleException(
-        "ZeroUI is missing. Run: git clone https://github.com/Xocio/ZeroUI.git zeroui && git -C zeroui checkout $commit",
+        "ZeroUI is missing. Run: git clone https://github.com/Nagikun0/ZeroUI.git zeroui && git -C zeroui checkout $commit",
     )
 }
 

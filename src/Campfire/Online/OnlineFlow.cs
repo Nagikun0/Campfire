@@ -17,11 +17,11 @@ namespace Campfire.Online
 
     /// <summary>
     /// What happens online while Campfire runs: checking for updates and notices at startup and then every few
-    /// hours, asking once whether statistics may be sent, and sending them once a day.
+    /// hours, asking once to accept the agreement, and sending statistics once a day when they are allowed.
     /// </summary>
     internal sealed class OnlineFlow
     {
-        private const string ReleasesUrl = "https://github.com/Xocio/Campfire/releases/latest";
+        private const string ReleasesUrl = "https://github.com/Nagikun0/Campfire/releases/latest";
 
         /// <summary>Share page of the domestic download folder.</summary>
         private const string DomesticUrl = "https://pan.quark.cn/s/d8254db20c2d";
@@ -70,8 +70,8 @@ namespace Campfire.Online
             await _whenTourDone();
             if (OnlineService.CheckEnabled)
                 await CheckAsync(manual: false);
-            if (Telemetry.Consent == null)
-                await AskConsentAsync();
+            if (!Agreement.IsAccepted && !await AskAgreementAsync())
+                return;
             await Telemetry.SendIfDueAsync();
 
             while (true)
@@ -236,31 +236,31 @@ namespace Campfire.Online
             Notices.MarkSeen(notice);
         }
 
-        // ======================== Statistics ========================
+        // ======================== Agreement ========================
 
-        private async Task AskConsentAsync()
+        /// <summary>Shows the agreement with the choice about statistics below it; declining closes Campfire.</summary>
+        private async Task<bool> AskAgreementAsync()
         {
-            while (true)
+            var request = new DialogRequest
             {
-                var choice = await _host.ShowDialogAsync(new DialogRequest
-                {
-                    Title = Text.Get("Stats.AskTitle"),
-                    Message = Text.Get("Stats.AskMessage"),
-                    Detail = Text.Get("Stats.AskDetail"),
-                    PrimaryText = Text.Get("Stats.Allow"),
-                    SecondaryText = Text.Get("Stats.Deny"),
-                    LinkText = Text.Get("Stats.Privacy"),
-                    LinkCloses = true,
-                });
-                // Reading the privacy notice comes back to the question.
-                if (choice == DialogChoice.Link)
-                {
-                    await ShowPrivacyAsync(_host);
-                    continue;
-                }
-                Telemetry.Consent = choice == DialogChoice.Primary;
-                return;
+                Title = Text.Get("Agreement.Title"),
+                Documents = Agreement.Documents,
+                CheckText = Text.Get("Agreement.Stats"),
+                // An answer given earlier is kept.
+                IsChecked = Telemetry.Consent ?? true,
+                Detail = Text.Get("Agreement.StatsNote"),
+                PrimaryText = Text.Get("Agreement.Accept"),
+                SecondaryText = Text.Get("Agreement.Decline"),
+                CanDismiss = false,
+            };
+            if (await _host.ShowDialogAsync(request) != DialogChoice.Primary)
+            {
+                _exit(null);
+                return false;
             }
+            Telemetry.Consent = request.IsChecked;
+            Agreement.Accept();
+            return true;
         }
 
         /// <summary>What is sent and kept, shown inside Campfire.</summary>

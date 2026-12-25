@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Campfire.Controls;
@@ -19,6 +20,7 @@ using Campfire.Link.Minecraft;
 using Campfire.Link.Room;
 using Campfire.Link.Runtime;
 using Campfire.Localization;
+using Campfire.Online;
 
 namespace Campfire.Pages
 {
@@ -43,7 +45,11 @@ namespace Campfire.Pages
         private LinkStage _lastStage;
         private string _playersSignature;
         private bool _enteringCode;
+        private bool _choosingEdition;
         private bool _open;
+
+        /// <summary>Whether the port is typed in by hand in place of the button that offers it.</summary>
+        private bool _portOpen;
         private bool _preparing;
         private bool? _hasIPv6;
 
@@ -70,6 +76,7 @@ namespace Campfire.Pages
 
         // What to repeat when the user chooses "Retry".
         private LinkRole _lastRole;
+        private GameEdition _lastEdition;
         private RoomCode _lastCode;
         private int? _lastManualPort;
 
@@ -127,7 +134,7 @@ namespace Campfire.Pages
         public event EventHandler StatusChanged;
 
         /// <summary>
-        /// Raised when the page has nothing left to show: the room ended, or the user left the invite code entry.
+        /// Raised when the page has nothing left to show: the room ended, or the user left the edition choice or the invite code entry.
         /// The window then goes back to where the page was opened from.
         /// </summary>
         public event EventHandler Left;
@@ -158,6 +165,11 @@ namespace Campfire.Pages
         internal LinkStage Stage => _session.Stage;
 
         internal LinkRole Role => _session.Role;
+
+        internal GameEdition Edition => _session.Edition;
+
+        /// <summary>The world name of a Bedrock room.</summary>
+        internal string BedrockWorldName => string.IsNullOrEmpty(_session.BedrockWorld?.Name) ? "—" : _session.BedrockWorld.Name;
 
         internal int PlayerCount => _session.Players.Count;
 
@@ -262,25 +274,47 @@ namespace Campfire.Pages
             _session.Stop();
         }
 
+        /// <summary>Shows the choice of the edition for a new room, or the room already active.</summary>
+        internal void ShowCreate()
+        {
+            if (_session.IsActive)
+                return;
+            _enteringCode = false;
+            _choosingEdition = true;
+            Render();
+        }
+
+        private async void TileJava_Click(object sender, RoutedEventArgs e)
+        {
+            await CreateAsync(GameEdition.Java);
+        }
+
+        private async void TileBedrock_Click(object sender, RoutedEventArgs e)
+        {
+            await CreateAsync(GameEdition.Bedrock);
+        }
+
         /// <summary>
         /// Starts opening a room, reusing the invite code of an earlier one when <paramref name="code"/> is given.
         /// Returns whether the page has something to show: the new room, or the one already active.
         /// </summary>
         /// <param name="replace">Whether an active room is ended first instead of being shown.</param>
-        internal async Task<bool> CreateAsync(RoomCode code = null, bool replace = false)
+        internal async Task<bool> CreateAsync(GameEdition edition, RoomCode code = null, bool replace = false)
         {
             if (_session.IsActive && !replace)
                 return true;
-            if (_preparing || !await PrepareAsync())
+            if (_preparing || !await PrepareAsync(edition == GameEdition.Java))
                 return false;
             if (replace)
                 StopForSwitch();
             _enteringCode = false;
+            _choosingEdition = false;
             _lastRole = LinkRole.Host;
+            _lastEdition = edition;
             _lastManualPort = null;
             _lastHostCode = code;
             ResetManualPort();
-            _session.StartHost(null, code);
+            _session.StartHost(edition, null, code);
             return true;
         }
 
@@ -289,6 +323,7 @@ namespace Campfire.Pages
         {
             if (_session.IsActive)
                 return;
+            _choosingEdition = false;
             _enteringCode = true;
 
             // A code copied from a chat is filled in right away.
@@ -314,7 +349,7 @@ namespace Campfire.Pages
         {
             if (_session.IsActive && !replace)
                 return true;
-            if (_preparing || !await PrepareAsync())
+            if (_preparing || !await PrepareAsync(true))
                 return false;
             if (replace)
                 StopForSwitch();
@@ -324,21 +359,22 @@ namespace Campfire.Pages
             return true;
         }
 
-        /// <summary>The page was closed by the user; a half-typed invite code is not kept open.</summary>
+        /// <summary>The page was closed by the user; the edition choice and a half-typed invite code are not kept open.</summary>
         internal void Dismiss()
         {
             if (_session.Stage == LinkStage.Idle)
-                _enteringCode = false;
-            _open = _session.Stage != LinkStage.Idle || _enteringCode;
+                _enteringCode = _choosingEdition = false;
+            _open = _session.Stage != LinkStage.Idle || _enteringCode || _choosingEdition;
         }
 
         /// <summary>The questions asked before entering any room. Returns whether to go on.</summary>
-        private async Task<bool> PrepareAsync()
+        /// <param name="checkGameName">Whether the player name of the running Java game is checked as well.</param>
+        private async Task<bool> PrepareAsync(bool checkGameName)
         {
             _preparing = true;
             try
             {
-                return await RequirePlayerNameAsync() && await CheckGameNameAsync();
+                return await RequirePlayerNameAsync() && (!checkGameName || await CheckGameNameAsync());
             }
             finally
             {
@@ -354,7 +390,7 @@ namespace Campfire.Pages
             Render();
         }
 
-        /// <summary>Checks the player name in the background.</summary>
+        /// <summary>Checks the typed player name in the background.</summary>
         private static void WarmUpNameCheck()
         {
             _ = LobbyClient.IsNameAllowedAsync(LinkSettings.PlayerName);
@@ -379,6 +415,8 @@ namespace Campfire.Pages
                     // Without a room the page keeps its last look while the window leaves it.
                     if (_enteringCode)
                         panel = PanJoin;
+                    else if (_choosingEdition)
+                        panel = PanCreate;
                     break;
                 case LinkStage.Working:
                     RenderWorking();
@@ -415,7 +453,7 @@ namespace Campfire.Pages
             StatusChanged?.Invoke(this, EventArgs.Empty);
 
             bool wasOpen = _open;
-            _open = _session.Stage != LinkStage.Idle || _enteringCode;
+            _open = _session.Stage != LinkStage.Idle || _enteringCode || _choosingEdition;
             if (wasOpen && !_open)
                 Left?.Invoke(this, EventArgs.Empty);
         }
@@ -435,23 +473,43 @@ namespace Campfire.Pages
             }
 
             foreach (var row in _stepRows)
-            {
-                row.State = _session.GetStepState(row.Step);
-                row.Title = StepTitle(row.Step);
-                row.Detail = StepDetail(row.Step, row.State);
-            }
+                RenderStep(row);
 
+            // The bar keeps its last value while it closes.
             var download = _session.Download;
             bool downloading = download.HasValue && _session.GetStepState(LinkStep.Component) == StepState.Active;
-            BarDownload.Visibility = downloading ? Visibility.Visible : Visibility.Collapsed;
-            Motion.Progress(BarDownload, downloading ? download.Value.Fraction : 0);
+            if (downloading)
+                Motion.Progress(BarDownload, download.Value.Fraction);
+            LinkMotion.SetOpen(BarDownload, downloading);
 
-            Motion.Show(HintWorld, host && _session.GetStepState(LinkStep.World) == StepState.Active);
-            LabAutoLan.Visibility = _session.AutoLan == AutoLanState.Off ? Visibility.Collapsed : Visibility.Visible;
             if (_session.AutoLan != AutoLanState.Off)
-                LabAutoLan.Text = Text.Get("Link.AutoLan." + _session.AutoLan);
-            Motion.Show(HintSearch, !host && _session.GetStepState(LinkStep.FindHost) == StepState.Active
-                                    && _session.SearchTime.TotalSeconds >= 12);
+                LinkMotion.SetText(LabAutoLan, Text.Get("Link.AutoLan." + _session.AutoLan));
+            LinkMotion.SetOpen(LabAutoLan, _session.AutoLan != AutoLanState.Off);
+            bool bedrock = _session.Edition == GameEdition.Bedrock;
+            LinkMotion.SetText(LabWorldGuide, Text.Get(bedrock ? "Link.WorldGuideBedrock" : "Link.WorldGuide"));
+            // Only a Java world has a port to type in.
+            LinkMotion.SetOpen(BtnManualPort, !bedrock && !_portOpen);
+            LinkMotion.SetOpen(HintWorld, host && _session.GetStepState(LinkStep.World) == StepState.Active);
+            LinkMotion.SetOpen(HintSearch, !host && _session.GetStepState(LinkStep.FindHost) == StepState.Active
+                                           && _session.SearchTime.TotalSeconds >= 12);
+        }
+
+        /// <summary>Updates a step in place. Its line fades over with a new state; within a state it only counts on.</summary>
+        private void RenderStep(StepRow row)
+        {
+            var state = _session.GetStepState(row.Step);
+            void Apply()
+            {
+                row.State = state;
+                row.Title = StepTitle(row.Step);
+                row.Detail = StepDetail(row.Step, state);
+            }
+            if (state != row.State && ListSteps.ItemContainerGenerator.ContainerFromItem(row) is ContentPresenter line
+                && LinkMotion.CanPlay(line) && VisualTreeHelper.GetChildrenCount(line) > 0
+                && ListSteps.ItemTemplate.FindName("LabTitle", line) is TextBlock title && ListSteps.ItemTemplate.FindName("LabDetail", line) is TextBlock detail)
+                LinkMotion.Exchange(detail, () => LinkMotion.Exchange(title, Apply, false));
+            else
+                Apply();
         }
 
         private string StepTitle(LinkStep step)
@@ -461,7 +519,7 @@ namespace Campfire.Pages
                 case LinkStep.Component:
                     return Text.Get("Link.Step.Component");
                 case LinkStep.World:
-                    return Text.Get("Link.Step.World");
+                    return Text.Get(_session.Edition == GameEdition.Bedrock ? "Link.Step.WorldBedrock" : "Link.Step.World");
                 case LinkStep.Network:
                     return Text.Get(_session.Role == LinkRole.Host ? "Link.Step.CreateRoom" : "Link.Step.Network");
                 case LinkStep.FindHost:
@@ -480,6 +538,8 @@ namespace Campfire.Pages
                     return download.HasValue
                         ? Text.Format("Link.Step.Downloading", Megabytes(download.Value.Received), Megabytes(download.Value.Total))
                         : Text.Get("Link.Step.Checking");
+                case LinkStep.World when state == StepState.Done && _session.Edition == GameEdition.Bedrock:
+                    return BedrockWorldName.Length > 24 ? BedrockWorldName.Substring(0, 24) + "…" : BedrockWorldName;
                 case LinkStep.World when state == StepState.Done:
                     return Text.Format("Link.Step.WorldPort", _session.MinecraftPort);
                 case LinkStep.FindHost when state == StepState.Active:
@@ -493,13 +553,21 @@ namespace Campfire.Pages
 
         private void RenderHost()
         {
-            LabCode.Text = _session.Code?.Code;
-            BtnCopyCode.Content = Text.Get(IsRecent(_codeCopiedAt) ? "Link.Copied" : "Link.CopyCode");
-            LabHostTip.Text = Text.Get(_session.WaitingForWorld ? "Link.HostTipRestart" : _codeCopied ? "Link.HostTipCopied" : "Link.HostTip");
-            LabHostPort.Text = _session.MinecraftPort.ToString(CultureInfo.InvariantCulture);
-            LabHostLinks.Text = ConnectionsText;
-            LabHostNat.Text = LocalNatText;
-            Motion.Show(HintHostNodes, _session.ConnectedNodes == 0);
+            LinkMotion.SetText(LabCode, _session.Code?.Code);
+            LinkMotion.SetButton(BtnCopyCode, Text.Get(IsRecent(_codeCopiedAt) ? "Link.Copied" : "Link.CopyCode"));
+            bool bedrock = _session.Edition == GameEdition.Bedrock;
+            string bedrockVersion = _session.BedrockWorld?.Version;
+            LinkMotion.SetText(LabHostTip, bedrock && !string.IsNullOrEmpty(bedrockVersion)
+                ? Text.Format(_codeCopied ? "Link.HostTipBedrockCopied" : "Link.HostTipBedrock", bedrockVersion)
+                : bedrock ? Text.Get(_codeCopied ? "Link.HostTipBedrockSameCopied" : "Link.HostTipBedrockSame")
+                : Text.Get(_session.WaitingForWorld ? "Link.HostTipRestart" : _codeCopied ? "Link.HostTipCopied" : "Link.HostTip"));
+            LabHostWorldCaption.Text = Text.Get(bedrock ? "Link.World" : "Link.GamePort");
+            LinkMotion.SetText(LabHostWorld, bedrock ? BedrockWorldName : _session.MinecraftPort.ToString(CultureInfo.InvariantCulture));
+            LabHostWorld.ToolTip = bedrock ? BedrockWorldName : null;
+            RowBackup.Visibility = RowHostVoice.Visibility = RowModSync.Visibility = bedrock ? Visibility.Collapsed : Visibility.Visible;
+            LinkMotion.SetText(LabHostLinks, ConnectionsText);
+            LinkMotion.SetText(LabHostNat, LocalNatText);
+            LinkMotion.SetOpen(HintHostNodes, _session.ConnectedNodes == 0);
             RenderBackup();
             RenderFavorite();
             RenderLobby();
@@ -509,7 +577,7 @@ namespace Campfire.Pages
             RenderAllowlist();
             SetToolState(LabHostDiagnostics, DiagnosticsText());
 
-            CardHostPlayers.Header = Text.Format("Link.Players", _session.Players.Count);
+            LinkMotion.SetHeader(CardHostPlayers, Text.Format("Link.Players", _session.Players.Count));
             RenderPlayers(ListHostPlayers);
         }
 
@@ -525,9 +593,8 @@ namespace Campfire.Pages
         {
             var record = CurrentRecord();
             var button = _session.Role == LinkRole.Host ? BtnFavoriteHost : BtnFavoriteGuest;
-            button.IsEnabled = record != null;
-            button.Content = Text.Get(record != null && record.IsFavorite ? "Recent.Favorited" : "Recent.FavoriteRoom");
-            button.Style = (Style)FindResource(record != null && record.IsFavorite ? "PclButtonHighlight" : "PclButton");
+            bool favorite = record != null && record.IsFavorite;
+            LinkMotion.SetButton(button, Text.Get(favorite ? "Recent.Favorited" : "Recent.FavoriteRoom"), record != null, favorite ? "PclButtonHighlight" : "PclButton");
         }
 
         private void BtnFavorite_Click(object sender, RoutedEventArgs e)
@@ -586,15 +653,22 @@ namespace Campfire.Pages
 
         private void RenderGuest()
         {
-            LabGuestGuide.Text = Text.Get("Link.GuestGuide");
-            LabAddress.Text = AddressText();
-            BtnCopyAddress.Content = Text.Get(IsRecent(_addressCopiedAt) ? "Link.Copied" : "Link.CopyAddress");
+            bool bedrock = _session.Edition == GameEdition.Bedrock;
+            LinkMotion.SetText(LabGuestGuide, bedrock ? Text.Format("Link.GuestGuideBedrock", _session.BedrockEntryName) : Text.Get("Link.GuestGuide"));
+            PanGuestWorld.Visibility = bedrock ? Visibility.Visible : Visibility.Collapsed;
+            PanGuestAddress.Visibility = PanOfflineTip.Visibility = RowGuestVoice.Visibility = RowMods.Visibility
+                = bedrock ? Visibility.Collapsed : Visibility.Visible;
+            LinkMotion.SetText(LabGuestWorld, BedrockWorldName);
+            LabGuestWorld.ToolTip = BedrockWorldName;
+            LinkMotion.SetText(LabGuestVersion, string.IsNullOrEmpty(_session.BedrockWorld?.Version) ? "—" : _session.BedrockWorld.Version);
+            LinkMotion.SetText(LabAddress, AddressText());
+            LinkMotion.SetButton(BtnCopyAddress, Text.Get(IsRecent(_addressCopiedAt) ? "Link.Copied" : "Link.CopyAddress"));
 
             LabLatency.Text = LatencyText;
-            LabPath.Text = HostPathText;
-            LabGuestNat.Text = LocalNatText;
+            LinkMotion.SetText(LabPath, HostPathText);
+            LinkMotion.SetText(LabGuestNat, LocalNatText);
 
-            CardGuestPlayers.Header = Text.Format("Link.Players", _session.Players.Count);
+            LinkMotion.SetHeader(CardGuestPlayers, Text.Format("Link.Players", _session.Players.Count));
             RenderPlayers(ListGuestPlayers);
             RenderFavorite();
             RenderMods();
@@ -602,9 +676,11 @@ namespace Campfire.Pages
             SetToolState(LabGuestDiagnostics, DiagnosticsText());
 
             var room = _session.HostRoom;
-            CardGuest.Header = string.IsNullOrEmpty(room?.Name) ? Text.Get("Link.GuestReady") : Text.Format("Link.GuestReadyNamed", room.Name);
-            RunGuestNotice.Text = room?.Notice ?? "";
-            HintGuestNotice.Visibility = string.IsNullOrEmpty(room?.Notice) ? Visibility.Collapsed : Visibility.Visible;
+            LinkMotion.SetHeader(CardGuest, string.IsNullOrEmpty(room?.Name) ? Text.Get("Link.GuestReady") : Text.Format("Link.GuestReadyNamed", room.Name));
+            string notice = room?.Notice ?? "";
+            if (notice.Length > 0 && notice != RunGuestNotice.Text)
+                LinkMotion.Rewrite((TextBlock)RunGuestNotice.Parent, () => RunGuestNotice.Text = notice);
+            LinkMotion.SetOpen(HintGuestNotice, notice.Length > 0);
         }
 
         // ======================== Voice ========================
@@ -630,10 +706,11 @@ namespace Campfire.Pages
             var state = _session.Voice;
             SetToolState(LabHostVoice, state == HostVoiceState.Unavailable ? VoiceProblemText(_session.VoiceProblem) : Text.Get("Voice.Host." + state));
             bool busy = state == HostVoiceState.Checking || state == HostVoiceState.Installing;
-            BtnHostVoice.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-            BtnHostVoice.Content = Text.Get(state == HostVoiceState.Off ? "Link.TurnOn"
-                : state == HostVoiceState.Missing ? "Voice.InstallShort"
-                : "Link.TurnOff");
+            if (!busy)
+                LinkMotion.SetButton(BtnHostVoice, Text.Get(state == HostVoiceState.Off ? "Link.TurnOn"
+                    : state == HostVoiceState.Missing ? "Voice.InstallShort"
+                    : "Link.TurnOff"));
+            LinkMotion.SetShown(BtnHostVoice, !busy);
             BtnHostVoice.ToolTip = state == HostVoiceState.Off || state == HostVoiceState.Missing ? Text.Get("Voice.TurnOnTip") : null;
 
             // The restart notice only answers the host's own click.
@@ -681,7 +758,7 @@ namespace Campfire.Pages
                 : "Ready";
             SetToolState(LabGuestVoice, Text.Format("Voice.Guest." + key, offer?.Port ?? 0, check?.Version?.Name ?? ""));
             bool install = state != GuestVoiceState.Off && check?.Version != null && !check.Installed;
-            BtnVoice.Visibility = install ? Visibility.Visible : Visibility.Collapsed;
+            LinkMotion.SetShown(BtnVoice, install);
         }
 
         private static string VoiceCheckKey(Campfire.Mods.VoiceOffer offer)
@@ -729,8 +806,7 @@ namespace Campfire.Pages
                 return;
 
             _installingVoice = true;
-            BtnVoice.IsEnabled = false;
-            BtnVoice.Content = Text.Get("Voice.Installing");
+            LinkMotion.SetButton(BtnVoice, Text.Get("Voice.Installing"), false);
             try
             {
                 await Campfire.Mods.VoiceMod.InstallAsync(version.ModsDirectory, offer.GameVersion, offer.Loader, offer.Mod, System.Threading.CancellationToken.None);
@@ -745,8 +821,7 @@ namespace Campfire.Pages
             finally
             {
                 _installingVoice = false;
-                BtnVoice.IsEnabled = true;
-                BtnVoice.Content = Text.Get("Voice.InstallShort");
+                LinkMotion.SetButton(BtnVoice, Text.Get("Voice.InstallShort"), true);
                 _voiceCheckedFor = null;
                 Render();
             }
@@ -782,8 +857,9 @@ namespace Campfire.Pages
             var check = _session.ModsState == HostModsState.Ready && _modCheck?.Host == host ? _modCheck : null;
             bool shown = check != null && check.HostHasMods;
             bool differs = shown && (check.Version == null || !check.Comparison.IsMatch);
-            BtnMods.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-            BtnMods.Style = (Style)FindResource(differs ? "ToolButtonHighlight" : "ToolButton");
+            if (shown)
+                LinkMotion.SetButton(BtnMods, style: differs ? "ToolButtonHighlight" : "ToolButton");
+            LinkMotion.SetShown(BtnMods, shown);
             SetToolState(LabMods, _session.ModsState == HostModsState.None || _session.ModsState == HostModsState.Off ? Text.Get("Mods.Value.NotShared")
                 : check == null ? Text.Get("Mods.Value.Checking")
                 : !check.HostHasMods ? Text.Get("Mods.Value.HostNoMods")
@@ -810,7 +886,7 @@ namespace Campfire.Pages
         /// <summary>Shows the state line of a tool row, with the whole text as its tooltip.</summary>
         private static void SetToolState(TextBlock label, string text)
         {
-            label.Text = text;
+            LinkMotion.SetText(label, text);
             label.ToolTip = text;
         }
 
@@ -820,8 +896,8 @@ namespace Campfire.Pages
             var own = _session.OwnMods;
             bool shown = own != null && (own.Mods.Any(m => m.IsShared) || (own.Loader != null && own.Loader != Campfire.Worlds.VersionLoader.Vanilla));
             bool allowed = _session.ModSyncAllowed;
-            BtnModSync.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-            BtnModSync.Content = Text.Get(allowed ? "Link.TurnOff" : "Link.TurnOn");
+            LinkMotion.SetButton(BtnModSync, Text.Get(allowed ? "Link.TurnOff" : "Link.TurnOn"));
+            LinkMotion.SetShown(BtnModSync, shown);
             BtnModSync.ToolTip = Text.Get(allowed ? "Mods.HostStopTip" : "Mods.HostAllowTip");
             SetToolState(LabModSync, own == null ? Text.Get(_session.OwnModsUnavailable ? "Mods.Value.Unavailable" : "Mods.Value.Reading")
                 : !shown ? Text.Get("Mods.Value.NoMods")
@@ -874,22 +950,29 @@ namespace Campfire.Pages
 
             bool host = _session.Role == LinkRole.Host;
             string signature = Text.Language + "|" + skins + "|" + string.Join("|", _session.Players.Select(p =>
-                p.MachineId + ":" + p.Name + ":" + p.Kind + ":" + (PlayerHeads.TryGetCached(p.Uuid) != null)));
+                p.MachineId + ":" + p.Name + ":" + p.Kind));
             if (signature == _playersSignature && list.ItemsSource != null)
             {
-                // The same players: only their connection lines change.
+                // The same players: only their connection lines change, and their faces arrive.
                 for (int i = 0; i < _playerRows.Count && i < _session.Players.Count; i++)
+                {
                     _playerRows[i].Update(_session.Players[i], host && !Allowlist.Contains(_session.Players[i]));
+                    _playerRows[i].Head = skins ? PlayerHeads.TryGetCached(_session.Players[i].Uuid) : null;
+                }
                 return;
             }
+            // A new theme or language only fills the rows in again.
+            bool changed = _playersSignature != null && list.ItemsSource != null;
             _playersSignature = signature;
-            ListHostPlayers.ItemsSource = null;
-            ListGuestPlayers.ItemsSource = null;
+            (list == ListHostPlayers ? ListGuestPlayers : ListHostPlayers).ItemsSource = null;
             _playerRows = _session.Players
                 .Select(p => new PlayerRow(p, skins ? PlayerHeads.TryGetCached(p.Uuid) : null,
                     host && p.Kind == PlayerKind.Guest, host && !Allowlist.Contains(p)))
                 .ToList();
-            list.ItemsSource = _playerRows;
+            if (changed)
+                LinkMotion.Refill(list, _playerRows, row => ((PlayerRow)row).Key);
+            else
+                list.ItemsSource = _playerRows;
         }
 
         private List<PlayerRow> _playerRows = new List<PlayerRow>();
@@ -918,8 +1001,8 @@ namespace Campfire.Pages
 
         private void BtnAllowPlayer_Click(object sender, RoutedEventArgs e)
         {
-            if ((sender as FrameworkElement)?.Tag is PlayerRow row)
-                _session.AllowPlayer(row.Profile);
+            if (sender is Button button && button.Tag is PlayerRow row)
+                LinkMotion.Exchange(button, () => _session.AllowPlayer(row.Profile));
         }
 
         /// <summary>Host: whether only allowed players may join, and how many are on the list.</summary>
@@ -928,8 +1011,7 @@ namespace Campfire.Pages
             int count = Allowlist.All.Count;
             bool on = _session.AllowlistOnly;
             SetToolState(LabAllowlist, on ? Text.Format("Allowlist.Value.On", count) : Text.Get("Allowlist.Value.Off"));
-            BtnAllowlist.Content = Text.Get(on ? "Allowlist.TurnOff" : "Allowlist.TurnOn");
-            BtnAllowlist.Style = (Style)FindResource(on ? "ToolButton" : "ToolButtonHighlight");
+            LinkMotion.SetButton(BtnAllowlist, Text.Get(on ? "Allowlist.TurnOff" : "Allowlist.TurnOn"), style: on ? "ToolButton" : "ToolButtonHighlight");
         }
 
         private async void BtnAllowlist_Click(object sender, RoutedEventArgs e)
@@ -963,11 +1045,7 @@ namespace Campfire.Pages
             PlayerHeads.GetAsync(uuid).ContinueWith(task =>
             {
                 if (task.Status == TaskStatus.RanToCompletion && task.Result != null)
-                    Dispatcher.BeginInvoke(new Action(() =>
-                    {
-                        _playersSignature = null;
-                        Render();
-                    }));
+                    Dispatcher.BeginInvoke(new Action(Render));
             }, TaskScheduler.Default);
         }
 
@@ -984,7 +1062,7 @@ namespace Campfire.Pages
 
         private int PanelOrder(UIElement panel)
         {
-            return panel == PanJoin ? 0 : panel == PanWorking ? 1 : panel == PanPublish ? 3 : 2;
+            return panel == PanJoin || panel == PanCreate ? 0 : panel == PanWorking ? 1 : panel == PanPublish ? 3 : 2;
         }
 
         /// <summary>Shows the failure, with the choice to try again.</summary>
@@ -1034,9 +1112,12 @@ namespace Campfire.Pages
 
         // ======================== Checks ========================
 
-        /// <summary>Asks the user to type a player name before entering a room. Returns whether one is set.</summary>
+        /// <summary>Asks a user who is not signed in to type a player name before entering a room. Returns whether one is set.</summary>
         private async Task<bool> RequirePlayerNameAsync()
         {
+            if (AccountService.SavedNickname != null)
+                return true;
+
             string current = LinkSettings.PlayerName;
             string message = Text.Get("Link.NameRequired");
             bool problem = false;
@@ -1132,7 +1213,7 @@ namespace Campfire.Pages
                 TxtCode.Focus();
                 return;
             }
-            if (_preparing || !await PrepareAsync())
+            if (_preparing || !await PrepareAsync(true))
                 return;
             _lobbyRoomId = null;
             StartJoin(code);
@@ -1141,6 +1222,7 @@ namespace Campfire.Pages
         private void StartJoin(RoomCode code)
         {
             _enteringCode = false;
+            _choosingEdition = false;
             _lastRole = LinkRole.Guest;
             _lastCode = code;
             _session.StartJoin(code);
@@ -1150,28 +1232,21 @@ namespace Campfire.Pages
         {
             string text = TxtCode.Text.Trim();
             var code = RoomCode.Find(text);
-            BtnJoinConfirm.IsEnabled = text.Length > 0;
+            LinkMotion.SetButton(BtnJoinConfirm, enabled: text.Length > 0);
 
             if (text.Length == 0 || code == null)
-            {
-                LabCodeState.Text = Text.Get("Link.CodeHint");
-                LabCodeState.SetResourceReference(TextBlock.ForegroundProperty, "BrushGray4");
-            }
+                LinkMotion.SetText(LabCodeState, Text.Get("Link.CodeHint"), "BrushGray4");
             else
-            {
-                LabCodeState.Text = string.Equals(text, code.Code, StringComparison.OrdinalIgnoreCase)
+                LinkMotion.SetText(LabCodeState, string.Equals(text, code.Code, StringComparison.OrdinalIgnoreCase)
                     ? Text.Get("Link.CodeValid")
-                    : Text.Format("Link.CodeFound", code.Code);
-                LabCodeState.SetResourceReference(TextBlock.ForegroundProperty, "BrushGreen");
-            }
+                    : Text.Format("Link.CodeFound", code.Code), "BrushGreen");
         }
 
         // ======================== In progress ========================
 
         private void BtnManualPort_Click(object sender, RoutedEventArgs e)
         {
-            BtnManualPort.Visibility = Visibility.Collapsed;
-            PanPortInput.Visibility = Visibility.Visible;
+            ShowPortInput(true);
             TxtPort.Focus();
         }
 
@@ -1194,13 +1269,20 @@ namespace Campfire.Pages
             }
 
             _lastManualPort = port;
-            _session.StartHost(port, _lastHostCode);
+            _session.StartHost(GameEdition.Java, port, _lastHostCode);
         }
 
         private void ResetManualPort()
         {
-            BtnManualPort.Visibility = Visibility.Visible;
-            PanPortInput.Visibility = Visibility.Collapsed;
+            ShowPortInput(false);
+        }
+
+        /// <summary>Puts the box for the port in the place of the button that offers it, or the button back.</summary>
+        private void ShowPortInput(bool shown)
+        {
+            _portOpen = shown;
+            LinkMotion.SetOpen(BtnManualPort, !shown);
+            LinkMotion.SetOpen(PanPortInput, shown);
         }
 
         // ======================== Room ========================
@@ -1248,6 +1330,7 @@ namespace Campfire.Pages
         private void ReturnToStart()
         {
             _enteringCode = false;
+            _choosingEdition = false;
             if (_session.Stage == LinkStage.Idle)
                 Render();
             else
@@ -1259,7 +1342,7 @@ namespace Campfire.Pages
             if (_lastRole == LinkRole.Host)
             {
                 ResetManualPort();
-                _session.StartHost(_lastManualPort, _lastHostCode);
+                _session.StartHost(_lastEdition, _lastManualPort, _lastHostCode);
             }
             else if (_lastCode != null)
             {
@@ -1312,17 +1395,16 @@ namespace Campfire.Pages
                 brush = "BrushRed";
             }
 
-            LabLobby.Text = text ?? "";
+            LinkMotion.SetText(LabLobby, text);
             LabLobby.ToolTip = text;
-            DotLobby.Visibility = brush == null ? Visibility.Collapsed : Visibility.Visible;
             if (brush != null)
-                DotLobby.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, brush);
+                LinkMotion.SetFill(DotLobby, brush);
+            LinkMotion.SetShown(DotLobby, brush != null);
 
             // The listing button is highlighted; taking it down is an ordinary button.
             bool listed = lobby != null && lobby.State != LobbyState.Stopped;
-            BtnLobby.Content = Text.Get(listed ? "Lobby.Unpublish" : "Lobby.Publish");
-            BtnLobby.Style = (Style)FindResource(listed ? "PclButton" : "PclButtonHighlight");
-            BtnLobby.FontWeight = listed ? FontWeights.Normal : FontWeights.Bold;
+            LinkMotion.SetButton(BtnLobby, Text.Get(listed ? "Lobby.Unpublish" : "Lobby.Publish"), null,
+                listed ? "PclButton" : "PclButtonHighlight", listed ? FontWeights.Normal : FontWeights.Bold);
         }
 
         private void BtnLobby_Click(object sender, RoutedEventArgs e)
@@ -1363,6 +1445,16 @@ namespace Campfire.Pages
                 TxtLobbyTitle.SelectAll();
             }), DispatcherPriority.Input);
 
+            if (_session.Edition == GameEdition.Bedrock)
+            {
+                var world = _session.BedrockWorld;
+                if (world != null)
+                    _worldStatus = new ServerStatus(LobbyListing.BedrockVersion(world.Version), world.Name, world.MaxPlayers);
+                _worldReading = false;
+                RenderWorldStatus();
+                return;
+            }
+
             int port = _session.MinecraftPort;
             var status = await MinecraftProbe.GetStatusAsync(port, TimeSpan.FromSeconds(3));
             if (!_publishOpen || _session.MinecraftPort != port)
@@ -1384,23 +1476,27 @@ namespace Campfire.Pages
         private void RenderLobbyIcon()
         {
             var image = RoomIcon.Decode(_lobbyIcon);
+            // No picture of its own: the room is listed with the default one.
+            var brush = image == null ? RoomIcon.DefaultBrush() : new System.Windows.Media.ImageBrush(image) { Stretch = System.Windows.Media.Stretch.UniformToFill };
             if (image != null)
-            {
-                var brush = new System.Windows.Media.ImageBrush(image) { Stretch = System.Windows.Media.Stretch.UniformToFill };
                 System.Windows.Media.RenderOptions.SetBitmapScalingMode(brush, System.Windows.Media.BitmapScalingMode.HighQuality);
-                BoxLobbyIcon.Background = brush;
-            }
-            else
-            {
-                // No picture of its own: the room is listed with the default one.
-                BoxLobbyIcon.Background = RoomIcon.DefaultBrush();
-            }
             GlyphLobbyIcon.Visibility = Visibility.Collapsed;
-            BtnLobbyIconMap.Visibility = _mapIcon != null && _lobbyIcon != _mapIcon ? Visibility.Visible : Visibility.Collapsed;
-            BtnLobbyIconPick.Content = Text.Get(_lobbyIcon == null ? "Lobby.IconPick" : "Lobby.IconChange");
-            BtnLobbyIconRemove.Visibility = _lobbyIcon != null ? Visibility.Visible : Visibility.Collapsed;
-            // The first button of the row has no gap in front of it.
-            BtnLobbyIconPick.Margin = new Thickness(BtnLobbyIconMap.Visibility == Visibility.Visible ? 14 : 0, 0, 0, 0);
+            if ((BoxLobbyIcon.Background as System.Windows.Media.ImageBrush)?.ImageSource != brush.ImageSource)
+                LinkMotion.Exchange(BoxLobbyIcon, () => BoxLobbyIcon.Background = brush, false);
+
+            bool map = _mapIcon != null && _lobbyIcon != _mapIcon;
+            string pick = Text.Get(_lobbyIcon == null ? "Lobby.IconPick" : "Lobby.IconChange");
+            if (map == (BtnLobbyIconMap.Visibility == Visibility.Visible) && pick.Equals(BtnLobbyIconPick.Content)
+                && (_lobbyIcon != null) == (BtnLobbyIconRemove.Visibility == Visibility.Visible))
+                return;
+            LinkMotion.Exchange(PanLobbyIcon, () =>
+            {
+                BtnLobbyIconMap.Visibility = map ? Visibility.Visible : Visibility.Collapsed;
+                BtnLobbyIconPick.Content = pick;
+                BtnLobbyIconRemove.Visibility = _lobbyIcon != null ? Visibility.Visible : Visibility.Collapsed;
+                // The first button of the row has no gap in front of it.
+                BtnLobbyIconPick.Margin = new Thickness(map ? 14 : 0, 0, 0, 0);
+            });
         }
 
         private async void BtnLobbyIconPick_Click(object sender, RoutedEventArgs e)
@@ -1458,14 +1554,10 @@ namespace Campfire.Pages
         private void RenderWorldStatus()
         {
             var status = _worldStatus;
-            if (_worldReading)
-                LabLobbyWorld.Text = Text.Get("Lobby.WorldReading");
-            else if (status == null || status.Version.Length == 0)
-                LabLobbyWorld.Text = Text.Get("Lobby.WorldUnknown");
-            else if (status.WorldName.Length > 0)
-                LabLobbyWorld.Text = Text.Format("Lobby.WorldInfo", status.Version, status.WorldName);
-            else
-                LabLobbyWorld.Text = Text.Format("Lobby.WorldVersion", status.Version);
+            LinkMotion.SetText(LabLobbyWorld, _worldReading ? Text.Get("Lobby.WorldReading")
+                : status == null || status.Version.Length == 0 ? Text.Get("Lobby.WorldUnknown")
+                : status.WorldName.Length > 0 ? Text.Format("Lobby.WorldInfo", LobbyText.VersionName(status.Version), status.WorldName)
+                : Text.Format("Lobby.WorldVersion", LobbyText.VersionName(status.Version)));
         }
 
         private void FillLobbyTags(IEnumerable<string> selected)
@@ -1558,8 +1650,7 @@ namespace Campfire.Pages
         private void SetPublishing(bool publishing)
         {
             _publishing = publishing;
-            BtnPublishConfirm.IsEnabled = !publishing;
-            BtnPublishConfirm.Content = Text.Get(publishing ? "Lobby.Publishing" : "Lobby.PublishConfirm");
+            LinkMotion.SetButton(BtnPublishConfirm, Text.Get(publishing ? "Lobby.Publishing" : "Lobby.PublishConfirm"), !publishing);
         }
 
         private void BtnGoLobby_Click(object sender, RoutedEventArgs e)
@@ -1595,16 +1686,19 @@ namespace Campfire.Pages
 
         private void OnLanguageChanged(object sender, EventArgs e)
         {
-            if (_publishOpen)
+            LinkMotion.AtOnce(() =>
             {
-                FillLobbyTags(SelectedLobbyTags());
-                RenderWorldStatus();
-                RenderLobbyIcon();
-                SetPublishing(_publishing);
-            }
-            _playersSignature = null;
-            UpdateCodeState();
-            Render();
+                if (_publishOpen)
+                {
+                    FillLobbyTags(SelectedLobbyTags());
+                    RenderWorldStatus();
+                    RenderLobbyIcon();
+                    SetPublishing(_publishing);
+                }
+                _playersSignature = null;
+                UpdateCodeState();
+                Render();
+            });
         }
 
         private string NatText(NatKind nat)

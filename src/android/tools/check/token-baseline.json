@@ -1,6 +1,12 @@
 {
+  "app/src/main/java/top/mccampfire/app/feature/forum/ForumRows.kt": 8,
+  "app/src/main/java/top/mccampfire/app/feature/forum/RichBody.kt": 5,
+  "app/src/main/java/top/mccampfire/app/feature/friends/StickerField.kt": 1,
   "app/src/main/java/top/mccampfire/app/feature/home/HomeBackgroundImage.kt": 1,
-  "app/src/main/java/top/mccampfire/app/feature/main/MainScreen.kt": 4,
+  "app/src/main/java/top/mccampfire/app/feature/main/MainScreen.kt": 1,
+  "app/src/main/java/top/mccampfire/app/feature/room/RoomScene.kt": 3,
+  "app/src/main/java/top/mccampfire/app/feature/settings/AccountPage.kt": 1,
+  "app/src/main/java/top/mccampfire/app/feature/settings/AccountWindow.kt": 2,
   "app/src/main/java/top/mccampfire/app/feature/settings/AppSettingsScreen.kt": 14,
   "app/src/main/java/top/mccampfire/app/feature/settings/HomeBackgroundPage.kt": 5,
   "app/src/main/java/top/mccampfire/app/feature/settings/NavTabsPage.kt": 2,
@@ -8,7 +14,12 @@
   "app/src/main/java/top/mccampfire/app/feature/settings/ThemeExtras.kt": 7,
   "app/src/main/java/top/mccampfire/app/feature/settings/ThemeSettingsPage.kt": 2,
   "app/src/main/java/top/mccampfire/app/feature/settings/UiScalePreference.kt": 2,
+  "app/src/main/java/top/mccampfire/app/feature/setup/TierPreview.kt": 4,
   "app/src/main/java/top/mccampfire/app/feature/update/MarkdownText.kt": 7,
   "app/src/main/java/top/mccampfire/app/feature/update/UpdateUi.kt": 1,
-  "app/src/main/java/top/mccampfire/app/feature/welcome/WelcomeFx.kt": 8
+  "app/src/main/java/top/mccampfire/app/feature/welcome/WelcomeFx.kt": 8,
+  "app/src/main/java/top/mccampfire/app/ui/camp/CampModel.kt": 15,
+  "app/src/main/java/top/mccampfire/app/ui/camp/IsoPen.kt": 1,
+  "app/src/main/java/top/mccampfire/app/ui/glass/ScenePanel.kt": 1,
+  "app/src/main/java/top/mccampfire/app/ui/StatusRow.kt": 8
 }

@@ -42,7 +42,7 @@ object CampfireService {
     val updateChecker: UpdateChecker? = baseUrl?.let { ServiceUpdateChecker(it) }
 
     /** Address of the source code repository. */
-    const val RepositoryUrl = "https://github.com/Xocio/Campfire"
+    const val RepositoryUrl = "https://github.com/Nagikun0/Campfire"
 
     private const val TimeoutMillis = 8_000
 

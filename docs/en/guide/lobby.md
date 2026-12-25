@@ -19,8 +19,8 @@ The lobby lists every public room, each with the following information:
 | Information | Description |
 | --- | --- |
 | Picture and name | Set by the host |
-| Host and map | The host's player name and the world name |
-| Game version and tags | Confirm that your game version matches before joining; rooms offering voice chat carry a **Voice** tag |
+| Host and map | The host's nickname and the world name |
+| Game version and tags | Confirm that your game version matches before joining; the version of a Bedrock room starts with **Bedrock**; rooms offering voice chat carry a **Voice** tag |
 | Players | Current and maximum player count |
 | Age | How long the room has been listed |
 
@@ -83,6 +83,6 @@ If a room's name or content is inappropriate, choose **Report** in its room deta
 
 ## Privacy
 
-Campfire sends room information only when you list a room: the room name, description, invite code, player name, game version, map name, tags, player count and whether voice chat is offered, together with a random ID used only by the lobby. That ID is unrelated to the multiplayer device ID and to the statistics ID.
+Campfire sends room information only when you list a room: the room name, description, invite code, nickname, game version, map name, tags, player count and whether voice chat is offered, together with a random ID used only by the lobby. That ID is unrelated to the multiplayer device ID and to the statistics ID.
 
 The server retains only a digest of a room password, and keeps IP addresses only as salted digests, used to limit listing frequency and to address abuse. When a room is unlisted or closed, it leaves the lobby immediately and its records are deleted within a day. See [Network Security](./security#lobby) for the complete account.

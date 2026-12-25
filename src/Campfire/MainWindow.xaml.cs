@@ -8,6 +8,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -28,6 +29,8 @@ namespace Campfire
 
         private FrameworkElement _shownPage;
         private FrameworkElement _tabPage;
+        private int _unread;
+        private string _requestedSettingsSection;
         private readonly Stack<(FrameworkElement Page, string TitleKey)> _subPages = new Stack<(FrameworkElement Page, string TitleKey)>();
         private TaskCompletionSource<DialogChoice> _dialog;
         private DialogRequest _dialogRequest;
@@ -76,9 +79,9 @@ namespace Campfire
                 if (await PageLink.JoinAsync(code, null, true))
                     OpenLinkPage();
             };
-            PageRecent.HostRequested += async (sender, code) =>
+            PageRecent.HostRequested += async (sender, record) =>
             {
-                if (await PageLink.CreateAsync(code, true))
+                if (await PageLink.CreateAsync(record.Edition, RoomCode.Find(record.Code), true))
                     OpenLinkPage();
             };
             PageLobby.RoomRequested += PageLobby_RoomRequested;
@@ -88,6 +91,33 @@ namespace Campfire
             PageLobbyRoom.CurrentRoomRequested += (sender, e) => OpenLinkPage();
             PageLobbyRoom.JoinRequested += PageLobby_JoinRequested;
             PageLobbyRoom.RoomGone += (sender, e) => PageLobby.Invalidate();
+            PageFriends.SignInRequested += (sender, e) => OpenNamedPage("settings");
+            PageFriends.IsCurrentRoom = code => PageLink.IsCurrentRoom(code);
+            PageFriends.ConfirmSwitch = PageLink.ConfirmSwitchAsync;
+            PageFriends.HostedRoom = () => PageLink.Stage == LinkStage.Ready && PageLink.Role == LinkRole.Host && PageLink.Code != null
+                ? (LinkSettings.RoomName, PageLink.Code) : ((string, RoomCode)?)null;
+            PageFriends.CurrentRoomRequested += (sender, e) => OpenLinkPage();
+            PageFriends.JoinRequested += async (sender, code) =>
+            {
+                if (await PageLink.JoinAsync(code, null, true))
+                    OpenLinkPage();
+            };
+            PageForum.SignInRequested += (sender, e) => OpenNamedPage("settings");
+            PageForum.GroupRequested += (sender, group) =>
+            {
+                OpenNamedPage("friends");
+                PageFriends.Open(group);
+            };
+            PagePreferences.PageAccount.ForumRequested += (sender, board) =>
+            {
+                while (_subPages.Count > 0)
+                    CloseSubPage();
+                PageForum.Open(board);
+                TabForum.IsChecked = true;
+            };
+            TabFriends.Visibility = TabForum.Visibility = FriendService.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
+            FriendService.Changed += ShowUnread;
+            FriendService.Noticed += ShowFriendNotice;
             PageLink.LauncherDirectories = LauncherDirectories;
             PageMods.CheckChanged += (sender, check) => PageLink.SetModCheck(check);
             PageLink.BackupRequested += (sender, e) =>
@@ -101,6 +131,7 @@ namespace Campfire
                 PageRoomSettings.Show(PageLink.Session);
             };
 
+            ((FrameworkElement)PanTabs.Parent).SizeChanged += (sender, e) => FitTabs();
             Text.LanguageChanged += OnLanguageChanged;
             Closed += (sender, e) => Text.LanguageChanged -= OnLanguageChanged;
             SingleInstance.Listen(() => Dispatcher.BeginInvoke(new Action(ShowAlreadyRunning)));
@@ -110,6 +141,7 @@ namespace Campfire
                 UpdateTray();
                 WarmUpPages();
                 StartOnline();
+                FriendService.Start();
                 StartRelayLamp();
                 OfferTour();
                 if (DataLocation.Unavailable != null)
@@ -174,11 +206,14 @@ namespace Campfire
                 new TourStep { TitleKey = "Tour.1.Title", BodyKey = "Tour.1.Body", Target = () => LogoTitle, Padding = 7, Round = true, Enter = () => ShowTab(TabHome) },
                 new TourStep { TitleKey = "Tour.2.Title", BodyKey = "Tour.2.Body", Target = () => PageHome.PanLink, Padding = 8, Enter = () => ShowTab(TabHome) },
                 new TourStep { TitleKey = "Tour.3.Title", BodyKey = "Tour.3.Body", Target = () => PageHome.CardGuide, Padding = 6, Enter = () => ShowTab(TabHome) },
-                new TourStep { TitleKey = "Tour.Maps.Title", BodyKey = "Tour.Maps.Body", Target = () => TabMaps, Padding = 5, Round = true, Enter = () => ShowTab(TabMaps) },
+                new TourStep { TitleKey = "Tour.Friends.Title", BodyKey = "Tour.Friends.Body", Target = () => TabFriends, Padding = 5, Round = true, Enter = () => ShowTab(TabFriends) },
+                new TourStep { TitleKey = "Tour.Forum.Title", BodyKey = "Tour.Forum.Body", Target = () => TabForum, Padding = 5, Round = true, Enter = () => ShowTab(TabForum) },
                 new TourStep { TitleKey = "Tour.4.Title", BodyKey = "Tour.4.Body", Target = () => TabTools, Padding = 5, Round = true, Enter = () => ShowTab(TabTools) },
                 new TourStep { TitleKey = "Tour.5.Title", BodyKey = "Tour.5.Body", Target = () => TabSettings, Padding = 5, Round = true, Enter = () => ShowTab(TabSettings) },
                 new TourStep { TitleKey = "Tour.6.Title", BodyKey = "Tour.6.Body", Target = () => PageHome.TileCreate, Padding = 6, Enter = () => ShowTab(TabHome) },
             };
+            if (!FriendService.IsAvailable)
+                steps.RemoveAll(step => step.TitleKey == "Tour.Friends.Title" || step.TitleKey == "Tour.Forum.Title");
             ShowTab(TabHome);
             var run = new TaskCompletionSource<bool>();
             _tourRun = run;
@@ -206,15 +241,17 @@ namespace Campfire
 
         private int TabOrder(FrameworkElement page)
         {
-            return page == PageMaps ? 1 : page == PageTools ? 2 : page == PagePreferences ? 3 : 0;
+            return page == PageFriends ? 1 : page == PageForum ? 2 : page == PageTools ? 3 : page == PagePreferences ? 4 : 0;
         }
 
         private void Tab_Checked(object sender, RoutedEventArgs e)
         {
             if (PageHome == null)
                 return;
-            FrameworkElement target = sender == TabMaps ? PageMaps : sender == TabTools ? PageTools
+            FrameworkElement target = sender == TabFriends ? PageFriends : sender == TabForum ? PageForum : sender == TabTools ? PageTools
                 : sender == TabSettings ? PagePreferences : (FrameworkElement)PageHome;
+            if (target == PagePreferences)
+                PagePreferences.ShowSection(_requestedSettingsSection ?? "account");
             int direction = Math.Sign(TabOrder(target) - TabOrder(_tabPage));
             _tabPage = target;
             ShowPage(_tabPage, direction == 0 ? 1 : direction);
@@ -355,10 +392,10 @@ namespace Campfire
                 OpenLinkPage();
         }
 
-        private async void PageHome_CreateRequested(object sender, EventArgs e)
+        private void PageHome_CreateRequested(object sender, EventArgs e)
         {
-            if (await PageLink.CreateAsync())
-                OpenLinkPage();
+            PageLink.ShowCreate();
+            OpenLinkPage();
         }
 
         private void PageHome_JoinRequested(object sender, EventArgs e)
@@ -375,8 +412,8 @@ namespace Campfire
 
         private void Page_SettingsRequested(object sender, EventArgs e)
         {
-            OpenSubPage(PagePreferences, "Page.Settings");
             PagePreferences.ShowLinkSettings(false);
+            OpenSubPage(PagePreferences, "Page.Settings");
         }
 
         /// <summary>The joined room's mod sync; going back returns to the room.</summary>
@@ -393,6 +430,18 @@ namespace Campfire
             return new[] { AppDomain.CurrentDomain.BaseDirectory, string.IsNullOrEmpty(launcher) ? null : Path.GetDirectoryName(launcher) };
         }
 
+        private void OpenSettingsTab(string section)
+        {
+            if (TabSettings.IsChecked == true)
+            {
+                PagePreferences.ShowSection(section);
+                return;
+            }
+            _requestedSettingsSection = section;
+            try { TabSettings.IsChecked = true; }
+            finally { _requestedSettingsSection = null; }
+        }
+
         /// <summary>Opens a page by the name a notice button uses; see <see cref="Online.Notices.Pages"/>.</summary>
         private void OpenNamedPage(string name)
         {
@@ -407,22 +456,24 @@ namespace Campfire
                     TabHome.IsChecked = true;
                     break;
                 case "maps":
-                    TabMaps.IsChecked = true;
+                    TabTools.IsChecked = true;
+                    OpenSubPage(PageMaps, "Page.Maps");
+                    break;
+                case "friends":
+                    (FriendService.IsAvailable ? TabFriends : TabHome).IsChecked = true;
                     break;
                 case "tools":
                     TabTools.IsChecked = true;
                     break;
                 case "settings":
-                    TabSettings.IsChecked = true;
-                    PagePreferences.ShowSection("personalize");
+                    OpenSettingsTab("account");
                     break;
                 case "linksettings":
                 case "support":
                 case "feedback":
                 case "about":
                 case "licenses":
-                    TabSettings.IsChecked = true;
-                    PagePreferences.ShowSection(name == "linksettings" ? "link" : name);
+                    OpenSettingsTab(name == "linksettings" ? "link" : name);
                     break;
                 case "lobby":
                     TabHome.IsChecked = true;
@@ -439,6 +490,7 @@ namespace Campfire
         {
             OpenSubPage(PageRecent, "Page.Recent");
         }
+
         private void Page_DiagnosticsRequested(object sender, EventArgs e)
         {
             OpenSubPage(PageDiagnostics, "Page.Diagnostics");
@@ -498,9 +550,16 @@ namespace Campfire
             await PageWorld.RefreshVersionsAsync(PageRepair.LauncherPath);
         }
 
-        private void PageWorld_CreateRoomRequested(object sender, EventArgs e)
+        /// <summary>The imported world belongs to the Java game; its room is created without asking for the edition.</summary>
+        private async void PageWorld_CreateRoomRequested(object sender, EventArgs e)
         {
-            PageHome_CreateRequested(sender, e);
+            if (await PageLink.CreateAsync(GameEdition.Java))
+                OpenLinkPage();
+        }
+
+        private void PageTools_MapsRequested(object sender, EventArgs e)
+        {
+            OpenSubPage(PageMaps, "Page.Maps");
         }
 
         private async void PageMaps_MapRequested(object sender, Worlds.MapSummary map)
@@ -546,7 +605,7 @@ namespace Campfire
             if (map != null)
             {
                 if (_subPages.Count == 0)
-                    TabMaps.IsChecked = true;
+                    TabTools.IsChecked = true;
                 OpenSubPage(PageWorld, "Page.World");
                 var versions = PageWorld.RefreshVersionsAsync(PageRepair.LauncherPath);
                 await PageWorld.SelectAsync(map);
@@ -575,6 +634,7 @@ namespace Campfire
             {
                 case LinkStage.Working:
                     string detail = PageLink.Role != LinkRole.Host ? "Home.WorkingGuest"
+                        : PageLink.Edition == GameEdition.Bedrock ? "Home.WorkingHostBedrock"
                         : PageLink.AutoLan == AutoLanState.NoGame || PageLink.AutoLan == AutoLanState.Waiting ? "Home.WorkingHostAuto"
                         : "Home.WorkingHost";
                     PageHome.SetRoom(RoomStatus(), Text.Get(detail), "Brush3");
@@ -583,7 +643,7 @@ namespace Campfire
                     PageHome.SetRoom(RoomStatus(), Text.Format("Home.RoomCode", PageLink.Code?.Code), "BrushGreen");
                     break;
                 case LinkStage.Ready:
-                    PageHome.SetRoom(RoomStatus(), Text.Get("Home.JoinedDetail"), "BrushGreen");
+                    PageHome.SetRoom(RoomStatus(), Text.Get(PageLink.Edition == GameEdition.Bedrock ? "Home.JoinedDetailBedrock" : "Home.JoinedDetail"), "BrushGreen");
                     break;
                 default:
                     PageHome.SetRoom(null, null, null);
@@ -594,6 +654,53 @@ namespace Campfire
             UpdateRoomBubble();
             UpdateTray();
             AnnounceRoomChanges();
+            ReportRoomToFriends();
+        }
+
+        // ======================== Friends ========================
+
+        /// <summary>Shows the unread count on the friends tab.</summary>
+        private void ShowUnread()
+        {
+            int unread = FriendService.Unread;
+            if (unread == _unread)
+                return;
+            int before = _unread;
+            _unread = unread;
+            // A badge that leaves keeps its number while it shrinks.
+            if (unread > 0 && before > 0)
+                Motion.Exchange(BadgeFriends, () => BadgeFriends.Content = Pages.FriendsPage.Badge(unread));
+            else if (unread > 0)
+                BadgeFriends.Content = Pages.FriendsPage.Badge(unread);
+            Motion.PopIn(BadgeFriends, unread > 0);
+            if (before > 0 && unread > before)
+                Motion.Pop(BadgeFriends, 0.8);
+        }
+
+        /// <summary>Tells the friend service which room the user is in.</summary>
+        private void ReportRoomToFriends()
+        {
+            PageFriends.RoomChanged();
+            if (PageLink.Stage != LinkStage.Ready)
+                FriendService.SetRoom("", null);
+            else if (PageLink.Role == LinkRole.Host)
+                FriendService.SetRoom("host", LinkSettings.RoomName);
+            else
+                FriendService.SetRoom("guest", PageLink.Session.HostRoom?.Name);
+        }
+
+        /// <summary>Shows a message or friend request in the notification area; clicking it opens the chat.</summary>
+        private void ShowFriendNotice(FriendNotice notice)
+        {
+            if (_tray == null || !TrayIcon.ShowIcon)
+                return;
+            _tray.ShowNotice(notice.Title, notice.Text, () =>
+            {
+                if (Tour.IsActive)
+                    return;
+                OpenNamedPage("friends");
+                PageFriends.Open(notice.Peer);
+            });
         }
 
         // ======================== Room notices ========================
@@ -689,11 +796,51 @@ namespace Campfire
                 PageTools.SetRepairStatus(Text.Get("Tools.Status.Repaired"), "BrushGreen");
             else
                 PageTools.SetRepairStatus(null, null);
-            DotTools.Visibility = PageRepair.NeedsRepair ? Visibility.Visible : Visibility.Collapsed;
+            Motion.PopIn(DotTools, PageRepair.NeedsRepair);
+        }
+
+        private bool _tabIcons = true;
+
+        /// <summary>Shows the icons of the tabs only where all tabs fit with them. The tabs glide when the icons come or go.</summary>
+        private void FitTabs(bool animate = true)
+        {
+            var icons = PanTabs.Children.OfType<RadioButton>()
+                .Select(tab => tab.Content as StackPanel ?? ((Grid)tab.Content).Children.OfType<StackPanel>().First()).ToList();
+            void Show(bool shown)
+            {
+                foreach (var content in icons)
+                {
+                    content.Children[0].Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+                    ((TextBlock)content.Children[1]).Margin = new Thickness(shown ? 5 : 2, 0, 0, 0);
+                }
+            }
+            Show(true);
+            PanTabs.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            bool fits = PanTabs.DesiredSize.Width <= ((Grid)PanTabs.Parent).ColumnDefinitions[1].ActualWidth;
+            if (!animate || fits == _tabIcons)
+            {
+                Show(fits);
+                PanTabs.InvalidateMeasure();
+            }
+            else
+            {
+                Show(!fits);
+                foreach (var tab in PanTabs.Children.OfType<RadioButton>())
+                    ListMotion.SetKey(tab, tab.Name);
+                ListMotion.Change(PanTabs, () =>
+                {
+                    Show(fits);
+                    PanTabs.InvalidateMeasure();
+                }, false);
+                if (fits)
+                    Motion.Cascade(icons.Select(content => (FrameworkElement)content.Children[0]));
+            }
+            _tabIcons = fits;
         }
 
         private void OnLanguageChanged(object sender, EventArgs e)
         {
+            Dispatcher.BeginInvoke(new Action(() => FitTabs(false)), System.Windows.Threading.DispatcherPriority.Loaded);
             UpdateFrame();
             if (_subPages.Count > 0)
                 LabTitleSub.Text = Text.Get(_subPages.Peek().TitleKey);
@@ -809,7 +956,7 @@ namespace Campfire
         /// </summary>
         private async void WarmUpPages()
         {
-            var pages = new FrameworkElement[] { PageMaps, PageTools, PagePreferences, PageLink, PageRecent, PageDiagnostics, PageLobby, PageLobbyRoom, PageRepair, PageJre, PageWorld, PageMap, PageMods, PageBackup, PageRoomSettings, PageNodeSubmit, PageModCheck, PageCrash };
+            var pages = new FrameworkElement[] { PageMaps, PageTools, PagePreferences, PageLink, PageRecent, PageDiagnostics, PageLobby, PageLobbyRoom, PageFriends, PageForum, PageRepair, PageJre, PageWorld, PageMap, PageMods, PageBackup, PageRoomSettings, PageNodeSubmit, PageModCheck, PageCrash };
             foreach (var page in pages)
             {
                 await Task.Delay(120);
@@ -899,6 +1046,13 @@ namespace Campfire
                     await WhenVisibleAsync();
             }
 
+            // The card of a dialog that is still leaving fades out in its place.
+            bool leaving = Motion.Enabled && PanDialog.Visibility == Visibility.Visible;
+            var card = Rect.Inflate(new Rect(CardDialog.RenderSize), 6, 6);
+            var picture = leaving ? Ghost.Capture(CardDialog, card) : null;
+            if (picture != null)
+                card = CardDialog.TransformToAncestor(PanDialog).TransformBounds(card);
+
             _dialog = new TaskCompletionSource<DialogChoice>();
             _dialogRequest = request;
             _dialogLinkAction = request.LinkAction;
@@ -910,11 +1064,20 @@ namespace Campfire
             else
                 LabDialogTitle.SetResourceReference(TextBlock.ForegroundProperty, request.IsError ? "BrushRed" : "Brush3");
             LabDialogMessage.Text = request.Message;
+            bool isDocument = request.Documents != null;
+            if (isDocument)
+                ShowDocuments(request.Documents);
+            CardDialog.Width = isDocument ? 560 : 420;
+            ScrollDialogMessage.MaxHeight = isDocument ? 320 : 280;
+            ScrollDialogMessage.Focusable = isDocument;
             if (request.MessageColor.HasValue)
                 LabDialogMessage.Foreground = new SolidColorBrush(request.MessageColor.Value);
             else
                 LabDialogMessage.SetResourceReference(TextBlock.ForegroundProperty, "BrushGray1");
             ScrollDialogMessage.ScrollToTop();
+            ChkDialogOption.Content = request.CheckText;
+            ChkDialogOption.IsChecked = request.IsChecked;
+            ChkDialogOption.Visibility = request.CheckText == null ? Visibility.Collapsed : Visibility.Visible;
             LabDialogDetail.Text = request.Detail;
             LabDialogDetail.Visibility = string.IsNullOrEmpty(request.Detail) ? Visibility.Collapsed : Visibility.Visible;
             BtnDialogConfirm.Content = request.PrimaryText;
@@ -941,9 +1104,11 @@ namespace Campfire
             {
                 // The dialog rises from below with a slight tilt and settles with a small bounce.
                 var begin = TimeSpan.FromMilliseconds(60);
-                PanDialog.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
-                CardDialog.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)) { BeginTime = begin });
+                PanDialog.BeginAnimation(OpacityProperty, new DoubleAnimation(leaving ? PanDialog.Opacity : 0, 1, TimeSpan.FromMilliseconds(200)));
+                Ghost.Leave(PanDialog, picture, card, 140);
+                CardDialog.BeginAnimation(OpacityProperty, null);
                 CardDialog.Opacity = 0;
+                CardDialog.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)) { BeginTime = begin });
                 lift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(60, 0, TimeSpan.FromMilliseconds(380))
                 {
                     BeginTime = begin,
@@ -965,9 +1130,34 @@ namespace Campfire
             }
             if (request.InputHint != null)
                 TxtDialogInput.Focus();
+            else if (isDocument)
+                ScrollDialogMessage.Focus();
             else
                 (request.SecondaryText == null || request.FocusPrimary ? BtnDialogConfirm : BtnDialogCancel).Focus();
             return await _dialog.Task;
+        }
+
+        /// <summary>Fills the message with long texts, setting off their titles and headings.</summary>
+        private void ShowDocuments(IReadOnlyList<(string Title, string Body)> documents)
+        {
+            var inlines = LabDialogMessage.Inlines;
+            inlines.Clear();
+            foreach (var (title, body) in documents)
+            {
+                if (inlines.Count > 0)
+                    inlines.Add("\n\n\n");
+                var titleRun = new Run(title) { FontSize = 15, FontWeight = FontWeights.Bold };
+                titleRun.SetResourceReference(TextElement.ForegroundProperty, "Brush3");
+                inlines.Add(titleRun);
+                foreach (string section in body.Split(new[] { "\n\n" }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int end = section.IndexOf('\n');
+                    inlines.Add("\n\n");
+                    inlines.Add(new Run(end < 0 ? section : section.Substring(0, end)) { FontWeight = FontWeights.Bold });
+                    if (end >= 0)
+                        inlines.Add(section.Substring(end));
+                }
+            }
         }
 
         private (RotateTransform Tilt, TranslateTransform Lift) DialogTransforms()
@@ -1011,6 +1201,8 @@ namespace Campfire
                 _dialogRequest.InputText = TxtDialogInput.Text;
             if (_dialogRequest != null && _dialogRequest.Options != null)
                 _dialogRequest.SelectedOption = CmbDialogOption.SelectedIndex;
+            if (_dialogRequest != null && _dialogRequest.CheckText != null)
+                _dialogRequest.IsChecked = ChkDialogOption.IsChecked == true;
             _dialogRequest = null;
             _dialogLinkAction = null;
             PanDialog.IsHitTestVisible = false;
@@ -1058,7 +1250,8 @@ namespace Campfire
             }
             if (PanDialog.Visibility == Visibility.Visible && _dialog != null && e.Key == Key.Escape)
             {
-                CloseDialog(DialogChoice.Dismissed);
+                if (_dialogRequest.CanDismiss)
+                    CloseDialog(DialogChoice.Dismissed);
                 e.Handled = true;
             }
             base.OnPreviewKeyDown(e);
@@ -1128,19 +1321,19 @@ namespace Campfire
             switch (PublicNodes.Health)
             {
                 case NodeHealth.Good:
-                    DotRelay.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "BrushLampGreen");
+                    DotRelay.SetResourceReference(ThemeMotion.FillProperty, "BrushLampGreen");
                     BtnRelayLamp.ToolTip = Text.Format("Lamp.Good", latency);
                     break;
                 case NodeHealth.Slow:
-                    DotRelay.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "BrushLampYellow");
+                    DotRelay.SetResourceReference(ThemeMotion.FillProperty, "BrushLampYellow");
                     BtnRelayLamp.ToolTip = Text.Format("Lamp.Slow", latency);
                     break;
                 case NodeHealth.Down:
-                    DotRelay.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "BrushLampRed");
+                    DotRelay.SetResourceReference(ThemeMotion.FillProperty, "BrushLampRed");
                     BtnRelayLamp.ToolTip = Text.Get("Lamp.Down");
                     break;
                 default:
-                    DotRelay.Fill = Brushes.Transparent;
+                    ThemeMotion.SetFill(DotRelay, Brushes.Transparent);
                     BtnRelayLamp.ToolTip = Text.Get("Lamp.Unknown");
                     break;
             }
@@ -1148,8 +1341,8 @@ namespace Campfire
 
         private void BtnRelayLamp_Click(object sender, RoutedEventArgs e)
         {
-            OpenSubPage(PagePreferences, "Page.Settings");
             PagePreferences.ShowLinkSettings(true);
+            OpenSubPage(PagePreferences, "Page.Settings");
         }
 
         private void PagePreferences_RestartRequested(object sender, EventArgs e)
@@ -1189,19 +1382,27 @@ namespace Campfire
             switch (Text.Language)
             {
                 case AppLanguage.Chinese:
-                    Text.Language = AppLanguage.TraditionalChinese;
+                    ChangeLanguage(AppLanguage.TraditionalChinese);
                     break;
                 case AppLanguage.TraditionalChinese:
-                    Text.Language = AppLanguage.Cantonese;
+                    ChangeLanguage(AppLanguage.Cantonese);
                     break;
                 case AppLanguage.Cantonese:
-                    Text.Language = AppLanguage.English;
+                    ChangeLanguage(AppLanguage.English);
                     break;
                 default:
-                    Text.Language = AppLanguage.Chinese;
+                    ChangeLanguage(AppLanguage.Chinese);
                     break;
             }
-            AppSettings.SaveLanguage(Text.Language);
+        }
+
+        /// <summary>Switches the language and saves the choice; the old texts fade into the new ones.</summary>
+        internal void ChangeLanguage(AppLanguage language)
+        {
+            var picture = Ghost.Capture(PanRoot);
+            Text.Language = language;
+            AppSettings.SaveLanguage(language);
+            Ghost.Leave(PanRoot, picture, new Rect(PanRoot.RenderSize), 200);
         }
 
         private void BtnMinimize_Click(object sender, RoutedEventArgs e)
@@ -1258,6 +1459,9 @@ namespace Campfire
             }
 
             PageLink.Shutdown();
+            PageForum.KeepDraft();
+            ForumDrafts.Flush();
+            FriendService.Stop();
             _trayMenu?.Close();
             _tray?.Dispose();
             _tray = null;

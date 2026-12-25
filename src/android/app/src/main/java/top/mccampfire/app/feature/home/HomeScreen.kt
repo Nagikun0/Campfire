@@ -2,28 +2,28 @@ package top.mccampfire.app.feature.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.offset
-import com.zeroui.kit.components.excludeFromDragContainer
-import com.zeroui.kit.motion.ZeroMotion
-import top.mccampfire.app.feature.settings.okAccentColor
-import top.mccampfire.app.feature.settings.okContainerColor
-import top.mccampfire.app.feature.settings.neutralContainerColor
-import top.mccampfire.core.link.LinkSession
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,45 +33,48 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeroui.kit.components.ArrowPreference
 import com.zeroui.kit.components.ButtonVariant
-import com.zeroui.kit.components.PreferenceIcon
-import com.zeroui.kit.components.SettingIcons
-import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import top.mccampfire.app.CampfireApp
-import top.mccampfire.core.link.LinkRole
-import top.mccampfire.core.link.LinkStage
 import com.zeroui.kit.components.Card
 import com.zeroui.kit.components.DraggableItem
 import com.zeroui.kit.components.Icon
-import com.zeroui.kit.components.IconButton
 import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.ListRow
+import com.zeroui.kit.components.PreferenceIcon
 import com.zeroui.kit.components.PressFeedback
 import com.zeroui.kit.components.Scaffold
 import com.zeroui.kit.components.SectionTitle
+import com.zeroui.kit.components.SettingIcons
 import com.zeroui.kit.components.Text
 import com.zeroui.kit.components.TextButton
 import com.zeroui.kit.components.TopAppBar
 import com.zeroui.kit.components.dragContainer
+import com.zeroui.kit.components.excludeFromDragContainer
 import com.zeroui.kit.components.fastItemPlacement
 import com.zeroui.kit.components.rememberDragDropState
 import com.zeroui.kit.components.rememberTopBarScrollBehavior
@@ -80,19 +83,43 @@ import com.zeroui.kit.glass.LocalPageBackground
 import com.zeroui.kit.glass.rememberTopBarBackdrop
 import com.zeroui.kit.glass.topBarBlurSource
 import com.zeroui.kit.glass.topBarColor
+import com.zeroui.kit.motion.LocalReducedMotion
+import com.zeroui.kit.motion.ZeroMotion
 import com.zeroui.kit.theme.ZeroTheme
+import kotlinx.coroutines.launch
+import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
+import top.mccampfire.app.core.vector
 import top.mccampfire.app.data.AppSettings
 import top.mccampfire.app.data.Notice
+import top.mccampfire.app.feature.main.MainTab
+import top.mccampfire.app.feature.main.ScrollToTopEffect
 import top.mccampfire.app.feature.notice.NoticeBanner
 import top.mccampfire.app.feature.settings.LocalAppController
 import top.mccampfire.app.feature.settings.homeTitleText
+import top.mccampfire.app.feature.settings.neutralContainerColor
+import top.mccampfire.app.feature.settings.okAccentColor
+import top.mccampfire.app.feature.settings.okContainerColor
 import top.mccampfire.app.navigation.AppRoute
+import top.mccampfire.app.ui.glass.BarIconButton
+import top.mccampfire.app.ui.glass.FollowList
+import top.mccampfire.app.ui.glass.GlassPage
+import top.mccampfire.app.ui.glass.GlassTopBar
+import top.mccampfire.app.ui.glass.isGlassStyle
+import top.mccampfire.app.ui.glass.rememberGlassScroll
+import top.mccampfire.app.ui.glass.showsLargeTitle
+import top.mccampfire.app.ui.motion.FadingText
+import top.mccampfire.app.ui.motion.PopIn
+import top.mccampfire.app.ui.motion.RollingText
+import top.mccampfire.core.link.LinkRole
+import top.mccampfire.core.link.LinkSession
+import top.mccampfire.core.link.LinkStage
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 
 /** Reorderable cards of the home page. */
 enum class HomeCard { Status, Actions, Guide }
@@ -118,19 +145,25 @@ internal fun AppSettings.visibleHomeCards(): List<HomeCard> = homeLayout().visib
 /** State of the multiplayer status card. */
 enum class LinkStatus { Idle, Connecting, Joined, Hosting, Failed }
 
-/** Home tab with reorderable cards and the settings entry in the top bar. */
+/**
+ * Multiplayer tab with reorderable cards and the settings entry in the top bar.
+ *
+ * @param showsNotice True when the notices of the app are shown above the cards.
+ */
 @Composable
 fun HomeScreen(
     bottomPadding: Dp,
     hasUpdate: Boolean,
     onUpdateClick: () -> Unit,
+    showsNotice: Boolean,
     onNavigate: (AppRoute) -> Unit,
     onNoticeAction: (Notice) -> Unit,
 ) {
     val controller = LocalAppController.current
     val container = (LocalContext.current.applicationContext as CampfireApp).container
     val link = container.link
-    val noticeBanner by container.notices.banner.collectAsStateWithLifecycle()
+    val notice by container.notices.banner.collectAsStateWithLifecycle()
+    val noticeBanner = notice.takeIf { showsNotice }
     val linkState by link.state.collectAsStateWithLifecycle()
     val status = when {
         linkState.stage == LinkStage.Working -> LinkStatus.Connecting
@@ -171,6 +204,11 @@ fun HomeScreen(
             persist()
         },
     )
+    // Keeps the top of the page in view when a notice card is added above the first card.
+    DisposableEffect(noticeBanner?.id) {
+        if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
+        onDispose { }
+    }
     LaunchedEffect(order.size) { if (order.isEmpty()) editing = true }
     BackHandler(enabled = editing && order.isNotEmpty()) { editing = false }
     val editHint = stringResource(R.string.home_edit_hint)
@@ -180,70 +218,70 @@ fun HomeScreen(
     CompositionLocalProvider(LocalPageBackground provides homeBackground) {
         val scrollBehavior = rememberTopBarScrollBehavior()
         val topBarBackdrop = rememberTopBarBackdrop()
+        val scope = rememberCoroutineScope()
+        val scrollToTop: suspend () -> Unit = {
+            scrollBehavior.expand()
+            listState.animateScrollToItem(0)
+        }
+        ScrollToTopEffect(MainTab.Home, scrollToTop)
 
-        Scaffold(
-            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-            topBar = {
-                BlurredTopBar(topBarBackdrop, scrollBehavior) {
-                    TopAppBar(
-                        color = topBarColor(topBarBackdrop),
-                        title = if (editing) {
-                            stringResource(R.string.home_edit_title)
-                        } else {
-                            homeTitleText(stringResource(R.string.app_name))
-                        },
-                        scrollBehavior = scrollBehavior,
-                        actions = {
-                            AnimatedContent(
-                                targetState = editing,
-                                transitionSpec = { ZeroMotion.fadeThrough(clip = false) },
-                                contentAlignment = Alignment.CenterEnd,
-                                label = "homeActions",
-                            ) { inEditMode ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (inEditMode) {
-                                        TextButton(
-                                            text = stringResource(R.string.done),
-                                            onClick = { editing = false },
-                                            enabled = order.isNotEmpty(),
-                                            variant = ButtonVariant.Primary,
-                                            minWidth = 64.dp,
-                                            minHeight = 34.dp,
-                                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
-                                            modifier = Modifier.padding(end = 12.dp),
-                                        )
-                                    } else {
-                                        if (hasUpdate) {
-                                            val updateText = stringResource(R.string.update_available)
-                                            TooltipBox(text = updateText) {
-                                                IconButton(onClick = onUpdateClick) {
-                                                    Icon(
-                                                        painter = painterResource(R.drawable.ic_alert_circle),
-                                                        contentDescription = updateText,
-                                                        tint = ZeroTheme.colors.danger,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        val settingsText = stringResource(R.string.app_settings)
-                                        TooltipBox(text = settingsText) {
-                                            IconButton(onClick = { onNavigate(AppRoute.AppSettings) }) {
-                                                Icon(
-                                                    imageVector = MiuixIcons.Settings,
-                                                    contentDescription = settingsText,
-                                                    tint = ZeroTheme.colors.content,
-                                                )
-                                            }
-                                        }
-                                    }
+        val glass = isGlassStyle()
+        val title = if (editing) stringResource(R.string.home_edit_title) else homeTitleText(stringResource(R.string.app_name))
+        val host: @Composable () -> Unit = { SnackbarHost(snackbar, modifier = Modifier.padding(bottom = bottomPadding)) }
+        val actions: @Composable RowScope.() -> Unit = {
+            AnimatedContent(
+                targetState = editing,
+                transitionSpec = { ZeroMotion.fadeThrough(clip = false) },
+                contentAlignment = Alignment.CenterEnd,
+                label = "homeActions",
+            ) { inEditMode ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (inEditMode) {
+                        if (glass) BarIconButton(onClick = { editing = false }, enabled = order.isNotEmpty()) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.Ok.vector(),
+                                contentDescription = stringResource(R.string.done),
+                                tint = ZeroTheme.colors.accent,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        } else TextButton(
+                            text = stringResource(R.string.done),
+                            onClick = { editing = false },
+                            enabled = order.isNotEmpty(),
+                            variant = ButtonVariant.Primary,
+                            minWidth = 64.dp,
+                            minHeight = 34.dp,
+                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
+                    } else {
+                        PopIn(hasUpdate) {
+                            val updateText = stringResource(R.string.update_available)
+                            TooltipBox(text = updateText) {
+                                BarIconButton(onClick = onUpdateClick) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_alert_circle),
+                                        contentDescription = updateText,
+                                        tint = ZeroTheme.colors.danger,
+                                    )
                                 }
                             }
-                        },
-                    )
+                        }
+                        val settingsText = stringResource(R.string.app_settings)
+                        TooltipBox(text = settingsText) {
+                            BarIconButton(onClick = { onNavigate(AppRoute.AppSettings) }) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Settings.vector(),
+                                    contentDescription = settingsText,
+                                    tint = ZeroTheme.colors.content,
+                                )
+                            }
+                        }
+                    }
                 }
-            },
-            snackbarHost = { SnackbarHost(snackbar, modifier = Modifier.padding(bottom = bottomPadding)) },
-        ) { innerPadding ->
+            }
+        }
+        val body: @Composable (PaddingValues) -> Unit = { innerPadding ->
             val renderCard: @Composable (HomeCard) -> Unit = { card ->
                 when (card) {
                     HomeCard.Status -> StatusCard(
@@ -263,7 +301,7 @@ fun HomeScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .topBarBlurSource(topBarBackdrop)
+                    .then(if (glass) Modifier else Modifier.topBarBlurSource(topBarBackdrop))
                     .padding(horizontal = 16.dp)
                     .dragContainer(dragDropState, onLongPress = { editing = true }),
                 contentPadding = PaddingValues(
@@ -320,6 +358,45 @@ fun HomeScreen(
                 }
             }
         }
+
+        if (glass) {
+            val scroll = rememberGlassScroll()
+            FollowList(scroll, listState)
+            GlassPage(
+                scroll = scroll,
+                snackbarHost = host,
+                bar = { layer ->
+                    GlassTopBar(
+                        title = title,
+                        scroll = scroll,
+                        backdrop = layer,
+                        large = showsLargeTitle(),
+                        onTap = { scope.launch { scrollToTop() } },
+                        actions = actions,
+                    )
+                },
+                content = body,
+            )
+            return@CompositionLocalProvider
+        }
+
+        Scaffold(
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            topBar = {
+                BlurredTopBar(topBarBackdrop, scrollBehavior) {
+                    TopAppBar(
+                        color = topBarColor(topBarBackdrop),
+                        title = title,
+                        scrollBehavior = scrollBehavior,
+                        backdrop = topBarBackdrop,
+                        onTap = { scope.launch { scrollToTop() } },
+                        actions = actions,
+                    )
+                }
+            },
+            snackbarHost = host,
+            content = body,
+        )
     }
 }
 
@@ -364,6 +441,22 @@ private fun StatusCard(
     }
 }
 
+/** Ring in the size of the status marks with an arc that runs around it. */
+@Composable
+private fun ConnectingRing(modifier: Modifier = Modifier) {
+    val track = ZeroTheme.colors.contentMuted.copy(alpha = 0.14f)
+    val color = ZeroTheme.colors.accent
+    val turn = if (LocalReducedMotion.current) null else rememberInfiniteTransition(label = "connecting")
+        .animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "turn")
+    Canvas(modifier) {
+        val stroke = Stroke(size.width * 2.2f / 24f, cap = StrokeCap.Round)
+        val inset = size.width * 3f / 24f
+        val ring = Size(size.width - 2 * inset, size.height - 2 * inset)
+        drawArc(track, 0f, 360f, false, Offset(inset, inset), ring, style = stroke)
+        drawArc(color, (turn?.value ?: 150f) - 90f, 100f, false, Offset(inset, inset), ring, style = stroke)
+    }
+}
+
 /** Large status card with crossfading states. */
 @Composable
 private fun LinkStatusCard(status: LinkStatus, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -389,7 +482,7 @@ private fun LinkStatusCard(status: LinkStatus, onClick: () -> Unit, modifier: Mo
             ) {
                 Crossfade(targetState = status, animationSpec = tween(450), label = "linkStatusDecor") { current ->
                     when (current) {
-                        LinkStatus.Connecting -> Box(Modifier.size(170.dp))
+                        LinkStatus.Connecting -> ConnectingRing(Modifier.size(170.dp))
                         LinkStatus.Joined, LinkStatus.Hosting -> Icon(
                             painter = painterResource(R.drawable.ic_check_circle),
                             contentDescription = null,
@@ -453,17 +546,8 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
         pressFeedbackType = PressFeedback.Sink,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = label,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = ZeroTheme.colors.contentMuted,
-            )
-            AnimatedContent(
-                targetState = value,
-                transitionSpec = { ZeroMotion.textTicker() },
-                label = "statValue",
-            ) { current ->
+            FadingText(label) { Text(text = it, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = ZeroTheme.colors.contentMuted) }
+            RollingText(value) { current ->
                 Text(
                     text = current,
                     fontSize = 22.sp,

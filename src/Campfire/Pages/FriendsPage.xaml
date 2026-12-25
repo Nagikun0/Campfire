@@ -1,0 +1,385 @@
+<UserControl x:Class="Campfire.Pages.FriendsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Campfire.Controls"
+             xmlns:loc="clr-namespace:Campfire.Localization">
+
+    <UserControl.Resources>
+        <ResourceDictionary Source="../Themes/Panes.xaml" />
+    </UserControl.Resources>
+
+    <Grid Margin="20,18,20,18">
+
+        <!-- ======================== Not connected ======================== -->
+        <Grid x:Name="PanAway" Visibility="Collapsed">
+            <HeaderedContentControl VerticalAlignment="Center" MaxWidth="400" Style="{StaticResource Pane}">
+                <StackPanel Margin="28,26,28,26">
+                    <TextBlock x:Name="LabAway" FontSize="14" LineHeight="22" TextAlignment="Center" TextWrapping="Wrap" />
+                    <Button x:Name="BtnSignIn" Margin="0,18,0,0" Height="32" MinWidth="120" HorizontalAlignment="Center" FontWeight="Bold"
+                            Style="{StaticResource PclButtonHighlight}" Content="{loc:Text Friends.SignIn}" Click="BtnSignIn_Click" />
+                </StackPanel>
+            </HeaderedContentControl>
+        </Grid>
+
+        <Grid x:Name="PanMain">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="212" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ======================== Friend list ======================== -->
+            <HeaderedContentControl Style="{StaticResource Pane}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid Margin="10,10,6,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="TxtFilter" Height="30" Style="{StaticResource PclTextBox}" Tag="{loc:Text Friends.Filter}"
+                                 MaxLength="20" TextChanged="TxtFilter_TextChanged" />
+                        <Button x:Name="BtnAdd" Grid.Column="1" Margin="4,0,0,0" Style="{StaticResource IconButton}"
+                                ToolTip="{loc:Text Groups.Add}" Click="BtnAdd_Click">
+                            <Path Style="{StaticResource Glyph}" Data="M8,2.5 L8,13.5 M2.5,8 L13.5,8" />
+                        </Button>
+                        <Button x:Name="BtnOptions" Grid.Column="2" Style="{StaticResource IconButton}"
+                                ToolTip="{loc:Text Friends.Options}" Click="BtnOptions_Click">
+                            <Path Style="{StaticResource Glyph}"
+                                  Data="M2.5,4 L13.5,4 M2.5,8 L13.5,8 M2.5,12 L13.5,12 M9,2.4 L9,5.6 M5,6.4 L5,9.6 M10.5,10.4 L10.5,13.6" />
+                        </Button>
+                    </Grid>
+                    <!-- Shown until the connection is ready. -->
+                    <StackPanel x:Name="PanConnecting" Grid.Row="1" Margin="0,28,0,0" HorizontalAlignment="Center" Orientation="Horizontal"
+                                Visibility="Collapsed">
+                        <Control Margin="0,0,6,0" VerticalAlignment="Center" Style="{StaticResource PclSpinner}" />
+                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Quiet}" Text="{loc:Text Friends.Connecting}" />
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel Margin="6,0,6,6">
+                            <StackPanel x:Name="ListFriends" />
+                            <TextBlock x:Name="LabNoFriends" Margin="10,28,10,0" TextAlignment="Center" LineHeight="19"
+                                       Style="{StaticResource Quiet}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <TextBlock x:Name="LabOffline" Grid.Row="3" Margin="10,4,10,8" FontSize="11" TextAlignment="Center" Visibility="Collapsed"
+                               Style="{StaticResource Quiet}" Text="{loc:Text Friends.NotConnected}" />
+                </Grid>
+            </HeaderedContentControl>
+
+            <HeaderedContentControl Grid.Column="2" Style="{StaticResource Pane}">
+                <Grid>
+                    <!-- ======================== Nothing chosen ======================== -->
+                    <StackPanel x:Name="PanEmpty" VerticalAlignment="Center">
+                        <Path Width="44" Height="40" HorizontalAlignment="Center" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" Stroke="{DynamicResource Brush5}"
+                              Data="M7,2 L37,2 Q42,2 42,7 L42,25 Q42,30 37,30 L20,30 L11,37 L11,30 L7,30 Q2,30 2,25 L2,7 Q2,2 7,2 Z M14,16 L14.1,16 M22,16 L22.1,16 M30,16 L30.1,16" />
+                        <TextBlock Margin="0,14,0,0" HorizontalAlignment="Center" Style="{StaticResource Quiet}" Text="{loc:Text Friends.Choose}" />
+                    </StackPanel>
+
+                    <!-- ======================== Chat ======================== -->
+                    <Grid x:Name="PanChat" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Border Padding="14,9,8,9" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush6}">
+                            <DockPanel x:Name="PanHeader" MinHeight="37">
+                                <Button x:Name="BtnMore" DockPanel.Dock="Right" Style="{StaticResource IconButton}"
+                                        Click="BtnMore_Click">
+                                    <Path Style="{StaticResource Glyph}" StrokeThickness="2.6" Data="M3,8 L3.01,8 M8,8 L8.01,8 M13,8 L13.01,8" />
+                                </Button>
+                                <StackPanel x:Name="PanPeer" VerticalAlignment="Center">
+                                    <DockPanel HorizontalAlignment="Left">
+                                        <Border x:Name="TagOfficial" DockPanel.Dock="Right" Margin="6,0,0,0" Padding="5,0,5,1" CornerRadius="3"
+                                                VerticalAlignment="Center" Background="{DynamicResource Brush3}" Visibility="Collapsed">
+                                            <TextBlock FontSize="10" FontWeight="Bold" Foreground="White" Text="{loc:Text Groups.Official}" />
+                                        </Border>
+                                        <TextBlock x:Name="LabPeer" Style="{StaticResource PaneTitle}" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                    <TextBlock x:Name="LabPeerState" Margin="0,2,0,0" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Popup x:Name="PopMore" PlacementTarget="{Binding ElementName=BtnMore}" Placement="Left" VerticalOffset="30"
+                               HorizontalOffset="30" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                            <Border MinWidth="150" Margin="8" Padding="4" CornerRadius="6" BorderThickness="1"
+                                    Background="{DynamicResource BrushSurface}" BorderBrush="{DynamicResource Brush6}">
+                                <StackPanel TextElement.FontSize="13">
+                                    <Button x:Name="BtnPin" Tag="pin" Padding="10,7" Style="{StaticResource PclEntry}" Click="MoreAction_Click" />
+                                    <Button Tag="clear" Padding="10,7" Style="{StaticResource PclEntry}" Content="{loc:Text Friends.Clear}" Click="MoreAction_Click" />
+                                    <Button Tag="block" Padding="10,7" Style="{StaticResource PclEntry}" Content="{loc:Text Friends.Block}" Click="MoreAction_Click" />
+                                    <Button Tag="remove" Padding="10,7" Style="{StaticResource PclEntry}" Foreground="{DynamicResource BrushRed}"
+                                            Content="{loc:Text Friends.Remove}" Click="MoreAction_Click" />
+                                </StackPanel>
+                            </Border>
+                        </Popup>
+
+                        <ScrollViewer x:Name="ScrollChat" Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False"
+                                      ScrollChanged="ScrollChat_ScrollChanged">
+                            <StackPanel x:Name="ListMessages" Margin="14,10,12,12" />
+                        </ScrollViewer>
+
+                        <!-- Why the last action failed. -->
+                        <TextBlock x:Name="LabProblem" Grid.Row="2" Margin="14,0,14,6" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource BrushRed}" Visibility="Collapsed" />
+
+                        <Border x:Name="PanStickers" Grid.Row="3" Height="196" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Brush6}"
+                                Visibility="Collapsed">
+                            <ScrollViewer x:Name="ScrollStickers" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                <StackPanel Margin="10,8,6,8">
+                                    <TextBlock x:Name="LabUsed" Margin="4,0,0,4" Style="{StaticResource Quiet}" Text="{loc:Text Friends.StickersUsed}" />
+                                    <WrapPanel x:Name="ListUsed" Margin="0,0,0,8" />
+                                    <TextBlock Margin="4,0,0,4" Style="{StaticResource Quiet}" Text="{loc:Text Friends.StickersAll}" />
+                                    <WrapPanel x:Name="ListStickers" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Border>
+
+                        <Border Grid.Row="4" Padding="8,8,10,9" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Brush6}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="BtnStickers" VerticalAlignment="Bottom" Margin="0,0,0,1" Style="{StaticResource IconButton}"
+                                        ToolTip="{loc:Text Friends.Stickers}" Click="BtnStickers_Click">
+                                    <Path Style="{StaticResource Glyph}" Width="18" Height="18"
+                                          Data="M17,9 A8,8 0 1 1 1,9 A8,8 0 1 1 17,9 Z M5.6,10.8 C6.4,12.6 7.6,13.4 9,13.4 C10.4,13.4 11.6,12.6 12.4,10.8 M6.4,6.6 L6.41,6.9 M11.6,6.6 L11.61,6.9" />
+                                </Button>
+                                <!-- Sends the room the user hosts to the group. -->
+                                <Button x:Name="BtnRoom" Grid.Column="1" VerticalAlignment="Bottom" Margin="0,0,0,1" Style="{StaticResource IconButton}"
+                                        ToolTip="{loc:Text Groups.ShareRoom}" Visibility="Collapsed" Click="BtnRoom_Click">
+                                    <Path Style="{StaticResource Glyph}" Width="18" Height="18"
+                                          Data="M2.4,8.4 L9,2.6 L15.6,8.4 M4.2,7 L4.2,15.2 L13.8,15.2 L13.8,7 M7.4,15 L7.4,10.6 L10.6,10.6 L10.6,15" />
+                                </Button>
+                                <Popup x:Name="PopMentions" PlacementTarget="{Binding ElementName=TxtMessage}" Placement="Top" StaysOpen="False"
+                                       AllowsTransparency="True">
+                                    <!-- The list changes its height above a fixed lower edge. -->
+                                    <Grid Height="232">
+                                        <Border Width="200" MaxHeight="216" Margin="8" Padding="4" VerticalAlignment="Bottom" CornerRadius="6" BorderThickness="1"
+                                                Background="{DynamicResource BrushSurface}" BorderBrush="{DynamicResource Brush6}">
+                                            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                                                <StackPanel x:Name="ListMentions" />
+                                            </ScrollViewer>
+                                        </Border>
+                                    </Grid>
+                                </Popup>
+                                <Border x:Name="PanInput" Grid.Column="2" Margin="4,0,8,0" MinHeight="32" CornerRadius="3" BorderThickness="1"
+                                        Background="{DynamicResource BrushInput}" BorderBrush="{DynamicResource Brush5}">
+                                    <controls:GlideBox x:Name="BoxInput" VerticalAlignment="Center"><Grid>
+                                        <TextBlock x:Name="LabInputHint" Margin="11,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                                   Foreground="{DynamicResource BrushGray5}" Text="{loc:Text Friends.InputHint}" />
+                                        <RichTextBox x:Name="TxtMessage" MaxHeight="96" Padding="4,6,4,5" Background="Transparent" BorderThickness="0"
+                                                     VerticalAlignment="Center" FocusVisualStyle="{x:Null}" AcceptsReturn="True"
+                                                     Foreground="{DynamicResource Brush1}" CaretBrush="{DynamicResource Brush2}"
+                                                     SelectionBrush="{DynamicResource Brush4}" VerticalScrollBarVisibility="Auto"
+                                                     TextChanged="TxtMessage_TextChanged" PreviewKeyDown="TxtMessage_PreviewKeyDown"
+                                                     DataObject.Pasting="TxtMessage_Pasting" DataObject.Copying="TxtMessage_Copying">
+                                            <RichTextBox.Template>
+                                                <ControlTemplate TargetType="RichTextBox">
+                                                    <ScrollViewer x:Name="PART_ContentHost" Focusable="False" />
+                                                </ControlTemplate>
+                                            </RichTextBox.Template>
+                                        </RichTextBox>
+                                    </Grid></controls:GlideBox>
+                                </Border>
+                                <Button x:Name="BtnSend" Grid.Column="3" Height="32" MinWidth="64" VerticalAlignment="Bottom" FontWeight="Bold"
+                                        Style="{StaticResource PclButtonHighlight}" Content="{loc:Text Friends.Send}" Click="BtnSend_Click" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- ======================== Add a friend ======================== -->
+                    <ScrollViewer x:Name="PanAdd" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="Collapsed">
+                        <StackPanel Margin="18,16,18,18">
+                            <TextBlock Style="{StaticResource PaneTitle}" Text="{loc:Text Friends.Add}" />
+                            <Grid Margin="0,14,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="TxtHandle" Style="{StaticResource PclTextBox}" Tag="{loc:Text Friends.HandleHint}" MaxLength="21"
+                                         KeyDown="TxtHandle_KeyDown" />
+                                <Button x:Name="BtnSearch" Grid.Column="1" Margin="8,0,0,0" Height="32" MinWidth="76"
+                                        Style="{StaticResource PclButton}" Content="{loc:Text Friends.Search}" Click="BtnSearch_Click" />
+                            </Grid>
+                            <TextBlock x:Name="LabAdd" Margin="2,12,0,0" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" />
+                            <Border x:Name="PanFound" Margin="0,14,0,0" Padding="14" CornerRadius="6" BorderThickness="1"
+                                    Background="{DynamicResource BrushTile}" BorderBrush="{DynamicResource Brush6}" Visibility="Collapsed">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <ContentControl x:Name="FoundAvatar" Focusable="False" />
+                                        <Button x:Name="BtnFound" DockPanel.Dock="Right" Margin="10,0,0,0" Height="30" MinWidth="88" VerticalAlignment="Center"
+                                                FontWeight="Bold" Style="{StaticResource PclButtonHighlight}" Click="BtnFound_Click" />
+                                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="LabFound" Style="{StaticResource PaneTitle}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock x:Name="LabFoundState" Margin="0,3,0,0" Style="{StaticResource Quiet}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBox x:Name="TxtNote" Margin="0,12,0,0" Style="{StaticResource PclTextBox}" Tag="{loc:Text Friends.NoteHint}" MaxLength="50" />
+                                </StackPanel>
+                            </Border>
+                            <DockPanel Margin="2,20,0,0" LastChildFill="False">
+                                <TextBlock x:Name="LabHandle" VerticalAlignment="Center" Style="{StaticResource Quiet}" />
+                                <Button x:Name="BtnCopyHandle" Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource PclTextButton}"
+                                        Content="{loc:Text Friends.Copy}" Click="BtnCopyHandle_Click" />
+                            </DockPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- ======================== Requests ======================== -->
+                    <ScrollViewer x:Name="PanRequests" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="Collapsed">
+                        <StackPanel Margin="18,16,18,18">
+                            <TextBlock Style="{StaticResource PaneTitle}" Text="{loc:Text Groups.Pending}" />
+                            <TextBlock x:Name="LabInvitesProblem" Margin="0,12,0,0" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource BrushRed}" Visibility="Collapsed" />
+                            <controls:Fold x:Name="FoldJoinRequests" IsOpen="False">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Section}" Text="{loc:Text Groups.JoinRequests}" />
+                                    <StackPanel x:Name="ListJoinRequests" />
+                                </StackPanel>
+                            </controls:Fold>
+                            <controls:Fold x:Name="FoldInvites" IsOpen="False">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Section}" Text="{loc:Text Groups.Invites}" />
+                                    <StackPanel x:Name="ListInvites" />
+                                </StackPanel>
+                            </controls:Fold>
+                            <controls:Fold x:Name="FoldRequests">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Section}" Text="{loc:Text Friends.Requests}" />
+                                    <TextBlock x:Name="LabRequests" FontSize="12" TextWrapping="Wrap" />
+                                    <StackPanel x:Name="ListRequests" />
+                                </StackPanel>
+                            </controls:Fold>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- ======================== New group and invites ======================== -->
+                    <Grid x:Name="PanInvite" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Margin="18,16,18,0">
+                            <DockPanel>
+                                <Button x:Name="BtnInviteBack" Margin="-8,-6,2,-6" Style="{StaticResource IconButton}" ToolTip="{loc:Text App.Back}"
+                                        Click="BtnInviteBack_Click">
+                                    <Path Style="{StaticResource Glyph}" Data="M10,3 L5,8 L10,13" />
+                                </Button>
+                                <TextBlock x:Name="LabInvite" VerticalAlignment="Center" Style="{StaticResource PaneTitle}" />
+                            </DockPanel>
+                            <TextBox x:Name="TxtGroupName" Margin="0,14,0,0" Style="{StaticResource PclTextBox}" Tag="{loc:Text Groups.NameHint}"
+                                     MaxLength="20" TextChanged="TxtGroupName_TextChanged" />
+                            <TextBlock x:Name="LabChoose" Style="{StaticResource Section}" Text="{loc:Text Groups.Choose}" />
+                            <TextBlock x:Name="LabNoPick" Margin="0,12,0,0" Style="{StaticResource Quiet}" Text="{loc:Text Groups.NoneToInvite}" />
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" Margin="0,4,0,0" VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <StackPanel x:Name="ListPick" Margin="10,0,10,0" />
+                        </ScrollViewer>
+                        <DockPanel Grid.Row="2" Margin="18,10,18,16">
+                            <Button x:Name="BtnInvite" DockPanel.Dock="Right" Height="32" MinWidth="96" FontWeight="Bold"
+                                    Style="{StaticResource PclButtonHighlight}" Click="BtnInvite_Click" />
+                            <TextBlock x:Name="LabInviteProblem" Margin="0,0,12,0" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource BrushRed}" />
+                        </DockPanel>
+                    </Grid>
+
+                    <!-- ======================== Group info ======================== -->
+                    <ScrollViewer x:Name="PanGroup" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="Collapsed">
+                        <StackPanel Margin="18,16,18,18">
+                            <DockPanel>
+                                <Button Margin="-8,-6,2,-6" Style="{StaticResource IconButton}" ToolTip="{loc:Text App.Back}" Click="BtnGroupBack_Click">
+                                    <Path Style="{StaticResource Glyph}" Data="M10,3 L5,8 L10,13" />
+                                </Button>
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource PaneTitle}" Text="{loc:Text Groups.Info}" />
+                            </DockPanel>
+                            <TextBlock x:Name="LabGroupProblem" Margin="0,12,0,0" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" />
+                            <DockPanel Margin="0,16,0,0">
+                                <ContentControl x:Name="GroupAvatar" Focusable="False" />
+                                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                                    <DockPanel HorizontalAlignment="Left">
+                                        <Border x:Name="TagGroupOfficial" DockPanel.Dock="Right" Margin="6,0,0,0" Padding="5,0,5,1" CornerRadius="3"
+                                                VerticalAlignment="Center" Background="{DynamicResource Brush3}" Visibility="Collapsed">
+                                            <TextBlock FontSize="10" FontWeight="Bold" Foreground="White" Text="{loc:Text Groups.Official}" />
+                                        </Border>
+                                        <TextBlock x:Name="LabGroupName" Style="{StaticResource PaneTitle}" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                    <TextBlock x:Name="LabGroupSize" Margin="0,3,0,0" Style="{StaticResource Quiet}" />
+                                    <DockPanel x:Name="PanGroupNumber" Margin="0,3,0,0" HorizontalAlignment="Left">
+                                        <TextBlock x:Name="LabGroupNumber" VerticalAlignment="Center" Style="{StaticResource Quiet}" />
+                                        <Button x:Name="BtnCopyNumber" Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource PclTextButton}"
+                                                FontSize="12" Click="BtnCopyNumber_Click" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </DockPanel>
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button x:Name="BtnRename" Margin="0,0,18,0" Style="{StaticResource PclTextButton}" Content="{loc:Text Groups.Rename}" Click="BtnRename_Click" />
+                                <Button x:Name="BtnGroupAvatar" Margin="0,0,18,0" Style="{StaticResource PclTextButton}" Content="{loc:Text Groups.Avatar}" Click="BtnGroupAvatar_Click" />
+                                <Button x:Name="BtnGroupAvatarDefault" Style="{StaticResource PclTextButton}" Content="{loc:Text Groups.AvatarDefault}" Click="BtnGroupAvatar_Click" />
+                            </WrapPanel>
+                            <CheckBox x:Name="ChkPinned" Margin="0,14,0,0" HorizontalAlignment="Left" Style="{StaticResource PclCheckBox}" Content="{loc:Text Friends.Pin}" Click="ChkPinned_Click" />
+                            <TextBlock Style="{StaticResource Section}" Text="{loc:Text Friends.NoticeHeader}" />
+                            <CheckBox x:Name="ChkSilent" HorizontalAlignment="Left" Style="{StaticResource PclCheckBox}" Content="{loc:Text Groups.Silent}" Click="ChkSilent_Click" />
+                            <TextBlock Margin="0,8,0,0" Style="{StaticResource Quiet}" Text="{loc:Text Groups.SilentNote}" />
+                            <StackPanel x:Name="PanMuteAll">
+                                <TextBlock Style="{StaticResource Section}" Text="{loc:Text Groups.SpeakHeader}" />
+                                <CheckBox x:Name="ChkMuteAll" HorizontalAlignment="Left" Style="{StaticResource PclCheckBox}" Content="{loc:Text Groups.MuteAll}" Click="ChkMuteAll_Click" />
+                                <TextBlock Margin="0,8,0,0" Style="{StaticResource Quiet}" Text="{loc:Text Groups.MuteAllNote}" />
+                                <TextBlock Style="{StaticResource Section}" Text="{loc:Text Groups.JoinHeader}" />
+                                <CheckBox x:Name="ChkApproval" HorizontalAlignment="Left" Style="{StaticResource PclCheckBox}" Content="{loc:Text Groups.Approval}" Click="ChkApproval_Click" />
+                                <TextBlock Margin="0,8,0,0" Style="{StaticResource Quiet}" Text="{loc:Text Groups.ApprovalNote}" />
+                            </StackPanel>
+                            <DockPanel Margin="0,18,0,2">
+                                <Button x:Name="BtnMembersInvite" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource PclTextButton}" Content="{loc:Text Groups.Choose}" Click="BtnMembersInvite_Click" />
+                                <TextBlock FontWeight="Bold" Foreground="{DynamicResource Brush1}" Text="{loc:Text Groups.Members}" />
+                            </DockPanel>
+                            <controls:GlideBox x:Name="BoxMembers">
+                                <StackPanel x:Name="ListMembers" />
+                            </controls:GlideBox>
+                            <StackPanel Margin="0,14,0,0" Orientation="Horizontal">
+                                <Button Margin="0,0,18,0" Style="{StaticResource PclDangerTextButton}" Content="{loc:Text Friends.Clear}" Click="BtnGroupClear_Click" />
+                                <Button x:Name="BtnReport" Margin="0,0,18,0" Style="{StaticResource PclDangerTextButton}" Content="{loc:Text Groups.Report}" Click="BtnReport_Click" />
+                                <Button x:Name="BtnLeave" Style="{StaticResource PclDangerTextButton}" Click="BtnLeave_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- ======================== Visibility and blocklist ======================== -->
+                    <ScrollViewer x:Name="PanOptions" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="Collapsed">
+                        <StackPanel Margin="18,16,18,18">
+                            <TextBlock Style="{StaticResource PaneTitle}" Text="{loc:Text Friends.Options}" />
+                            <TextBlock Style="{StaticResource Section}" Text="{loc:Text Friends.Share}" />
+                            <RadioButton x:Name="RadioAll" Tag="all" GroupName="Share" Style="{StaticResource PclRadioButton}" Content="{loc:Text Friends.Share.All}" Click="Share_Click" />
+                            <RadioButton x:Name="RadioOnline" Tag="online" GroupName="Share" Margin="0,10,0,0" Style="{StaticResource PclRadioButton}" Content="{loc:Text Friends.Share.Online}" Click="Share_Click" />
+                            <RadioButton x:Name="RadioNone" Tag="none" GroupName="Share" Margin="0,10,0,0" Style="{StaticResource PclRadioButton}" Content="{loc:Text Friends.Share.None}" Click="Share_Click" />
+                            <TextBlock Margin="0,10,0,0" Style="{StaticResource Quiet}" Text="{loc:Text Friends.ShareNote}" />
+                            <TextBlock Style="{StaticResource Section}" Text="{loc:Text Friends.NoticeHeader}" />
+                            <CheckBox x:Name="ChkNotices" HorizontalAlignment="Left" Style="{StaticResource PclCheckBox}" Content="{loc:Text Friends.NoticeOption}" Click="ChkNotices_Click" />
+                            <TextBlock Style="{StaticResource Section}" Text="{loc:Text Friends.Saved}" />
+                            <TextBlock x:Name="LabSaved" Style="{StaticResource Quiet}" />
+                            <Button x:Name="BtnClearSaved" Margin="0,8,0,0" HorizontalAlignment="Left" Style="{StaticResource PclTextButton}"
+                                    Content="{loc:Text Friends.ClearSaved}" Click="BtnClearSaved_Click" />
+                            <TextBlock Style="{StaticResource Section}" Text="{loc:Text Friends.Blocklist}" />
+                            <TextBlock x:Name="LabBlocked" Style="{StaticResource Quiet}" />
+                            <StackPanel x:Name="ListBlocked" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </HeaderedContentControl>
+        </Grid>
+    </Grid>
+</UserControl>

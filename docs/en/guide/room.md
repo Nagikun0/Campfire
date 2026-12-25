@@ -16,6 +16,8 @@ While a room is open, the **Tools** card of the multiplayer page gathers the roo
 | **Mod sync** | Turn mod sync on or off; see [Mod Sync](./mods) | Compare and sync mods |
 | **Diagnostics** | Check this computer's multiplayer setup; see [Diagnostics](#diagnostics) | Same |
 
+Bedrock rooms offer no world backups, voice chat or mod sync, and the card leaves these out. The room notice appears only on the room page, not in the game.
+
 ## Room settings
 
 The host clicks **Edit** under **Tools › Room settings** to change:
@@ -70,8 +72,8 @@ Diagnostics runs the following checks and gives a result and advice for each:
 | Check | What it looks at |
 | --- | --- |
 | System | The Windows version; on Windows 7, whether the updates multiplayer needs are installed |
-| Component | Whether the networking component is downloaded and runs on this computer |
-| Player name | Whether a name is set |
+| Component | Whether the networking component is installed and runs on this computer |
+| Nickname | Whether a nickname is set |
 | Connection | Whether the computer is online and has a public IPv6 address |
 | Relay servers | How many servers can be reached, and the lowest latency |
 | Relay setting | Whether relaying is allowed, and whether the IP address is hidden |
@@ -85,7 +87,7 @@ Open it from **Tools › Diagnostics**, from **Settings › Multiplayer**, or fr
 
 The multiplayer page lists everyone in the room. The host and you are marked **Host** and **You**. Each member shows:
 
-- **Name**: read from the game by default, or set yourself in the multiplayer settings.
+- **Nickname**: the account nickname while signed in, otherwise the one entered in the multiplayer settings.
 - **Face**: premium players show the face and hat layer of their skin, others show the first letter of their name. Skins come from Mojang's public service and are cached locally for a day.
 - **Client**: the multiplayer client and its version. When a player turns off "Show the program version to other players", only the client name is shown.
 
@@ -116,12 +118,12 @@ The blocklist is stored on the host's computer and applies to every room created
 
 When Campfire exits, the networking component exits with it, even if Campfire crashes, so nothing is left running in the background.
 
-## Player name and account
+## Nickname and game account
 
-A player name must be set before creating or joining a room; if it is missing, Campfire asks for one right away. Player names are checked against the same word filter as room names.
+While signed in, rooms and the lobby show your account nickname. While signed out, a nickname must be set before creating or joining a room; if it is missing, Campfire asks for one right away. Nicknames are checked against the same word filter as room names.
 
 Campfire reads the player name, UUID and account type from the running game's command line, so it identifies players correctly whichever launcher is used. Only these three values are read; **login credentials are never read or stored**.
 
 Recent Minecraft versions allow only letters, digits and underscores in player names. If the game name contains other characters, Campfire warns before joining, because such a name cannot enter the world.
 
-If you prefer not to read the game account, turn off "Read the player name and account type from the game" in the multiplayer settings and enter a name yourself.
+If you prefer not to read the game account, turn off "Read the player name and account type from the game" in the multiplayer settings.

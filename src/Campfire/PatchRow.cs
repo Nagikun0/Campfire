@@ -1,5 +1,8 @@
+using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
+using Campfire.Controls;
 using Campfire.Launcher;
 using Campfire.Localization;
 using Campfire.Patching;
@@ -70,6 +73,12 @@ namespace Campfire
         public static PatchRow Placeholder(Patch patch)
         {
             return new PatchRow(patch.Title, patch.Description, "—", Resource("BrushGray5"), UnknownIcon);
+        }
+
+        /// <summary>Puts rows into a list; the icon and the state of a row that changed cross over.</summary>
+        public static void Show(ItemsControl list, IReadOnlyList<PatchRow> rows)
+        {
+            ToolMotion.SetRows(list, rows, row => ((PatchRow)row).Title, row => ((PatchRow)row).StateText, true, "PanIcon", "LabState");
         }
 
         private static Brush Resource(string key)

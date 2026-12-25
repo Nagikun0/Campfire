@@ -41,6 +41,19 @@
                 android:value="Keeps a peer-to-peer Minecraft multiplayer room connected while the game runs in another app." />
         </service>
 
+        <service
+            android:name=".friends.MessageService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the connection that delivers chat messages from friends while the app is in the background." />
+        </service>
+
+        <receiver
+            android:name=".friends.MessageAlarm"
+            android:exported="false" />
+
         <activity-alias
             android:name=".MainActivityLauncher"
             android:exported="true"

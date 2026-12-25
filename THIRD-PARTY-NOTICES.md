@@ -29,6 +29,40 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+## Microsoft WebView2 SDK 1.0.4402.50
+
+The managed library is compiled into Campfire.exe and the native loader is embedded in it. BSD 3-Clause License. https://www.nuget.org/packages/Microsoft.Web.WebView2
+
+```
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * The name of Microsoft Corporation, or the names of its contributors 
+may not be used to endorse or promote products derived from this
+software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## ASM 9.11.1
 
 Packaged inside the Java agent embedded in Campfire.exe. BSD 3-Clause License. https://asm.ow2.io
@@ -65,9 +99,20 @@ THE POSSIBILITY OF SUCH DAMAGE.
 
 ## EasyTier
 
-Not included in Campfire.exe. Downloaded on first use of multiplayer and run unmodified as a separate program. LGPL-3.0. https://github.com/EasyTier/EasyTier
+The x86_64 release is embedded in Campfire.exe; releases for other processors are downloaded on first use of multiplayer. Run unmodified as a separate program. LGPL-3.0. https://github.com/EasyTier/EasyTier
 
 The license text and source code are available at https://github.com/EasyTier/EasyTier/blob/main/LICENSE.
+
+## Npcap Packet.dll
+
+Part of the EasyTier release for Windows and embedded or downloaded with it. Copyright (c) Insecure.Com LLC. Distributed under the Npcap License, not an open-source license. https://github.com/nmap/npcap/blob/master/LICENSE
+
+## Stickers
+
+The chat stickers in `Campfire/Assets/Stickers` come from the Douyin set of the Stickers collection by Augenstern-O, licensed under CC BY 4.0. They have been resized and converted. The images remain the property of their respective owners.
+
+- Collection: https://github.com/Augenstern-O/Stickers
+- License: https://creativecommons.org/licenses/by/4.0/
 
 ## Android app
 

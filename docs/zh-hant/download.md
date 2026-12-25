@@ -2,7 +2,7 @@
 
 <script setup>
 import rel from '../.vitepress/release.json'
-const GH = 'https://github.com/Xocio/Campfire/releases'
+const GH = 'https://github.com/Nagikun0/Campfire/releases'
 const app = rel.app || {}
 const mirror = app.drive || ''
 const android = rel.android || {}
@@ -54,7 +54,7 @@ certutil -hashfile Campfire.exe SHA256
 | 作業系統 | Windows 7 SP1、8、8.1、10、11 |
 | 執行庫 | .NET Framework 4.8；Windows 10 與 11 已內建 |
 | 多人連線 | Windows 7 需另行安裝 KB3063858 與 KB4474419 更新 |
-| 磁碟空間 | 首次連線時需約 14 MB 存放連線元件 |
+| 磁碟空間 | 連線元件安裝後約佔 35 MB |
 
 Windows 7 與 8 如尚未安裝 .NET Framework 4.8，請從[微軟官方網站](https://dotnet.microsoft.com/download/dotnet-framework/net48)下載。
 
@@ -99,7 +99,7 @@ Campfire 是免安裝的單檔案程式，下載後可直接執行，也可以�
 | --- | --- |
 | 系統 | Android 7.0 及以上 |
 | 處理器 | 64 位元 ARM |
-| 遊戲 | 一款能夠執行 Minecraft Java 版的 Android 啟動器 |
+| 遊戲 | 一款能夠執行 Minecraft Java 版的 Android 啟動器，或基岩版國際版 |
 
 安裝套件已使用 Campfire 的發布憑證簽署。首次安裝時，系統可能要求允許瀏覽器或檔案管理器安裝未知來源應用程式。更新時直接安裝新版本即可，應用程式資料會被保留。完整說明見[Android 版](/zh-hant/guide/android)。
 
@@ -107,5 +107,5 @@ Campfire 是免安裝的單檔案程式，下載後可直接執行，也可以�
 
 - **網盤下載緩慢或中斷**：未登入或非會員時網盤可能限速，可登入後重試，或改用 GitHub 渠道。
 - **瀏覽器或系統提示檔案不常見**：新發布的版本下載量尚少，可能觸發 SmartScreen 等信譽提示。核對 SHA-256 一致後，選擇「保留」或「仍要執行」即可。
-- **防毒軟體攔截**：修改其他程式檔案的工具偶爾會被誤判。Campfire 完全開源，可審閱原始碼或[自行構建](https://github.com/Xocio/Campfire#從原始碼構建)。
+- **防毒軟體攔截**：修改其他程式檔案的工具偶爾會被誤判。Campfire 完全開源，可審閱原始碼或[自行構建](https://github.com/Nagikun0/Campfire#從原始碼構建)。
 - **無法啟動**：請確認系統已安裝 .NET Framework 4.8，其他問題見[常見問題](/zh-hant/guide/faq)。

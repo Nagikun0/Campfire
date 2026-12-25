@@ -75,6 +75,16 @@ namespace Campfire.Link.Lobby
     /// <summary>What a host lists about its room.</summary>
     internal sealed class LobbyListing
     {
+        /// <summary>What the version of a Bedrock Edition room starts with in the lobby.</summary>
+        public const string BedrockPrefix = "Bedrock";
+
+        /// <summary>The version a Bedrock Edition room is listed with, such as "Bedrock 1.26.71".</summary>
+        public static string BedrockVersion(string version)
+        {
+            return System.Text.RegularExpressions.Regex.IsMatch(version ?? "", "^[0-9A-Za-z][0-9A-Za-z._-]{0,15}\\z")
+                ? BedrockPrefix + " " + version : BedrockPrefix;
+        }
+
         public RoomCode Code { get; set; }
 
         public string Title { get; set; }
@@ -135,6 +145,7 @@ namespace Campfire.Link.Lobby
         /// <summary>The title cannot be shown; see <see cref="LobbyException.Field"/>.</summary>
         Blocked,
         Banned,
+        SessionExpired,
         UpdateRequired,
         /// <summary>Too many requests or rooms from this IP address.</summary>
         TooMany,
@@ -331,7 +342,11 @@ namespace Campfire.Link.Lobby
                     if (token != null)
                         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
 
-                    using (var response = await OnlineService.Client.SendAsync(request, OnlineService.WithTimeout(timeout, 15)).ConfigureAwait(false))
+                    var deadline = OnlineService.WithTimeout(timeout, 15);
+                    var pending = method == HttpMethod.Post && path == "/v1/lobby/rooms" && request.RequestUri.Scheme == "https"
+                        ? AccountService.SendListingAsync(request, deadline)
+                        : OnlineService.Client.SendAsync(request, deadline);
+                    using (var response = await pending.ConfigureAwait(false))
                     {
                         string text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                         var json = Json.TryParse(text) as Dictionary<string, object>;
@@ -358,6 +373,8 @@ namespace Campfire.Link.Lobby
                 return new LobbyException(LobbyError.DailyQuota, message);
             switch ((int)status)
             {
+                case 401 when error == "expired":
+                    return new LobbyException(LobbyError.SessionExpired, message);
                 case 401 when error == "wrong password" || error == "password required":
                     return new LobbyException(LobbyError.WrongPassword, message);
                 case 403:

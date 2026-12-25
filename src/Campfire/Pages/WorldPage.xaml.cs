@@ -11,6 +11,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using Campfire.Controls;
 using Campfire.Link.Minecraft;
 using Campfire.Localization;
 using Campfire.Worlds;
@@ -124,8 +125,11 @@ namespace Campfire.Pages
             _source = null;
             _world = null;
             UpdateMatches();
-            ShowHint(HintKind.Info, () => Text.Get("World.Reading"));
-            Render();
+            ToolMotion.Change(PanMap, () =>
+            {
+                ShowHint(HintKind.Info, () => Text.Get("World.Reading"));
+                Render();
+            });
             try
             {
                 _source = await Task.Run(() => WorldSource.Open(path));
@@ -135,22 +139,28 @@ namespace Campfire.Pages
                 _reading = false;
             }
 
-            if (_source.Problem != WorldSourceProblem.None)
+            ToolMotion.Change(PanMap, () =>
             {
-                var problem = _source.Problem;
-                ShowHint(HintKind.Error, () => Text.Get("World.Problem." + problem));
-            }
-            SelectWorld(_source.Worlds.FirstOrDefault());
+                if (_source.Problem != WorldSourceProblem.None)
+                {
+                    var problem = _source.Problem;
+                    ShowHint(HintKind.Error, () => Text.Get("World.Problem." + problem));
+                }
+                SelectWorld(_source.Worlds.FirstOrDefault());
+            });
         }
 
         private void SelectWorld(WorldInfo world)
         {
             _world = world;
             ResetImport();
-            if (world != null)
-                ShowHint(Kind(world), () => Describe(world));
             UpdateMatches();
-            Render();
+            ToolMotion.Change(PanMap, () =>
+            {
+                if (world != null)
+                    ShowHint(Kind(world), () => Describe(world));
+                Render();
+            });
         }
 
         private void UpdateMatches()
@@ -164,8 +174,8 @@ namespace Campfire.Pages
 
         private void Render()
         {
-            RenderWorld();
-            RenderVersions();
+            ToolMotion.Change(PanMap, RenderWorld);
+            ToolMotion.Change(PanTarget, RenderVersions);
             UpdateButtons();
         }
 
@@ -173,27 +183,29 @@ namespace Campfire.Pages
         {
             if (_source == null)
             {
-                LabWorldName.Text = Text.Get("World.NoMap");
-                LabSourcePath.Text = Text.Get("World.PickHint");
+                ToolMotion.SetText(LabWorldName, Text.Get("World.NoMap"));
+                ToolMotion.SetText(LabSourcePath, Text.Get("World.PickHint"));
                 LabSourcePath.ToolTip = null;
-                PanVersion.Visibility = Visibility.Collapsed;
+                ToolMotion.SetBadge(PanVersion, LabVersion, null);
                 CmbWorld.Visibility = Visibility.Collapsed;
                 return;
             }
 
-            LabWorldName.Text = _world?.LevelName is string name && name.Length > 0
+            ToolMotion.SetText(LabWorldName, _world?.LevelName is string name && name.Length > 0
                 ? name
-                : _world != null ? WorldImporter.FolderName(_source, _world) : Path.GetFileName(_source.Path);
-            LabSourcePath.Text = _source.Path;
+                : _world != null ? WorldImporter.FolderName(_source, _world) : Path.GetFileName(_source.Path));
+            ToolMotion.SetText(LabSourcePath, _source.Path);
             LabSourcePath.ToolTip = _source.Path;
-            PanVersion.Visibility = _world == null ? Visibility.Collapsed : Visibility.Visible;
-            LabVersion.Text = _world?.VersionName ?? Text.Get("World.VersionUnknown");
+            ToolMotion.SetBadge(PanVersion, LabVersion, _world == null ? null : _world.VersionName ?? Text.Get("World.VersionUnknown"));
 
             if (_source.Worlds.Count > 1)
             {
                 CmbWorld.Visibility = Visibility.Visible;
-                CmbWorld.ItemsSource = _source.Worlds.Select(w => w.Directory + "  ·  " + (w.VersionName ?? Text.Get("World.VersionUnknown"))).ToList();
-                CmbWorld.SelectedIndex = Math.Max(0, _source.Worlds.ToList().IndexOf(_world));
+                ToolMotion.Refill(CmbWorld, () =>
+                {
+                    CmbWorld.ItemsSource = _source.Worlds.Select(w => w.Directory + "  ·  " + (w.VersionName ?? Text.Get("World.VersionUnknown"))).ToList();
+                    CmbWorld.SelectedIndex = Math.Max(0, _source.Worlds.ToList().IndexOf(_world));
+                });
             }
             else
             {
@@ -201,26 +213,51 @@ namespace Campfire.Pages
             }
         }
 
+        /// <summary>Shows a row for every match. Rows of versions that are already listed are kept and brought up to date.</summary>
+        private void RenderMatches()
+        {
+            var shown = ListVersions.Children.OfType<RadioButton>().ToDictionary(row => (string)ListMotion.GetKey(row), StringComparer.Ordinal);
+            var rows = _matches.Select(match => shown.TryGetValue(match.Version.Directory, out var row) ? row : VersionRow(match.Version)).ToList();
+            if (!rows.SequenceEqual(ListVersions.Children.OfType<RadioButton>()))
+            {
+                ToolMotion.ChangeRows(ListVersions, () =>
+                {
+                    ListVersions.Children.Clear();
+                    for (int i = 0; i < rows.Count; i++)
+                    {
+                        rows[i].Margin = new Thickness(0, i == 0 ? 0 : 10, 0, 0);
+                        UpdateRow(rows[i], _matches[i]);
+                        ListVersions.Children.Add(rows[i]);
+                    }
+                });
+                return;
+            }
+            for (int i = 0; i < rows.Count; i++)
+                UpdateRow(rows[i], _matches[i]);
+        }
+
+        private void UpdateRow(RadioButton row, WorldMatch match)
+        {
+            row.Tag = match.Version;
+            row.IsChecked = match.Version == _selected;
+            ToolMotion.SetState(row, !_importing);
+            var detail = (TextBlock)((Panel)row.Content).Children[1];
+            ToolMotion.SetText(detail, RowDetail(match, _folders.Count > 1, _world));
+            detail.SetResourceReference(TextBlock.ForegroundProperty,
+                match.LoaderMissing || match.Fit == WorldFit.MajorUpgrade ? "BrushOrange" : "BrushGray4");
+        }
+
         private void RenderVersions()
         {
-            ListVersions.Children.Clear();
-            bool many = _folders.Count > 1;
-            foreach (var match in _matches)
+            // The first rows arrive and the last ones leave together with their scroll area.
+            if (_matches.Count == 0 && ScrollVersions.Visibility == Visibility.Visible)
             {
-                var option = new RadioButton
-                {
-                    GroupName = "WorldVersion",
-                    Tag = match.Version,
-                    Margin = new Thickness(0, ListVersions.Children.Count == 0 ? 0 : 10, 0, 0),
-                    Style = (Style)FindResource("PclRadioButton"),
-                    IsChecked = match.Version == _selected,
-                    IsEnabled = !_importing,
-                    Content = VersionRow(match, many, _world),
-                };
-                option.Checked += Version_Checked;
-                ListVersions.Children.Add(option);
+                ScrollVersions.Visibility = Visibility.Collapsed;
+                ListMotion.SetKey(ScrollVersions, new object());
             }
-            ScrollVersions.Visibility = _matches.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            RenderMatches();
+            if (_matches.Count > 0)
+                ScrollVersions.Visibility = Visibility.Visible;
 
             string message = null;
             if (_scanning || _versions == null)
@@ -231,7 +268,8 @@ namespace Campfire.Pages
                 message = Text.Get("World.TargetHint");
             else if (_matches.Count == 0)
                 message = _world.VersionName != null ? Text.Format("World.NoVersion", _world.VersionName) : Text.Get("World.NoVersionAny");
-            LabVersions.Text = message ?? "";
+            if (message != null)
+                ToolMotion.SetText(LabVersions, message);
             LabVersions.Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
 
             string saves = _imported != null ? Path.GetDirectoryName(_imported) : _selected?.SavesDirectory;
@@ -240,7 +278,7 @@ namespace Campfire.Pages
                 bool guessed = _imported != null ? !_savesConfirmed && _importedFor?.SavesCertainty == SavesCertainty.Guessed
                                                  : _selected.SavesCertainty == SavesCertainty.Guessed;
                 string key = _savesConfirmed ? "World.SavesConfirmed" : guessed ? "World.SavesGuessed" : "World.SavesAt";
-                LabSaves.Text = Text.Format(key, saves);
+                ToolMotion.SetText(LabSaves, Text.Format(key, saves));
                 LabSaves.ToolTip = saves;
                 LabSaves.Visibility = Visibility.Visible;
             }
@@ -251,7 +289,19 @@ namespace Campfire.Pages
             RenderAutoLan();
         }
 
-        private static FrameworkElement VersionRow(WorldMatch match, bool showFolder, WorldInfo world)
+        private RadioButton VersionRow(InstalledVersion version)
+        {
+            var panel = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
+            panel.Children.Add(new TextBlock { Text = version.Name, TextTrimming = TextTrimming.CharacterEllipsis });
+            panel.Children.Add(new TextBlock { Margin = new Thickness(0, 2, 0, 0), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
+            var row = new RadioButton { GroupName = "WorldVersion", Style = (Style)FindResource("PclRadioButton"), Content = panel };
+            ListMotion.SetKey(row, version.Directory);
+            row.Checked += Version_Checked;
+            return row;
+        }
+
+        /// <summary>How well a version fits the world.</summary>
+        private static string RowDetail(WorldMatch match, bool showFolder, WorldInfo world)
         {
             var parts = new List<string>();
             // The game version is shown when it differs from the folder name.
@@ -262,20 +312,7 @@ namespace Campfire.Pages
                 parts.Add(Text.Format("World.LoaderMissing", world.Loader == WorldLoader.NeoForge ? "NeoForge" : "Forge"));
             if (showFolder)
                 parts.Add(match.Version.Folder.Path);
-
-            var panel = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
-            panel.Children.Add(new TextBlock { Text = match.Version.Name, TextTrimming = TextTrimming.CharacterEllipsis });
-            var detail = new TextBlock
-            {
-                Margin = new Thickness(0, 2, 0, 0),
-                FontSize = 12,
-                Text = string.Join("  ·  ", parts),
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            };
-            detail.SetResourceReference(TextBlock.ForegroundProperty,
-                match.LoaderMissing || match.Fit == WorldFit.MajorUpgrade ? "BrushOrange" : "BrushGray4");
-            panel.Children.Add(detail);
-            return panel;
+            return string.Join("  ·  ", parts);
         }
 
         private static string FitText(WorldFit fit)
@@ -320,23 +357,17 @@ namespace Campfire.Pages
         private void UpdateButtons()
         {
             Cursor = IsBusy ? Cursors.AppStarting : null;
-            BtnBrowse.IsEnabled = !_importing;
-            CmbWorld.IsEnabled = !_importing;
-            BtnAddFolder.IsEnabled = !_importing && !_scanning;
-            BtnOpenSaves.IsEnabled = _imported != null && Directory.Exists(_imported);
+            ToolMotion.SetState(BtnBrowse, !_importing);
+            ToolMotion.SetState(CmbWorld, !_importing);
+            ToolMotion.SetState(BtnAddFolder, !_importing && !_scanning);
+            ToolMotion.SetState(BtnOpenSaves, _imported != null && Directory.Exists(_imported));
 
             if (_importing)
                 return;
             if (_imported != null)
-            {
-                BtnImport.Content = Text.Get("World.CreateRoom");
-                BtnImport.IsEnabled = true;
-            }
+                ToolMotion.SetState(BtnImport, true, Text.Get("World.CreateRoom"));
             else
-            {
-                BtnImport.Content = Text.Get("World.Import");
-                BtnImport.IsEnabled = !IsBusy && _world != null && _selected != null;
-            }
+                ToolMotion.SetState(BtnImport, !IsBusy && _world != null && _selected != null, Text.Get("World.Import"));
         }
 
         // ======================== Import ========================
@@ -367,15 +398,14 @@ namespace Campfire.Pages
             var world = _world;
             var version = _selected;
             _importing = true;
-            BarImport.Value = 0;
-            BarImport.Visibility = Visibility.Visible;
-            BtnImport.IsEnabled = false;
-            BtnImport.Content = Text.Format("World.Importing", 0);
+            ToolMotion.SetProgress(BarImport, 0);
+            ToolMotion.Show(BarImport, true, Visibility.Hidden);
+            ToolMotion.SetState(BtnImport, false, Text.Format("World.Importing", 0));
             Render();
 
             var progress = new Progress<double>(value =>
             {
-                BarImport.Value = value;
+                ToolMotion.SetProgress(BarImport, value);
                 if (_importing)
                     BtnImport.Content = Text.Format("World.Importing", (int)(value * 100));
             });
@@ -402,7 +432,7 @@ namespace Campfire.Pages
             finally
             {
                 _importing = false;
-                BarImport.Visibility = Visibility.Hidden;
+                ToolMotion.Show(BarImport, false, Visibility.Hidden);
             }
             Render();
         }
@@ -600,11 +630,10 @@ namespace Campfire.Pages
         private void RenderAutoLan()
         {
             var version = _importedFor ?? _selected;
-            ChkAutoLan.Visibility = _world != null && version != null ? Visibility.Visible : Visibility.Collapsed;
+            PanAutoLan.Visibility = _world != null && version != null ? Visibility.Visible : Visibility.Collapsed;
             bool supported = SupportsAutoLan(version);
-            ChkAutoLan.IsEnabled = supported && !_importing;
+            ToolMotion.SetState(ChkAutoLan, supported && !_importing, Text.Get(supported ? "World.AutoLan" : "World.AutoLanUnsupported"));
             ChkAutoLan.IsChecked = supported && AutoLanEnabled;
-            ChkAutoLan.Content = Text.Get(supported ? "World.AutoLan" : "World.AutoLanUnsupported");
         }
 
         private void ChkAutoLan_Click(object sender, RoutedEventArgs e)
@@ -672,7 +701,7 @@ namespace Campfire.Pages
                 if (_world != null)
                     ShowHint(Kind(_world), () => Describe(_world));
             }
-            RenderVersions();
+            ToolMotion.Change(PanTarget, RenderVersions);
             UpdateButtons();
         }
 
@@ -702,8 +731,11 @@ namespace Campfire.Pages
 
         private void OnLanguageChanged(object sender, EventArgs e)
         {
-            Render();
-            ShowHint(_hintKind, _hintText);
+            ToolMotion.Quietly(() =>
+            {
+                Render();
+                ShowHint(_hintKind, _hintText);
+            });
         }
 
         private void ShowHint(HintKind kind, Func<string> text)
@@ -727,8 +759,7 @@ namespace Campfire.Pages
                     styleKey = "PclHint";
                     break;
             }
-            HintStatus.Style = (Style)FindResource(styleKey);
-            LabStatus.Text = text();
+            ToolMotion.Change(PanMap, () => ToolMotion.SetHint(HintStatus, LabStatus, (Style)FindResource(styleKey), text(), false));
         }
     }
 }

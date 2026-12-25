@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using Campfire.Controls;
 using Campfire.Link;
 using Campfire.Link.Lobby;
 using Campfire.Localization;
@@ -35,10 +36,24 @@ namespace Campfire.Pages
             return Text.Has(key) ? Text.Get(key) : null;
         }
 
-        /// <summary>Fills the panel with one chip per known tag, the chosen ones checked, followed by the limit hint.</summary>
+        /// <summary>
+        /// Fills the panel with one chip per known tag, the chosen ones checked, followed by the limit hint. Chips that are
+        /// there already in the display language stay.
+        /// </summary>
         public static void FillTagChips(Panel panel, IEnumerable<string> selected)
         {
             var chosen = new HashSet<string>(selected.Take(LinkPage.MaxLobbyTags));
+            var chips = panel.Children.OfType<CheckBox>().OrderBy(c => chosen.Contains((string)c.Tag)).ToList();
+            if (chips.Count > 0 && chips.All(c => Equals(c.Content, Tag((string)c.Tag))))
+            {
+                foreach (var chip in chips)
+                {
+                    bool on = chosen.Contains((string)chip.Tag);
+                    if (chip.IsChecked != on)
+                        LinkMotion.Exchange(chip, () => chip.IsChecked = on, false);
+                }
+                return;
+            }
             panel.Children.Clear();
             foreach (string id in LinkPage.LobbyTagIds)
             {
@@ -85,7 +100,7 @@ namespace Campfire.Pages
         {
             bool full = CheckedTags(panel).Count >= LinkPage.MaxLobbyTags;
             foreach (var chip in panel.Children.OfType<CheckBox>())
-                chip.IsEnabled = !full || chip.IsChecked == true;
+                LinkMotion.Dim(chip, !full || chip.IsChecked == true);
         }
 
         /// <summary>Where the host is, roughly; <c>null</c> when it is private or unknown.</summary>
@@ -145,7 +160,23 @@ namespace Campfire.Pages
 
         public static string VersionName(LobbyRoom room)
         {
-            return room.Version.Length > 0 ? room.Version : Text.Get("Lobby.UnknownVersion");
+            return VersionName(room.Version);
+        }
+
+        /// <summary>A listed version as it is shown: Java versions as they are, Bedrock versions with the edition's name.</summary>
+        public static string VersionName(string version)
+        {
+            string bedrock = BedrockVersion(version);
+            if (bedrock != null)
+                return bedrock.Length > 0 ? Text.Format("Link.BedrockVersion", bedrock) : Text.Get("Link.Edition.Bedrock");
+            return version.Length > 0 ? version : Text.Get("Lobby.UnknownVersion");
+        }
+
+        /// <summary>The game version of a room listed for Bedrock Edition, or <c>null</c> for any other room.</summary>
+        public static string BedrockVersion(string version)
+        {
+            return version.StartsWith(LobbyListing.BedrockPrefix, StringComparison.OrdinalIgnoreCase)
+                ? version.Substring(LobbyListing.BedrockPrefix.Length).Trim() : null;
         }
 
         /// <summary>"Label value" with the label lighter, such as "Host Steve".</summary>
@@ -251,6 +282,8 @@ namespace Campfire.Pages
         {
             switch (error.Kind)
             {
+                case LobbyError.SessionExpired:
+                    return Text.Get("Account.expired");
                 case LobbyError.Blocked:
                     return Text.Get(error.Field == "description" ? "Lobby.DescriptionBlocked" : "Lobby.TitleBlocked");
                 case LobbyError.Removed:

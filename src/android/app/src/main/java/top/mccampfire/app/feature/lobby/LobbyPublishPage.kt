@@ -23,7 +23,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.zeroui.kit.components.AccentBanner
 import com.zeroui.kit.components.ArrowPreference
 import com.zeroui.kit.components.ButtonVariant
 import com.zeroui.kit.components.Card
@@ -33,7 +32,6 @@ import com.zeroui.kit.components.ListRow
 import com.zeroui.kit.components.SectionTitle
 import com.zeroui.kit.components.SwitchPreference
 import com.zeroui.kit.components.Text
-import com.zeroui.kit.components.TextButton
 import com.zeroui.kit.components.TextField
 import com.zeroui.kit.theme.ZeroTheme
 import top.mccampfire.app.CampfireApp
@@ -42,6 +40,10 @@ import top.mccampfire.app.feature.settings.LocalAppController
 import top.mccampfire.app.feature.settings.observe
 import top.mccampfire.app.lobby.PublishPhase
 import top.mccampfire.app.lobby.PublishState
+import top.mccampfire.app.ui.StatusRow
+import top.mccampfire.app.ui.motion.FadingBanner
+import top.mccampfire.app.ui.motion.FadingButton
+import top.mccampfire.app.ui.motion.RevealBanner
 import top.mccampfire.core.link.LinkRole
 import top.mccampfire.core.link.LinkStage
 import top.mccampfire.core.lobby.LobbyError
@@ -82,12 +84,10 @@ fun LobbyPublishPage(pad: PaddingValues, onRoomSettings: () -> Unit) {
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = pad) {
         item {
             ListCard(CardModifier) {
-                ListRow(title = stringResource(R.string.lobby_publish), summary = publishSummary(publish))
+                StatusRow(title = stringResource(R.string.lobby_publish), summary = publishSummary(publish))
             }
         }
-        errorText?.let { message ->
-            item { AccentBanner(text = message, modifier = CardModifier) }
-        }
+        item(key = "error") { RevealBanner(errorText, CardModifier, danger = false) }
         item {
             ListCard(CardModifier) {
                 ArrowPreference(
@@ -165,30 +165,26 @@ fun LobbyPublishPage(pad: PaddingValues, onRoomSettings: () -> Unit) {
             }
         }
         item {
-            AccentBanner(
+            FadingBanner(
                 text = stringResource(if (hosting) R.string.lobby_publish_note else R.string.lobby_publish_need_room),
                 modifier = CardModifier,
             )
         }
         item {
-            if (editable) {
-                TextButton(
-                    text = stringResource(R.string.lobby_publish_action),
-                    enabled = hosting,
-                    onClick = {
+            FadingButton(
+                text = stringResource(if (editable) R.string.lobby_publish_action else R.string.lobby_unpublish_action),
+                enabled = hosting || !editable,
+                onClick = {
+                    if (editable) {
                         controller.setLink { it.copy(lobbyDescription = description.trim()) }
                         publisher.publish(password)
-                    },
-                    variant = ButtonVariant.Primary,
-                    modifier = CardModifier.fillMaxWidth(),
-                )
-            } else {
-                TextButton(
-                    text = stringResource(R.string.lobby_unpublish_action),
-                    onClick = publisher::unpublish,
-                    modifier = CardModifier.fillMaxWidth(),
-                )
-            }
+                    } else {
+                        publisher.unpublish()
+                    }
+                },
+                variant = if (editable) ButtonVariant.Primary else ButtonVariant.Secondary,
+                modifier = CardModifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -213,6 +209,7 @@ internal fun publishErrorText(publish: PublishState): String? = when (publish.er
     LobbyError.Closed -> stringResource(R.string.lobby_publish_err_closed)
     LobbyError.Full -> stringResource(R.string.lobby_publish_err_full)
     LobbyError.UpdateRequired -> stringResource(R.string.lobby_publish_err_update)
+    LobbyError.SessionExpired -> stringResource(R.string.account_expired)
     LobbyError.Banned -> stringResource(R.string.lobby_publish_err_banned)
     LobbyError.AlreadyListed -> stringResource(R.string.lobby_publish_err_already)
     LobbyError.Removed -> stringResource(R.string.lobby_publish_err_removed)

@@ -31,25 +31,28 @@ namespace Campfire.Link
 
         // ======================== Room ========================
 
-        /// <summary>The name shown to other players, as typed by the user (may be empty).</summary>
+        /// <summary>The name shown to other players while signed out, as typed by the user (may be empty).</summary>
         public static string PlayerName
         {
             get => GetText("link.player");
             set => AppSettings.Set("link.player", (value ?? "").Trim());
         }
 
-        /// <summary>The name actually sent to other players: the typed name, else the name in the running game.</summary>
+        /// <summary>The name sent to other players: the account's nickname, else the typed name, else the name in the running game.</summary>
         public static string EffectivePlayerName
         {
             get
             {
-                string name = PlayerName;
+                string name = ChosenName;
                 if (name.Length > 0)
                     return name;
                 string game = Minecraft.GameAccount.Current?.Name;
                 return !string.IsNullOrEmpty(game) ? game : FallbackPlayerName;
             }
         }
+
+        /// <summary>The nickname of the signed-in account, or the typed name while signed out (may be empty).</summary>
+        public static string ChosenName => Online.AccountService.SavedNickname ?? PlayerName;
 
         /// <summary>Used when no name is typed and no game is running.</summary>
         public static string FallbackPlayerName => "Campfire #" + MachineId.Substring(0, 4).ToUpperInvariant();
@@ -347,7 +350,7 @@ namespace Campfire.Link
         }
 
         /// <summary>
-        /// A random identifier used only by the lobby. It is unrelated to <see cref="MachineId"/> and to the statistics identifier.
+        /// Random installation identifier for account protection and lobby publishing.
         /// </summary>
         public static string LobbyId
         {

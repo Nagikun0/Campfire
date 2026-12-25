@@ -1,7 +1,11 @@
 using System;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using Campfire.Controls;
 using Campfire.Localization;
 using Campfire.Pages;
 using Campfire.Themes;
@@ -12,6 +16,8 @@ namespace Campfire
     public partial class SetupWindow : Window
     {
         private string _target;
+        private bool _leaving;
+        private bool _left;
 
         public SetupWindow()
         {
@@ -26,20 +32,66 @@ namespace Campfire
         private void ShowTarget(string target)
         {
             _target = target;
-            TxtPath.Text = target;
-            LabError.Visibility = Visibility.Collapsed;
-            BtnReset.Visibility = DataLocation.SamePath(target, DataLocation.DefaultDirectory) ? Visibility.Collapsed : Visibility.Visible;
+            if (TxtPath.Text != target && TxtPath.Template?.FindName("PART_ContentHost", TxtPath) is FrameworkElement content)
+                Motion.Exchange(content, () => TxtPath.Text = target);
+            else
+                TxtPath.Text = target;
+            Motion.Unfold(LabError, false);
+            Motion.PopIn(BtnReset, !DataLocation.SamePath(target, DataLocation.DefaultDirectory));
 
             long? free = DataLocation.FreeSpace(target);
-            LabInfo.Text = DataLocation.HasData(target) ? Text.Get("Setup.Existing")
+            Motion.ChangeText(LabInfo, DataLocation.HasData(target) ? Text.Get("Setup.Existing")
                 : free.HasValue ? Text.Format("Setup.FreeSpace", MapText.Size(free.Value))
-                : "";
+                : "");
         }
 
         private void ShowError(string key)
         {
-            LabError.Text = Text.Get(key);
-            LabError.Visibility = Visibility.Visible;
+            Motion.ChangeText(LabError, Text.Get(key));
+            Motion.Unfold(LabError, true);
+        }
+
+        /// <summary>The window fades and grows in.</summary>
+        private void Window_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (!Motion.Enabled)
+                return;
+            PanRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            });
+            Scale(new DoubleAnimation(0.95, 1, TimeSpan.FromMilliseconds(320))
+            {
+                EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.3 },
+            });
+        }
+
+        /// <summary>The window fades and shrinks away, then closes.</summary>
+        private void Window_Closing(object sender, CancelEventArgs e)
+        {
+            if (_left || !Motion.Enabled || !IsVisible)
+                return;
+            e.Cancel = true;
+            if (_leaving)
+                return;
+            _leaving = true;
+            PanRoot.IsHitTestVisible = false;
+            var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(140)) { EasingFunction = ease };
+            fade.Completed += (s, args) =>
+            {
+                _left = true;
+                Close();
+            };
+            Scale(new DoubleAnimation(0.96, TimeSpan.FromMilliseconds(140)) { EasingFunction = ease });
+            PanRoot.BeginAnimation(OpacityProperty, fade);
+        }
+
+        private void Scale(DoubleAnimation animation)
+        {
+            var scale = (ScaleTransform)PanRoot.RenderTransform;
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
         }
 
         private void BtnBrowse_Click(object sender, RoutedEventArgs e)
@@ -74,6 +126,9 @@ namespace Campfire
                     return;
                 }
                 AppSettings.UseDataDirectory(_target);
+                // Takes over the animation setting of the chosen folder.
+                if (AppSettings.Get("ui.motion") == "0")
+                    Motion.Enabled = false;
             }
             Confirmed = true;
             Close();

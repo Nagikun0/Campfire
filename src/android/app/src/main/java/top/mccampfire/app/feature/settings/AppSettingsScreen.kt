@@ -2,11 +2,6 @@ package top.mccampfire.app.feature.settings
 
 import android.app.Activity
 import android.widget.Toast
-import com.zeroui.kit.components.ButtonVariant
-import com.zeroui.kit.components.ManagedDialog
-import com.zeroui.kit.components.TextButton
-import com.zeroui.kit.theme.ZeroTheme
-import top.mccampfire.app.CampfireApp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,10 +37,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -57,51 +52,60 @@ import com.kyant.shapes.Capsule
 import com.mikepenz.aboutlibraries.Libs
 import com.mikepenz.aboutlibraries.entity.Library
 import com.zeroui.kit.components.ArrowPreference
+import com.zeroui.kit.components.ButtonVariant
 import com.zeroui.kit.components.Card
 import com.zeroui.kit.components.ConfirmDialog
 import com.zeroui.kit.components.DropdownPreference
 import com.zeroui.kit.components.Icon
+import com.zeroui.kit.components.IconHue
 import com.zeroui.kit.components.ListCard
+import com.zeroui.kit.components.ManagedDialog
 import com.zeroui.kit.components.PreferenceIcon
+import com.zeroui.kit.components.PressFeedback
 import com.zeroui.kit.components.SectionTitle
+import com.zeroui.kit.components.SettingIcon
 import com.zeroui.kit.components.SettingIcons
 import com.zeroui.kit.components.SwitchPreference
 import com.zeroui.kit.components.Text
+import com.zeroui.kit.components.TextButton
+import com.zeroui.kit.components.fastItemPlacement
 import com.zeroui.kit.effect.BgEffectBackground
 import com.zeroui.kit.glass.LiquidSlider
 import com.zeroui.kit.glass.liquidGlass
 import com.zeroui.kit.glass.liquidSource
 import com.zeroui.kit.glass.rememberLiquidBackdrop
-import top.mccampfire.app.BuildConfig
-import top.mccampfire.app.R
-import top.mccampfire.app.data.AvailableUpdate
-import top.mccampfire.app.data.CrashLogger
-import top.mccampfire.app.data.CampfireService
-import top.mccampfire.app.ui.CampfireLogo
-import top.mccampfire.app.data.LauncherIcon
-import top.mccampfire.app.data.UpdateResult
-import top.mccampfire.app.feature.update.UpdateDialog
-import top.mccampfire.app.feature.update.UpdateMessageDialog
-import top.mccampfire.app.feature.update.openDownload
-import top.mccampfire.app.feature.support.SupportIcon
-import top.mccampfire.easytier.EasyTierVersion
+import com.zeroui.kit.motion.delayedFadeIn
+import com.zeroui.kit.theme.ZeroTheme
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.mccampfire.app.BuildConfig
+import top.mccampfire.app.CampfireApp
+import top.mccampfire.app.R
+import top.mccampfire.app.core.vector
+import top.mccampfire.app.data.AvailableUpdate
+import top.mccampfire.app.data.CampfireService
+import top.mccampfire.app.data.CrashLogger
+import top.mccampfire.app.data.LauncherIcon
+import top.mccampfire.app.data.UpdateResult
+import top.mccampfire.app.feature.support.SupportIcon
+import top.mccampfire.app.feature.update.UpdateDialog
+import top.mccampfire.app.feature.update.UpdateMessageDialog
+import top.mccampfire.app.feature.update.openDownload
+import top.mccampfire.app.ui.CampfireLogo
+import top.mccampfire.app.ui.StatusRow
+import top.mccampfire.easytier.EasyTierVersion
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Messages
-import top.yukonga.miuix.kmp.icon.extended.Search
-import com.zeroui.kit.components.IconHue
-import com.zeroui.kit.components.SettingIcon
-import top.yukonga.miuix.kmp.icon.extended.Sort
+import top.yukonga.miuix.kmp.icon.symbol.Messages
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import com.zeroui.kit.components.PressFeedback
-import kotlin.math.roundToInt
 
 private val GlassIntensityRange = 0.25f..2f
 
 private val RowCardModifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-private val NoticeIcon = SettingIcon({ MiuixIcons.Messages }, { MiuixIcons.Messages }, IconHue.Orange)
+private val NoticeIcon = SettingIcon({ MiuixIcons.Symbol.Messages.vector() }, { MiuixIcons.Symbol.Messages.vector() }, IconHue.Orange)
 
 /** Application settings list. */
 @Composable
@@ -333,7 +337,7 @@ fun GlassIntensityPage(pad: PaddingValues) {
                         .size(44.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(imageVector = MiuixIcons.Sort, contentDescription = null, tint = Color.White)
+                    Icon(imageVector = MiuixIcons.Symbol.Sort1.vector(), contentDescription = null, tint = Color.White)
                 }
                 Row(
                     modifier = Modifier
@@ -345,7 +349,7 @@ fun GlassIntensityPage(pad: PaddingValues) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Search,
+                        imageVector = MiuixIcons.Symbol.Search.vector(),
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.85f),
                     )
@@ -490,7 +494,8 @@ fun AboutPage(
             item {
                 ListCard(RowCardModifier) {
                     val checker = CampfireService.updateChecker
-                    if (checker != null) ArrowPreference(
+                    if (checker != null) StatusRow(
+                        opens = true,
                         title = stringResource(R.string.check_update),
                         startAction = { PreferenceIcon(SettingIcons.checkUpdate) },
                         summary = if (checking) {
@@ -499,18 +504,19 @@ fun AboutPage(
                             stringResource(R.string.check_update_sub)
                         },
                         onClick = {
-                            if (checking) return@ArrowPreference
-                            checking = true
-                            scope.launch {
-                                val result = checker.check(BuildConfig.VERSION_NAME)
-                                checking = false
-                                if (result !is UpdateResult.Failed) {
-                                    controller.setLastUpdateCheck(System.currentTimeMillis())
-                                }
-                                when (result) {
-                                    is UpdateResult.Available -> update = result.update
-                                    UpdateResult.UpToDate -> message = upToDateMessage
-                                    UpdateResult.Failed -> message = failedMessage
+                            if (!checking) {
+                                checking = true
+                                scope.launch {
+                                    val result = checker.check(BuildConfig.VERSION_NAME)
+                                    checking = false
+                                    if (result !is UpdateResult.Failed) {
+                                        controller.setLastUpdateCheck(System.currentTimeMillis())
+                                    }
+                                    when (result) {
+                                        is UpdateResult.Available -> update = result.update
+                                        UpdateResult.UpToDate -> message = upToDateMessage
+                                        UpdateResult.Failed -> message = failedMessage
+                                    }
                                 }
                             }
                         },
@@ -556,7 +562,7 @@ fun AboutPage(
 private data class Contributor(val name: String, val roleRes: Int, val url: String, val avatarRes: Int? = null)
 
 private val Contributors = listOf(
-    Contributor("Xocio", R.string.contributor_role_author, "https://github.com/Xocio", R.drawable.contributor_xocio),
+    Contributor("Nagi", R.string.contributor_role_author, "https://github.com/Nagikun0", R.drawable.contributor_nagi),
 )
 
 /** Contributor list. */
@@ -668,16 +674,18 @@ fun LicensesPage(pad: PaddingValues) {
         item { SectionTitle(stringResource(R.string.dependencies_title)) }
         val loaded = libraries
         if (loaded == null) {
-            item {
+            item(key = "loading") {
                 Text(
                     text = stringResource(R.string.loading),
-                    modifier = Modifier.padding(16.dp),
+                    modifier = fastItemPlacement().delayedFadeIn().padding(16.dp),
                     fontSize = 14.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         } else {
-            items(loaded, key = { it.uniqueId }) { library -> LicenseCard(library) }
+            items(loaded, key = { it.uniqueId }) { library ->
+                Box(fastItemPlacement()) { LicenseCard(library) }
+            }
         }
     }
 }

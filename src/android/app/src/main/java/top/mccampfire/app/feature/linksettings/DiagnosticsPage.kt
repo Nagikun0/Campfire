@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,19 +15,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zeroui.kit.components.ButtonVariant
 import com.zeroui.kit.components.Card
-import com.zeroui.kit.components.Icon
 import com.zeroui.kit.components.ListCard
-import com.zeroui.kit.components.ListRow
-import com.zeroui.kit.components.LoadingIndicator
 import com.zeroui.kit.components.SectionTitle
 import com.zeroui.kit.components.Text
-import com.zeroui.kit.components.TextButton
+import com.zeroui.kit.motion.Reveal
+import com.zeroui.kit.motion.rememberLastNonNull
 import com.zeroui.kit.theme.ZeroTheme
 import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
@@ -38,6 +34,10 @@ import top.mccampfire.app.link.DiagCheck
 import top.mccampfire.app.link.DiagResult
 import top.mccampfire.app.link.DiagState
 import top.mccampfire.app.link.Diagnostics
+import top.mccampfire.app.ui.Mark
+import top.mccampfire.app.ui.StatusMark
+import top.mccampfire.app.ui.StatusRow
+import top.mccampfire.app.ui.motion.FadingButton
 
 private val CardModifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
 
@@ -67,18 +67,18 @@ fun DiagnosticsPage(pad: PaddingValues) {
             ListCard(CardModifier) {
                 DiagCheck.entries.forEach { check ->
                     val result = results[check] ?: DiagResult(DiagState.Pending)
-                    ListRow(
+                    StatusRow(
                         title = stringResource(check.title),
                         summary = detailText(result),
-                        endActions = { StateMark(result.state) },
+                        endActions = { StatusMark(result.state.mark) },
                     )
                 }
             }
         }
-        if (!running) {
-            item {
-                val fails = results.values.count { it.state == DiagState.Fail }
-                val warns = results.values.count { it.state == DiagState.Warn }
+        item(key = "result") {
+            val counts = if (running) null else results.values.count { it.state == DiagState.Fail } to results.values.count { it.state == DiagState.Warn }
+            val (fails, warns) = rememberLastNonNull(counts) ?: (0 to 0)
+            Reveal(!running) {
                 Card(modifier = CardModifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
                     Text(
                         text = when {
@@ -93,7 +93,7 @@ fun DiagnosticsPage(pad: PaddingValues) {
             }
         }
         item {
-            TextButton(
+            FadingButton(
                 text = stringResource(R.string.diag_run),
                 onClick = { round++ },
                 enabled = !running,
@@ -111,34 +111,12 @@ private fun detailText(result: DiagResult): String? = when {
     else -> stringResource(result.detail, *result.args.toTypedArray())
 }
 
-@Composable
-private fun StateMark(state: DiagState) {
-    when (state) {
-        DiagState.Pending -> Unit
-        DiagState.Running -> LoadingIndicator(size = 20.dp)
-        DiagState.Ok -> Icon(
-            painter = painterResource(R.drawable.ic_check_circle),
-            contentDescription = null,
-            tint = ZeroTheme.colors.success,
-            modifier = Modifier.size(22.dp),
-        )
-        DiagState.Info -> Icon(
-            painter = painterResource(R.drawable.ic_alert_circle),
-            contentDescription = null,
-            tint = ZeroTheme.colors.contentMuted,
-            modifier = Modifier.size(22.dp),
-        )
-        DiagState.Warn -> Icon(
-            painter = painterResource(R.drawable.ic_alert_circle),
-            contentDescription = null,
-            tint = ZeroTheme.colors.accent,
-            modifier = Modifier.size(22.dp),
-        )
-        DiagState.Fail -> Icon(
-            painter = painterResource(R.drawable.ic_x_circle),
-            contentDescription = null,
-            tint = ZeroTheme.colors.danger,
-            modifier = Modifier.size(22.dp),
-        )
+private val DiagState.mark: Mark
+    get() = when (this) {
+        DiagState.Pending -> Mark.None
+        DiagState.Running -> Mark.Busy
+        DiagState.Ok -> Mark.Done
+        DiagState.Info -> Mark.Info
+        DiagState.Warn -> Mark.Warning
+        DiagState.Fail -> Mark.Failed
     }
-}

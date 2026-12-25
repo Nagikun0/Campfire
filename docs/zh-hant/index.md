@@ -19,7 +19,7 @@ hero:
       link: /zh-hant/guide/getting-started
     - theme: alt
       text: GitHub
-      link: https://github.com/Xocio/Campfire
+      link: https://github.com/Nagikun0/Campfire
 
 features:
   - title: 遠端多人遊戲
@@ -58,4 +58,16 @@ features:
     details: 淺色與深色模式、六種配色風格與莫奈取色；頁面、彈窗與控制元件均配有細緻的過渡動效。
     link: /zh-hant/guide/personalization
     linkText: 個性化
+  - title: 好友與群組
+    details: 查看好友的狀態與正在玩的內容，單獨聊天或建立群組，並將房間邀請直接傳送到群組。
+    link: /zh-hant/guide/friends
+    linkText: 瞭解好友與聊天
+  - title: 社區
+    details: 尋找隊友、求助、分享地圖與閒聊；電腦與手機共用同一帳號，收藏隨帳號儲存。
+    link: /zh-hant/guide/forum
+    linkText: 瞭解社區
+  - title: 基岩版連線
+    details: 除 Java 版外，也支援 Windows 與 Android 上的基岩版國際版，電腦與手機上的玩家可進入同一房間。
+    link: /zh-hant/guide/multiplayer#基岩版房間
+    linkText: 瞭解基岩版房間
 ---

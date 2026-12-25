@@ -22,13 +22,14 @@ object LocaleHelper {
         else -> null
     }
 
-    /** Wraps [context] with the configured locale. */
+    /** Wraps [context] with the configured locale; everything else follows the system. */
     fun wrap(context: Context, language: Int): Context {
         val locale = localeFor(language) ?: return context
         Locale.setDefault(locale)
-        val config = Configuration(context.resources.configuration)
-        config.setLocale(locale)
-        return context.createConfigurationContext(config)
+        val change = Configuration()
+        change.fontScale = 0f
+        change.setLocale(locale)
+        return context.createConfigurationContext(change)
     }
 }
 

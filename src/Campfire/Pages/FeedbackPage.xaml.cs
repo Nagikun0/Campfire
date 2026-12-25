@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using Campfire.Controls;
 using Campfire.Localization;
 using Campfire.Online;
 
@@ -77,8 +78,8 @@ namespace Campfire.Pages
             }
 
             _sending = true;
-            BtnSubmit.IsEnabled = false;
-            LabState.Text = Text.Get("Submit.Sending");
+            ToolMotion.SetState(BtnSubmit, false);
+            ToolMotion.SetText(LabState, Text.Get("Submit.Sending"));
             SubmitResult result;
             try
             {
@@ -87,8 +88,8 @@ namespace Campfire.Pages
             finally
             {
                 _sending = false;
-                BtnSubmit.IsEnabled = true;
-                LabState.Text = "";
+                ToolMotion.SetState(BtnSubmit, true);
+                ToolMotion.SetText(LabState, "");
             }
 
             if (result != SubmitResult.Sent)
@@ -98,7 +99,7 @@ namespace Campfire.Pages
             }
             AppSettings.Set(ContactTypeKey, contactType);
             AppSettings.Set(ContactKey, contact);
-            TxtContent.Text = "";
+            ToolMotion.Clear(TxtContent);
             Telemetry.Count("feedback.send");
             await dialogs.AlertAsync(Text.Get("Feedback.SentTitle"), Text.Get("Feedback.Sent"));
         }

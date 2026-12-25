@@ -16,7 +16,7 @@ Campfire 的 Android 应用。界面基于 ZeroUI 设计系统，联机协议与
 ## 环境
 
 - JDK 21
-- Android SDK 37
+- Android SDK 37（平台 37.2）
 - Android 7.0（API 24）及以上
 
 ## 常用命令
@@ -24,7 +24,7 @@ Campfire 的 Android 应用。界面基于 ZeroUI 设计系统，联机协议与
 构建前按 `zeroui-commit.txt` 中的提交克隆 ZeroUI：
 
 ```bash
-git clone https://github.com/Xocio/ZeroUI.git zeroui
+git clone https://github.com/Nagikun0/ZeroUI.git zeroui
 git -C zeroui checkout $(cat zeroui-commit.txt)
 ```
 

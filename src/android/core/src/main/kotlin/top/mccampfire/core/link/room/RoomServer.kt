@@ -1,5 +1,7 @@
 package top.mccampfire.core.link.room
 
+import top.mccampfire.core.link.bedrock.BedrockHost
+import top.mccampfire.core.link.bedrock.BedrockLink
 import top.mccampfire.core.link.runtime.LoopbackV4
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -27,6 +29,7 @@ class RoomServer private constructor(
     private val listener: ServerSocket,
     private val gate: RoomGate,
     private val clock: () -> Long,
+    private val bedrock: BedrockHost?,
 ) : Closeable {
     private val guests = mutableListOf<Guest>()
     private val removed = mutableMapOf<String, Long>()
@@ -121,6 +124,14 @@ class RoomServer private constructor(
                 val output = it.getOutputStream()
                 while (!closed) {
                     val request = RoomFraming.readRequest(input) ?: return
+                    if (request.kind == RoomProtocol.Bedrock && bedrock != null) {
+                        val machineId = request.body.toString(Charsets.UTF_8)
+                        if (isGuest(machineId)) {
+                            RoomFraming.writeResponse(output, RoomFraming.StatusOk, portBytes(bedrock.tunnelPort))
+                            bedrock.serve(machineId, BedrockLink(it, input))
+                            return
+                        }
+                    }
                     val (status, body) = handle(request)
                     RoomFraming.writeResponse(output, status, body)
                 }
@@ -137,8 +148,10 @@ class RoomServer private constructor(
     /** Answers one request. */
     internal fun handle(request: RoomFraming.Request): Pair<Int, ByteArray> = when (request.kind) {
         RoomProtocol.Ping -> RoomFraming.StatusOk to request.body
-        RoomProtocol.Protocols -> RoomFraming.StatusOk to ProtocolList
-        RoomProtocol.ServerPort -> RoomFraming.StatusOk to byteArrayOf((gamePort ushr 8).toByte(), gamePort.toByte())
+        RoomProtocol.Protocols -> RoomFraming.StatusOk to if (bedrock == null) JavaProtocols else BedrockProtocols
+        RoomProtocol.ServerPort ->
+            if (bedrock == null) RoomFraming.StatusOk to portBytes(gamePort) else RoomFraming.StatusNotReady to ByteArray(0)
+        RoomProtocol.Bedrock -> reject(if (bedrock == null) RoomProtocol.Reply.NotImplemented else RoomProtocol.Reply.NotJoined)
         RoomProtocol.PlayerPing -> handlePlayerPing(request.body)
         RoomProtocol.PlayerList -> RoomFraming.StatusOk to serializePlayers()
         RoomProtocol.ModList -> reject(RoomProtocol.Reply.ModsOff)
@@ -175,6 +188,10 @@ class RoomServer private constructor(
         return RoomFraming.StatusOk to ByteArray(0)
     }
 
+    private fun isGuest(machineId: String): Boolean = synchronized(guests) { guests.any { it.profile.machineId == machineId } }
+
+    private fun portBytes(port: Int): ByteArray = byteArrayOf((port ushr 8).toByte(), port.toByte())
+
     private fun serializePlayers(): ByteArray =
         JsonArray(players().map { it.toJson(includeKind = true) }).toString().toByteArray(Charsets.UTF_8)
 
@@ -189,10 +206,18 @@ class RoomServer private constructor(
 
         private val JsonParser = Json { ignoreUnknownKeys = true }
 
-        private val ProtocolList = listOf(
+        private val CommonKinds = listOf(
             RoomProtocol.Ping, RoomProtocol.Protocols, RoomProtocol.ServerPort, RoomProtocol.PlayerPing,
-            RoomProtocol.PlayerList, RoomProtocol.ModList, RoomProtocol.ModFile, RoomProtocol.Voice, RoomProtocol.Room,
-        ).joinToString("\u0000").toByteArray(Charsets.UTF_8)
+            RoomProtocol.PlayerList, RoomProtocol.Room,
+        )
+        private val JavaProtocols = protocolList(CommonKinds + listOf(RoomProtocol.ModList, RoomProtocol.ModFile, RoomProtocol.Voice))
+        private val BedrockProtocols = protocolList(CommonKinds + RoomProtocol.Bedrock)
+
+        private fun protocolList(kinds: List<String>): ByteArray = kinds.joinToString("\u0000").toByteArray(Charsets.UTF_8)
+
+        /** Starts the service of a Bedrock room on the loopback address, on [preferredPort] when it is free. */
+        internal fun start(host: PlayerProfile, bedrock: BedrockHost, gate: RoomGate, preferredPort: Int = PreferredPort): RoomServer =
+            open(host, 0, gate, System::currentTimeMillis, preferredPort, bedrock)
 
         /** Starts the service on the loopback address, on [PreferredPort] when it is free. */
         fun start(
@@ -201,6 +226,15 @@ class RoomServer private constructor(
             gate: RoomGate = object : RoomGate {},
             clock: () -> Long = System::currentTimeMillis,
             preferredPort: Int = PreferredPort,
+        ): RoomServer = open(host, gamePort, gate, clock, preferredPort, null)
+
+        private fun open(
+            host: PlayerProfile,
+            gamePort: Int,
+            gate: RoomGate,
+            clock: () -> Long,
+            preferredPort: Int,
+            bedrock: BedrockHost?,
         ): RoomServer {
             val loopback = LoopbackV4
             val listener = try {
@@ -208,7 +242,7 @@ class RoomServer private constructor(
             } catch (e: IOException) {
                 ServerSocket().apply { bind(InetSocketAddress(loopback, 0)) }
             }
-            val server = RoomServer(host, listener, gate, clock)
+            val server = RoomServer(host, listener, gate, clock, bedrock)
             server.gamePort = gamePort
             thread(name = "room-accept", isDaemon = true) { server.acceptLoop() }
             return server

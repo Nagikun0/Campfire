@@ -28,7 +28,7 @@
             <StackPanel>
                 <!-- ======================== Versions ======================== -->
                 <HeaderedContentControl Header="{loc:Text Mods.Versions}" Style="{StaticResource PclCard}">
-                    <Grid>
+                    <Grid x:Name="PanVersions">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -47,7 +47,7 @@
                         </StackPanel>
 
                         <TextBlock Grid.Row="1" Margin="0,10,0,0" VerticalAlignment="Center" Text="{loc:Text Mods.LocalLabel}" />
-                        <Grid Grid.Row="1" Grid.Column="1" Margin="14,10,0,0">
+                        <Grid x:Name="PanChoice" Grid.Row="1" Grid.Column="1" Margin="14,10,0,0">
                             <ComboBox x:Name="CmbVersion" Style="{StaticResource PclComboBox}" SelectionChanged="CmbVersion_SelectionChanged" />
                             <TextBlock x:Name="LabVersions" VerticalAlignment="Center" TextWrapping="Wrap"
                                        Foreground="{DynamicResource BrushGray3}" Visibility="Collapsed" />
@@ -72,7 +72,7 @@
 
                 <!-- ======================== Differences ======================== -->
                 <HeaderedContentControl x:Name="CardChanges" Margin="0,15,0,0" Style="{StaticResource PclCard}">
-                    <StackPanel>
+                    <StackPanel x:Name="PanChanges">
                         <ScrollViewer x:Name="ScrollChanges" MaxHeight="140" VerticalScrollBarVisibility="Auto" Focusable="False">
                             <StackPanel x:Name="ListChanges" Margin="0,0,6,0" />
                         </ScrollViewer>

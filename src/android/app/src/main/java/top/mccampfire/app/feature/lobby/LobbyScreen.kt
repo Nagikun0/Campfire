@@ -1,14 +1,10 @@
 package top.mccampfire.app.feature.lobby
 
-import com.zeroui.kit.components.ListCard
-import com.zeroui.kit.components.ArrowPreference
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,14 +41,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeroui.kit.components.AccentBanner
+import com.zeroui.kit.components.ArrowPreference
 import com.zeroui.kit.components.Badge
 import com.zeroui.kit.components.Card
+import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.LoadingIndicator
 import com.zeroui.kit.components.PressFeedback
 import com.zeroui.kit.components.PullToRefresh
 import com.zeroui.kit.components.Scaffold
 import com.zeroui.kit.components.Text
-import com.zeroui.kit.components.TextButton
 import com.zeroui.kit.components.TopAppBar
 import com.zeroui.kit.components.rememberPullRefreshState
 import com.zeroui.kit.components.rememberTopBarScrollBehavior
@@ -59,13 +57,41 @@ import com.zeroui.kit.glass.BlurredTopBar
 import com.zeroui.kit.glass.rememberTopBarBackdrop
 import com.zeroui.kit.glass.topBarBlurSource
 import com.zeroui.kit.glass.topBarColor
+import com.zeroui.kit.motion.delayedFadeIn
 import com.zeroui.kit.theme.ZeroTheme
 import kotlinx.coroutines.launch
 import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
+import top.mccampfire.app.feature.friends.LoadFailed
+import top.mccampfire.app.feature.main.MainTab
+import top.mccampfire.app.feature.main.ScrollToTopEffect
 import top.mccampfire.app.navigation.AppRoute
+import top.mccampfire.app.ui.glass.FollowList
+import top.mccampfire.app.ui.glass.GlassPage
+import top.mccampfire.app.ui.glass.GlassTopBar
+import top.mccampfire.app.ui.glass.PlainEmpty
+import top.mccampfire.app.ui.glass.PlainMargin
+import top.mccampfire.app.ui.glass.PlainRow
+import top.mccampfire.app.ui.glass.isGlassStyle
+import top.mccampfire.app.ui.glass.isPlainStyle
+import top.mccampfire.app.ui.glass.rememberGlassScroll
+import top.mccampfire.app.ui.glass.showsLargeTitle
+import top.mccampfire.app.ui.motion.Arrivals
+import top.mccampfire.app.ui.motion.FadingText
+import top.mccampfire.app.ui.motion.RevealBanner
+import top.mccampfire.app.ui.motion.RollingText
+import top.mccampfire.app.ui.motion.arriving
+import top.mccampfire.app.ui.motion.fadingIn
+import top.mccampfire.app.ui.motion.movingRow
+import top.mccampfire.core.lobby.BedrockVersion
 import top.mccampfire.core.lobby.LobbyError
 import top.mccampfire.core.lobby.LobbyRoom
+
+/** Margins of a banner between plain rows. */
+private val PlainNote = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+
+/** Space between the cards of the list. */
+private val CardGap = 10.dp
 
 /** Lobby tab: rooms other players listed. */
 @Composable
@@ -76,27 +102,26 @@ fun LobbyScreen(bottomPadding: Dp, onNavigate: (AppRoute) -> Unit) {
     val scrollBehavior = rememberTopBarScrollBehavior()
     val backdrop = rememberTopBarBackdrop()
     val pullState = rememberPullRefreshState()
+    val listState = rememberLazyListState()
+    val arrivals = remember(listState) { Arrivals(listState, first = state.list?.rooms.orEmpty().map { it.id }) }
+    val scrollToTop: suspend () -> Unit = {
+        scrollBehavior.expand()
+        listState.animateScrollToItem(0)
+    }
+    ScrollToTopEffect(MainTab.Lobby, scrollToTop)
 
     LaunchedEffect(Unit) { repository.refresh() }
 
-    Scaffold(
-        topBar = {
-            BlurredTopBar(backdrop, scrollBehavior) {
-                TopAppBar(
-                    title = stringResource(R.string.lobby_title),
-                    color = topBarColor(backdrop),
-                    scrollBehavior = scrollBehavior,
-                )
-            }
-        },
-    ) { padding ->
+    val glass = isGlassStyle()
+    val plain = isPlainStyle()
+    val body: @Composable (PaddingValues) -> Unit = { padding ->
         PullToRefresh(
-            modifier = Modifier.topBarBlurSource(backdrop),
+            modifier = if (glass) Modifier else Modifier.topBarBlurSource(backdrop),
             isRefreshing = state.loading && state.list != null,
             onRefresh = { scope.launch { repository.refresh(force = true) } },
             state = pullState,
             contentPadding = padding,
-            topBarScroll = scrollBehavior,
+            topBarScroll = scrollBehavior.takeUnless { glass },
             refreshTexts = listOf(
                 stringResource(R.string.pull_to_refresh),
                 stringResource(R.string.release_to_refresh),
@@ -107,44 +132,82 @@ fun LobbyScreen(bottomPadding: Dp, onNavigate: (AppRoute) -> Unit) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = if (plain) 0.dp else 12.dp),
+                state = listState,
                 contentPadding = PaddingValues(
                     top = padding.calculateTopPadding() + 6.dp,
                     bottom = padding.calculateBottomPadding() + bottomPadding + 10.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 val list = state.list
-                list?.notice?.takeIf { it.isNotBlank() }?.let { notice -> item { AccentBanner(text = notice) } }
+                item(key = "notice") {
+                    RevealBanner(list?.notice?.takeIf { it.isNotBlank() }, Modifier.padding(if (plain) PlainNote else PaddingValues(bottom = CardGap)), danger = false)
+                }
                 when {
-                    list == null && state.loading -> item { Centered { LoadingIndicator() } }
-                    list == null && state.error != null -> item {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            AccentBanner(
-                                text = stringResource(listErrorText(state.error)),
-                                modifier = Modifier.fillMaxWidth(),
-                                danger = true,
-                            )
-                            ListCard {
-                                ArrowPreference(title = stringResource(R.string.lobby_retry), onClick = { scope.launch { repository.refresh(force = true) } })
-                            }
-                        }
+                    list == null && state.loading -> item(key = "loading") { Centered(movingRow().delayedFadeIn()) { LoadingIndicator() } }
+                    list == null && state.error != null -> item(key = "error") {
+                        val code = if (state.error == LobbyError.Network) "network" else ""
+                        LoadFailed(code, movingRow().fadingIn(true), listErrorText(state.error)) { scope.launch { repository.refresh(force = true) } }
                     }
-                    list != null && !list.enabled -> item { Message(stringResource(R.string.lobby_closed)) }
-                    list != null && list.rooms.isEmpty() -> item { Message(stringResource(R.string.lobby_empty)) }
+                    list != null && !list.enabled -> item(key = "closed") { Message(stringResource(R.string.lobby_closed), plain, movingRow().fadingIn(true)) }
+                    list != null && list.rooms.isEmpty() -> item(key = "empty") { Message(stringResource(R.string.lobby_empty), plain, movingRow().fadingIn(true)) }
                     list != null -> items(list.rooms, key = { it.id }) { room ->
-                        LobbyRoomCard(room = room, onClick = { onNavigate(AppRoute.LobbyRoom(room.id)) })
+                        val open = { onNavigate(AppRoute.LobbyRoom(room.id)) }
+                        val place = movingRow().arriving(arrivals, room.id)
+                        if (plain) {
+                            PlainRow(place, separated = room !== list.rooms.last(), lineStart = PlainMargin + 64.dp, onClick = open) {
+                                Column(Modifier.padding(horizontal = PlainMargin, vertical = 13.dp)) { LobbyRoomContent(room) }
+                            }
+                        } else {
+                            LobbyRoomCard(room = room, onClick = open, modifier = place.padding(bottom = CardGap))
+                        }
                     }
                 }
             }
         }
     }
+
+    if (glass) {
+        val scroll = rememberGlassScroll()
+        FollowList(scroll, listState)
+        GlassPage(
+            scroll = scroll,
+            plain = plain,
+            bar = { layer ->
+                GlassTopBar(
+                    title = stringResource(R.string.lobby_title),
+                    scroll = scroll,
+                    backdrop = layer,
+                    plain = plain,
+                    large = showsLargeTitle(),
+                    onTap = { scope.launch { scrollToTop() } },
+                )
+            },
+            content = body,
+        )
+        return
+    }
+
+    Scaffold(
+        topBar = {
+            BlurredTopBar(backdrop, scrollBehavior) {
+                TopAppBar(
+                    title = stringResource(R.string.lobby_title),
+                    color = topBarColor(backdrop),
+                    scrollBehavior = scrollBehavior,
+                    backdrop = backdrop,
+                    onTap = { scope.launch { scrollToTop() } },
+                )
+            }
+        },
+        content = body,
+    )
 }
 
 @Composable
-private fun Centered(content: @Composable () -> Unit) {
+private fun Centered(modifier: Modifier, content: @Composable () -> Unit) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -152,58 +215,72 @@ private fun Centered(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Message(text: String) {
-    AccentBanner(text = text, modifier = Modifier.fillMaxWidth())
+private fun Message(text: String, plain: Boolean, modifier: Modifier) {
+    if (plain) PlainEmpty(R.drawable.ic_tab_lobby, text, modifier) else AccentBanner(text = text, modifier = modifier.fillMaxWidth())
 }
 
 /** One room of the lobby list. */
 @Composable
-private fun LobbyRoomCard(room: LobbyRoom, onClick: () -> Unit) {
+private fun LobbyRoomCard(room: LobbyRoom, onClick: () -> Unit, modifier: Modifier) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(14.dp),
         pressFeedbackType = PressFeedback.Sink,
         showIndication = true,
         onClick = onClick,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RoomIcon(room, 52.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+    ) { LobbyRoomContent(room) }
+}
+
+@Composable
+private fun LobbyRoomContent(room: LobbyRoom) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        RoomIcon(room, 52.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = room.title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val subtitle = listOf(room.host, room.map).filter { it.isNotBlank() }.joinToString(" · ")
+            if (subtitle.isNotEmpty()) {
                 Text(
-                    text = room.title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    text = subtitle,
+                    fontSize = 13.sp,
+                    color = ZeroTheme.colors.contentMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle = listOf(room.host, room.map).filter { it.isNotBlank() }.joinToString(" · ")
-                if (subtitle.isNotEmpty()) {
-                    Text(
-                        text = subtitle,
-                        fontSize = 13.sp,
-                        color = ZeroTheme.colors.contentMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                RoomBadges(room)
             }
-            Spacer(Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(text = playersText(room), fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text(text = ageText(room.createdAtMillis), fontSize = 12.sp, color = ZeroTheme.colors.contentMuted)
-            }
+            Spacer(Modifier.height(6.dp))
+            RoomBadges(room)
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            RollingText(playersText(room), alignment = Alignment.CenterEnd) { Text(text = it, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+            FadingText(ageText(room.createdAtMillis), alignment = Alignment.CenterEnd) { Text(text = it, fontSize = 12.sp, color = ZeroTheme.colors.contentMuted) }
         }
     }
+}
+
+/** The listed version of a room; Bedrock Edition versions carry the name of the edition. */
+@Composable
+internal fun versionText(room: LobbyRoom): String {
+    val bedrock = BedrockVersion.of(room.version) ?: return room.version
+    return if (bedrock.isEmpty()) stringResource(R.string.link_edition_bedrock) else stringResource(R.string.link_bedrock_version, bedrock)
 }
 
 /** Version, tags and flags of a room. */
 @Composable
 internal fun RoomBadges(room: LobbyRoom) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (room.version.isNotBlank()) Badge(room.version)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (room.version.isNotBlank()) Badge(versionText(room))
         room.tags.mapNotNull { tagName(it) }.forEach { Badge(it, accent = false) }
         if (room.locked) Badge(stringResource(R.string.lobby_locked), accent = false)
         if (room.voice) Badge(stringResource(R.string.lobby_voice), accent = false)

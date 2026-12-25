@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using Campfire.Controls;
 using Campfire.Link;
 using Campfire.Link.Runtime;
 using Campfire.Localization;
@@ -80,12 +81,12 @@ namespace Campfire.Pages
 
             string url = urls[0];
             _busy = true;
-            BtnSubmit.IsEnabled = false;
+            ToolMotion.SetState(BtnSubmit, false);
             try
             {
                 if (EasyTierPackage.IsSupportedSystem)
                 {
-                    LabState.Text = Text.Get("NodeSubmit.Testing");
+                    ToolMotion.SetText(LabState, Text.Get("NodeSubmit.Testing"));
                     double? latency;
                     try
                     {
@@ -94,22 +95,22 @@ namespace Campfire.Pages
                     }
                     catch (Exception ex)
                     {
-                        LabState.Text = "";
+                        ToolMotion.SetText(LabState, "");
                         await dialogs.ErrorAsync(Text.Get("NodeSubmit.TestFailedTitle"), Text.Format("NodeSubmit.TestFailed", ex.Message));
                         return;
                     }
                     if (latency == null)
                     {
-                        LabState.Text = "";
+                        ToolMotion.SetText(LabState, "");
                         await dialogs.ErrorAsync(Text.Get("NodeSubmit.UnreachableTitle"), Text.Format("NodeSubmit.Unreachable", url));
                         return;
                     }
                 }
 
-                LabState.Text = Text.Get("Submit.Sending");
+                ToolMotion.SetText(LabState, Text.Get("Submit.Sending"));
                 var result = await Submissions.SubmitNodeAsync(url, name, region, TxtBandwidth.Text.Trim(), TxtNote.Text.Trim(),
                     contactType, contact);
-                LabState.Text = "";
+                ToolMotion.SetText(LabState, "");
                 if (result != SubmitResult.Sent)
                 {
                     await dialogs.ErrorAsync(Text.Get("Submit.FailedTitle"), SubmitText.Describe(result));
@@ -118,7 +119,8 @@ namespace Campfire.Pages
 
                 AppSettings.Set(ContactTypeKey, contactType);
                 AppSettings.Set(ContactKey, contact);
-                TxtUrl.Text = TxtName.Text = TxtRegion.Text = TxtBandwidth.Text = TxtNote.Text = "";
+                foreach (var box in new[] { TxtUrl, TxtName, TxtRegion, TxtBandwidth, TxtNote })
+                    ToolMotion.Clear(box);
                 Telemetry.Count("node.submit");
                 await dialogs.AlertAsync(Text.Get("NodeSubmit.SentTitle"), Text.Get("NodeSubmit.Sent"));
                 Submitted?.Invoke(this, EventArgs.Empty);
@@ -126,7 +128,7 @@ namespace Campfire.Pages
             finally
             {
                 _busy = false;
-                BtnSubmit.IsEnabled = true;
+                ToolMotion.SetState(BtnSubmit, true);
             }
         }
     }

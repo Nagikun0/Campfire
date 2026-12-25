@@ -24,6 +24,9 @@ namespace Campfire.Controls
         private static readonly IEasingFunction Settle = Frozen(new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.6 });
         private static readonly IEasingFunction Spring = Frozen(new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.45 });
         private static readonly ConditionalWeakTable<UIElement, Generation> Generations = new ConditionalWeakTable<UIElement, Generation>();
+        /// <summary>Elements that are still visible while they close.</summary>
+        private static readonly ConditionalWeakTable<UIElement, object> Folding = new ConditionalWeakTable<UIElement, object>();
+        private static readonly object Mark = new object();
         private static bool? _enabled;
 
         public static bool Enabled
@@ -347,16 +350,46 @@ namespace Campfire.Controls
                 element.Visibility = Visibility.Collapsed;
         }
 
-        /// <summary>Moves a progress bar smoothly to a new value.</summary>
-        public static void Progress(RangeBase bar, double value)
+        private const int ProgressStep = 130;
+        private static readonly ConditionalWeakTable<RangeBase, ProgressAim> Aims = new ConditionalWeakTable<RangeBase, ProgressAim>();
+
+        /// <summary>
+        /// Moves a progress bar to a new value in steady steps; a value that arrives during a step is where the next one leads.
+        /// Without <paramref name="animate"/> the bar shows the value at once.
+        /// </summary>
+        public static void Progress(RangeBase bar, double value, bool animate = true)
         {
-            if (!Enabled || value < bar.Value)
+            var aim = Aims.GetOrCreateValue(bar);
+            aim.Value = value;
+            if (!animate || !Enabled || value < bar.Value)
             {
+                aim.Run++;
+                aim.IsMoving = false;
                 bar.BeginAnimation(RangeBase.ValueProperty, null);
                 bar.Value = value;
-                return;
             }
-            bar.BeginAnimation(RangeBase.ValueProperty, new DoubleAnimation(value, Ms(300)) { EasingFunction = Soft });
+            else if (!aim.IsMoving && value > bar.Value)
+            {
+                StepProgress(bar, aim);
+            }
+        }
+
+        private static void StepProgress(RangeBase bar, ProgressAim aim)
+        {
+            double value = aim.Value;
+            int run = ++aim.Run;
+            aim.IsMoving = true;
+            var step = new DoubleAnimation(value, Ms(ProgressStep));
+            step.Completed += (sender, e) =>
+            {
+                if (aim.Run != run)
+                    return;
+                if (aim.Value > value)
+                    StepProgress(bar, aim);
+                else
+                    aim.IsMoving = false;
+            };
+            bar.BeginAnimation(RangeBase.ValueProperty, step);
         }
 
         /// <summary>Plays a small bounce, for example when something is selected or completed.</summary>
@@ -373,6 +406,330 @@ namespace Campfire.Controls
             var grow = new DoubleAnimation(from, 1, Ms(360)) { EasingFunction = Spring };
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+        }
+
+        // ======================== Parts of a page ========================
+
+        /// <summary>Drops an element in like a card.</summary>
+        public static void Appear(FrameworkElement element)
+        {
+            if (Enabled)
+                Drop(element, TimeSpan.Zero);
+        }
+
+        /// <summary>
+        /// Replaces one pane by another in the same place: the old one drifts out to one side, the new one slides in from the
+        /// other. A switch during another one goes on from where the panes are.
+        /// </summary>
+        public static void SwitchPane(FrameworkElement from, FrameworkElement to, int direction, bool animate = true)
+        {
+            int generation = Next(from);
+            Next(to);
+            to.IsHitTestVisible = true;
+            if (!animate || !Enabled)
+            {
+                HidePane(from);
+                to.Visibility = Visibility.Visible;
+                Reset(to);
+                return;
+            }
+
+            var enter = Translate(to);
+            bool resting = to.Visibility != Visibility.Visible;
+            var delay = TimeSpan.FromMilliseconds(resting ? 60 : 0);
+            to.BeginAnimation(UIElement.OpacityProperty, Hold(resting ? 0 : to.Opacity, 1, delay, 180, Soft));
+            enter.BeginAnimation(TranslateTransform.XProperty, Hold(resting ? 28 * direction : enter.X, 0, delay, 300, Fluent));
+            to.Visibility = Visibility.Visible;
+
+            from.IsHitTestVisible = false;
+            Fade(from, 0, 100);
+            Translate(from).BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-16 * direction, Ms(120)) { EasingFunction = Soft });
+            After(TimeSpan.FromMilliseconds(120), () =>
+            {
+                if (Current(from) == generation)
+                    HidePane(from);
+            });
+        }
+
+        private static void HidePane(FrameworkElement pane)
+        {
+            pane.Visibility = Visibility.Collapsed;
+            pane.IsHitTestVisible = true;
+            Reset(pane);
+        }
+
+        /// <summary>Opens or closes an element by its height and outer distances while it fades.</summary>
+        public static void Unfold(FrameworkElement element, bool shown)
+        {
+            bool visible = element.Visibility == Visibility.Visible;
+            if (shown == (visible && !Folding.TryGetValue(element, out _)))
+                return;
+            int generation = Next(element);
+            double height = visible ? HeightOf(element) : 0, opacity = visible ? element.Opacity : 0;
+            double rest = (double)element.GetAnimationBaseValue(UIElement.OpacityProperty);
+            if (rest <= 0)
+                element.Opacity = rest = 1;
+            var margin = element.Margin;
+            element.Visibility = Visibility.Visible;
+            StopHeight(element);
+            element.BeginAnimation(FrameworkElement.MarginProperty, null);
+            var open = element.Margin;
+            var closed = new Thickness(open.Left, 0, open.Right, 0);
+            Folding.Remove(element);
+            if (!shown)
+                Folding.Add(element, Mark);
+            void Finish()
+            {
+                Folding.Remove(element);
+                StopHeight(element);
+                element.BeginAnimation(FrameworkElement.MarginProperty, null);
+                element.BeginAnimation(UIElement.OpacityProperty, null);
+                if (!shown)
+                    element.Visibility = Visibility.Collapsed;
+            }
+            if (!Enabled || !element.IsVisible)
+            {
+                Finish();
+                return;
+            }
+
+            double target = 0;
+            if (shown)
+            {
+                double width = (VisualTreeHelper.GetParent(element) as FrameworkElement)?.ActualWidth ?? double.PositiveInfinity;
+                element.Measure(new Size(width > 0 ? width : double.PositiveInfinity, double.PositiveInfinity));
+                target = Math.Max(0, element.DesiredSize.Height - open.Top - open.Bottom);
+            }
+            var time = Ms(shown ? 240 : 190);
+            var fold = new DoubleAnimation(height, target, time) { EasingFunction = Fluent };
+            fold.Completed += (sender, e) =>
+            {
+                if (Current(element) == generation)
+                    Finish();
+            };
+            StartHeight(element, fold, height);
+            element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(opacity, shown ? rest : 0, Ms(shown ? 180 : 120)) { EasingFunction = Soft });
+            if (open != closed)
+                element.BeginAnimation(FrameworkElement.MarginProperty,
+                    new ThicknessAnimation(visible ? margin : closed, shown ? open : closed, time) { EasingFunction = Fluent });
+        }
+
+        /// <summary>
+        /// Runs <paramref name="change"/>, which alters what <paramref name="part"/> contains, and lets the height of the part
+        /// glide to the new size.
+        /// </summary>
+        public static void Resize(FrameworkElement part, Action change)
+        {
+            double before = HeightOf(part);
+            change();
+            Glide(part, before);
+        }
+
+        /// <summary>The heights that animations start from until their first frame.</summary>
+        private static readonly ConditionalWeakTable<UIElement, StrongBox<double>> Starts = new ConditionalWeakTable<UIElement, StrongBox<double>>();
+
+        /// <summary>The height an element takes up now, also while it is animated.</summary>
+        public static double HeightOf(FrameworkElement part)
+        {
+            return !double.IsNaN(part.Height) ? part.Height : Starts.TryGetValue(part, out var start) ? start.Value : part.ActualHeight;
+        }
+
+        private static void StartHeight(FrameworkElement part, AnimationTimeline change, double from)
+        {
+            Starts.Remove(part);
+            Starts.Add(part, new StrongBox<double>(from));
+            part.BeginAnimation(FrameworkElement.HeightProperty, change);
+        }
+
+        private static void StopHeight(FrameworkElement part)
+        {
+            Starts.Remove(part);
+            part.BeginAnimation(FrameworkElement.HeightProperty, null);
+        }
+
+        /// <summary>Lets the height of an element glide from <paramref name="before"/> to the size its content has now.</summary>
+        public static void Glide(FrameworkElement part, double before)
+        {
+            if (!Enabled || !part.IsVisible || before <= 0 || Folding.TryGetValue(part, out _))
+                return;
+            int generation = Next(part);
+            StopHeight(part);
+            part.UpdateLayout();
+            double after = part.ActualHeight;
+            if (Math.Abs(after - before) < 1)
+                return;
+            var glide = new DoubleAnimation(before, after, Ms(240)) { EasingFunction = Fluent };
+            glide.Completed += (sender, e) =>
+            {
+                if (Current(part) == generation)
+                    StopHeight(part);
+            };
+            StartHeight(part, glide, before);
+        }
+
+        /// <summary>
+        /// Runs <paramref name="change"/>, which alters the look of <paramref name="element"/>: the old look fades out while the
+        /// new one fades in.
+        /// </summary>
+        public static void Exchange(FrameworkElement element, Action change)
+        {
+            var picture = Ghost.Capture(element);
+            var place = new Rect(element.RenderSize);
+            change();
+            if (picture == null || !element.IsVisible)
+                return;
+            Ghost.Leave(element, picture, place, 140);
+            double rest = (double)element.GetAnimationBaseValue(UIElement.OpacityProperty);
+            var fade = Hold(0, rest > 0 ? rest : 1, TimeSpan.FromMilliseconds(50), 170, Soft);
+            fade.FillBehavior = rest > 0 ? FillBehavior.Stop : FillBehavior.HoldEnd;
+            element.BeginAnimation(UIElement.OpacityProperty, fade);
+        }
+
+        /// <summary>Changes the text of a label with <see cref="Exchange"/>. The new text is set at once.</summary>
+        public static void ChangeText(TextBlock label, string text)
+        {
+            text = text ?? "";
+            if (label.Text != text)
+                Exchange(label, () => label.Text = text);
+        }
+
+        /// <summary>Shows or hides a small element, such as a badge: it grows from its center and shrinks back.</summary>
+        public static void PopIn(FrameworkElement element, bool shown)
+        {
+            bool visible = element.Visibility == Visibility.Visible;
+            if (shown == visible && !Folding.TryGetValue(element, out _) || !shown && !visible)
+                return;
+            int generation = Next(element);
+            Folding.Remove(element);
+            element.Visibility = Visibility.Visible;
+            var scale = CenterScale(element);
+            if (!Enabled || !element.IsVisible)
+            {
+                scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                element.BeginAnimation(UIElement.OpacityProperty, null);
+                element.Opacity = 1;
+                element.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+                return;
+            }
+            double size = visible ? scale.ScaleX : 0.3;
+            var grow = new DoubleAnimation(size, shown ? 1 : 0.3, Ms(shown ? 320 : 140)) { EasingFunction = shown ? Spring : FluentIn };
+            var fade = new DoubleAnimation(visible ? element.Opacity : 0, shown ? 1 : 0, Ms(shown ? 120 : 140)) { EasingFunction = Soft };
+            if (!shown)
+            {
+                Folding.Add(element, Mark);
+                fade.Completed += (sender, e) =>
+                {
+                    if (Current(element) != generation)
+                        return;
+                    Folding.Remove(element);
+                    element.Visibility = Visibility.Collapsed;
+                };
+            }
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+            element.BeginAnimation(UIElement.OpacityProperty, fade);
+        }
+
+        /// <summary>Fades an element from its present opacity to another.</summary>
+        public static void Fade(UIElement element, double opacity, int milliseconds)
+        {
+            if (Enabled)
+            {
+                element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(opacity, Ms(milliseconds)) { EasingFunction = Soft });
+                return;
+            }
+            element.BeginAnimation(UIElement.OpacityProperty, null);
+            element.Opacity = opacity;
+        }
+
+        /// <summary>Scales an element around its center from its present size to another.</summary>
+        public static void Scale(FrameworkElement element, double size, int milliseconds)
+        {
+            var scale = CenterScale(element);
+            var animation = Enabled ? new DoubleAnimation(size, Ms(milliseconds)) { EasingFunction = size < 1 ? Fluent : Spring } : null;
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
+            if (!Enabled)
+                scale.ScaleX = scale.ScaleY = size;
+        }
+
+        /// <summary>Lets small elements grow in one shortly after another.</summary>
+        public static void Cascade(IEnumerable<FrameworkElement> elements)
+        {
+            if (!Enabled)
+                return;
+            int index = 0;
+            foreach (var element in elements)
+            {
+                var delay = TimeSpan.FromMilliseconds(30 + 22 * index++);
+                var scale = CenterScale(element);
+                var grow = Hold(0.5, 1, delay, 260, Spring);
+                element.BeginAnimation(UIElement.OpacityProperty, Hold(0, 1, delay, 120, Soft));
+                scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+            }
+        }
+
+        private static ScaleTransform CenterScale(FrameworkElement element)
+        {
+            if (element.RenderTransform is ScaleTransform scale && !scale.IsFrozen)
+                return scale;
+            element.RenderTransformOrigin = new Point(0.5, 0.5);
+            scale = new ScaleTransform();
+            element.RenderTransform = scale;
+            return scale;
+        }
+
+        /// <summary>Shows a short message in a label: it fades in while rising a little. An empty text fades the old one out.</summary>
+        public static void ShowMessage(TextBlock label, string text)
+        {
+            if (string.IsNullOrEmpty(text) && label.Text.Length == 0)
+                return;
+            int generation = Next(label);
+            if (!Enabled || !label.IsVisible)
+            {
+                label.Text = text ?? "";
+                Reset(label);
+                return;
+            }
+            if (string.IsNullOrEmpty(text))
+            {
+                Fade(label, 0, 120);
+                After(TimeSpan.FromMilliseconds(120), () =>
+                {
+                    if (Current(label) != generation)
+                        return;
+                    label.Text = "";
+                    Reset(label);
+                });
+                return;
+            }
+            bool empty = label.Text.Length == 0;
+            var shift = Translate(label);
+            double opacity = empty ? 0 : label.Opacity, offset = empty ? 6 : shift.Y;
+            label.Text = text;
+            label.BeginAnimation(UIElement.OpacityProperty, Hold(opacity, 1, TimeSpan.Zero, 160, Soft));
+            shift.BeginAnimation(TranslateTransform.YProperty, Hold(offset, 0, TimeSpan.Zero, 240, Fluent));
+        }
+
+        /// <summary>Shows a spinner in the place of a button's text while <paramref name="busy"/>.</summary>
+        public static void ShowBusy(FrameworkElement text, FrameworkElement spinner, bool busy)
+        {
+            int generation = Next(spinner);
+            Fade(text, busy ? 0 : 1, 140);
+            Fade(spinner, busy ? 1 : 0, 140);
+            Scale(spinner, busy ? 1 : 0.6, 220);
+            if (busy)
+                spinner.Visibility = Visibility.Visible;
+            else if (!Enabled)
+                spinner.Visibility = Visibility.Collapsed;
+            else
+                After(TimeSpan.FromMilliseconds(140), () =>
+                {
+                    if (Current(spinner) == generation)
+                        spinner.Visibility = Visibility.Collapsed;
+                });
         }
 
         // ======================== Card entrance ========================
@@ -555,6 +912,14 @@ namespace Campfire.Controls
         private sealed class Generation
         {
             public int Value;
+        }
+
+        /// <summary>The value a progress bar moves to.</summary>
+        private sealed class ProgressAim
+        {
+            public double Value;
+            public int Run;
+            public bool IsMoving;
         }
     }
 

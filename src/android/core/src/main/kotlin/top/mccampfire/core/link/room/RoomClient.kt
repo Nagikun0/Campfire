@@ -1,6 +1,7 @@
 package top.mccampfire.core.link.room
 
 import kotlinx.serialization.json.Json
+import top.mccampfire.core.link.bedrock.BedrockLink
 import top.mccampfire.core.link.runtime.Connector
 import java.io.Closeable
 import java.io.IOException
@@ -12,6 +13,9 @@ import java.net.SocketTimeoutException
 class RoomRejectedException(val reason: Reason) : IOException(reason.name) {
     enum class Reason { Removed, Blocked, Full, NotAllowed }
 }
+
+/** The signaling connection of a Bedrock room and the UDP port of the host that takes the game traffic. */
+internal class BedrockTunnel(val link: BedrockLink, val port: Int)
 
 /** Connection from a joining player to the host's room service. */
 class RoomClient private constructor(private val socket: Socket) : Closeable {
@@ -72,6 +76,17 @@ class RoomClient private constructor(private val socket: Socket) : Closeable {
         }
         val json = parse(response.text()) as? kotlinx.serialization.json.JsonObject ?: throw IOException("Voice answer is not an object.")
         return VoiceOffer.fromJson(json) ?: throw IOException("Voice answer is malformed.")
+    }
+
+    /**
+     * Turns this connection into the one that carries the world and signaling of a Bedrock room. Returns it with
+     * the host's UDP tunnel port, or null when the host refuses.
+     */
+    internal fun openBedrock(machineId: String): BedrockTunnel? {
+        val response = send(RoomProtocol.Bedrock, machineId.toByteArray(Charsets.UTF_8), PingTimeoutMillis)
+        if (!response.isOk || response.body.size != 2) return null
+        val port = ((response.body[0].toInt() and 0xFF) shl 8) or (response.body[1].toInt() and 0xFF)
+        return BedrockTunnel(BedrockLink(socket, input), port)
     }
 
     override fun close() {

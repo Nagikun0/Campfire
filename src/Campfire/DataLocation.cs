@@ -22,7 +22,7 @@ namespace Campfire
         /// <summary>The top-level files and folders Campfire creates in its data folder.</summary>
         private static readonly string[] OwnedNames =
         {
-            "EasyTier", "Link", "backups", "downloads", "mappings", "update", SettingsName, "stats-id", "agent.log", "crash.log",
+            "EasyTier", "Link", "backups", "downloads", "mappings", "update", SettingsName, "stats-id", "account.bin", Online.ChatStore.FolderName, Online.ForumDrafts.FolderName, "agent.log", "crash.log",
         };
 
         public static string DefaultDirectory { get; } = PrepareDefaultDirectory();

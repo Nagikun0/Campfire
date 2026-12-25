@@ -19,7 +19,7 @@ hero:
       link: /en/guide/getting-started
     - theme: alt
       text: GitHub
-      link: https://github.com/Xocio/Campfire
+      link: https://github.com/Nagikun0/Campfire
 
 features:
   - title: Remote multiplayer
@@ -58,4 +58,16 @@ features:
     details: Light and dark modes, six palette styles and Monet colors, with fluid transitions for pages, dialogs and controls.
     link: /en/guide/personalization
     linkText: Personalization
+  - title: Friends and groups
+    details: See the status of friends and what they are playing, chat one to one or in groups, and send a room invitation straight to a group.
+    link: /en/guide/friends
+    linkText: Friends and chat
+  - title: Forum
+    details: Find players, ask for help, share maps and talk. One account works on computers and phones, and saved posts follow it.
+    link: /en/guide/forum
+    linkText: The forum
+  - title: Bedrock multiplayer
+    details: Besides Java Edition, the international Bedrock Edition on Windows and Android is supported, with players on computers and phones in the same room.
+    link: /en/guide/multiplayer#bedrock-rooms
+    linkText: Bedrock rooms
 ---

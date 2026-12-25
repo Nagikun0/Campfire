@@ -303,18 +303,44 @@ namespace Campfire.Link.Runtime
             return argument.IndexOfAny(new[] { ' ', '"' }) < 0 ? argument : "\"" + argument.Replace("\"", "\\\"") + "\"";
         }
 
-        /// <summary>A port nobody listens on right now.</summary>
+        /// <summary>A port nobody uses right now, open to both TCP and UDP.</summary>
         internal static int FindFreePort()
         {
-            var listener = new TcpListener(IPAddress.Loopback, 0);
-            listener.Start();
+            int port = 0;
+            for (int i = 0; i < 50; i++)
+            {
+                var listener = new TcpListener(IPAddress.Loopback, 0);
+                listener.Start();
+                try
+                {
+                    port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                }
+                finally
+                {
+                    listener.Stop();
+                }
+                if (CanBind(port, IPAddress.Loopback))
+                    break;
+            }
+            return port;
+        }
+
+        /// <summary>Whether Windows lets a program open the port for both TCP and UDP; ports it reserves are refused.</summary>
+        internal static bool CanBind(int port, IPAddress address)
+        {
             try
             {
-                return ((IPEndPoint)listener.LocalEndpoint).Port;
+                using (var tcp = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp))
+                using (var udp = new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp))
+                {
+                    tcp.Bind(new IPEndPoint(address, port));
+                    udp.Bind(new IPEndPoint(address, port));
+                    return true;
+                }
             }
-            finally
+            catch (SocketException)
             {
-                listener.Stop();
+                return false;
             }
         }
 

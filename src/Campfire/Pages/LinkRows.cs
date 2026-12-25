@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
+using Campfire.Controls;
 using Campfire.Link;
 using Campfire.Link.Room;
 using Campfire.Localization;
@@ -41,8 +42,15 @@ namespace Campfire.Pages
         public StepState State
         {
             get => _state;
-            set => Set(ref _state, value);
+            set
+            {
+                Set(ref _state, value);
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Mark)));
+            }
         }
+
+        /// <summary>The mark in front of the step.</summary>
+        public MarkState Mark => _state == StepState.Active ? MarkState.Running : _state == StepState.Done ? MarkState.Done : MarkState.Waiting;
 
         private void Set<T>(ref T field, T value, [CallerMemberName] string name = null)
         {
@@ -67,6 +75,7 @@ namespace Campfire.Pages
 
         private string _connection;
         private Brush _connectionForeground;
+        private ImageSource _head;
         private Visibility _allowVisibility;
 
         public PlayerRow(PlayerProfile profile, ImageSource head, bool manageable = false, bool allowable = false)
@@ -76,7 +85,7 @@ namespace Campfire.Pages
             _allowVisibility = manageable && allowable ? Visibility.Visible : Visibility.Collapsed;
             Name = profile.Name.Length > 0 ? profile.Name : "?";
             Initial = char.IsSurrogate(Name, 0) ? Name.Substring(0, 2) : Name.Substring(0, 1).ToUpperInvariant();
-            Head = head;
+            _head = head;
 
             // "Campfire 1.1.0, EasyTier v2.6.4" is shown as "Campfire 1.1.0".
             int comma = profile.Vendor.IndexOf(',');
@@ -170,7 +179,14 @@ namespace Campfire.Pages
         public string Initial { get; }
 
         /// <summary>Skin face of a premium player, or <c>null</c> to show the initial.</summary>
-        public ImageSource Head { get; }
+        public ImageSource Head
+        {
+            get => _head;
+            set => Set(ref _head, value);
+        }
+
+        /// <summary>Names the player in the list.</summary>
+        public object Key => Profile.MachineId + "|" + Name;
 
         public string Tag { get; }
 

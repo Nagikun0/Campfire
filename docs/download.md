@@ -2,7 +2,7 @@
 
 <script setup>
 import rel from './.vitepress/release.json'
-const GH = 'https://github.com/Xocio/Campfire/releases'
+const GH = 'https://github.com/Nagikun0/Campfire/releases'
 const app = rel.app || {}
 const mirror = app.drive || ''
 const android = rel.android || {}
@@ -54,7 +54,7 @@ certutil -hashfile Campfire.exe SHA256
 | 操作系统 | Windows 7 SP1、8、8.1、10、11 |
 | 运行库 | .NET Framework 4.8；Windows 10 与 11 已内置 |
 | 多人联机 | Windows 7 需另行安装 KB3063858 与 KB4474419 更新 |
-| 磁盘空间 | 首次联机时需约 14 MB 存放联机组件 |
+| 磁盘空间 | 联机组件安装后约占 35 MB |
 
 Windows 7 与 8 如尚未安装 .NET Framework 4.8，请从[微软官方网站](https://dotnet.microsoft.com/download/dotnet-framework/net48)下载。
 
@@ -99,7 +99,7 @@ Campfire 是免安装的单文件程序，下载后可直接运行，也可以�
 | --- | --- |
 | 系统 | Android 7.0 及以上 |
 | 处理器 | 64 位 ARM |
-| 游戏 | 一款能够运行 Minecraft Java 版的 Android 启动器 |
+| 游戏 | 一款能够运行 Minecraft Java 版的 Android 启动器，或基岩版国际版 |
 
 安装包已使用 Campfire 的发布证书签名。首次安装时，系统可能要求允许浏览器或文件管理器安装未知来源应用。更新时直接安装新版本即可，应用数据会被保留。完整说明见[Android 版](/guide/android)。
 
@@ -107,5 +107,5 @@ Campfire 是免安装的单文件程序，下载后可直接运行，也可以�
 
 - **网盘下载缓慢或中断**：未登录或非会员时网盘可能限速，可登录后重试，或改用 GitHub 渠道。
 - **浏览器或系统提示文件不常见**：新发布的版本下载量尚少，可能触发 SmartScreen 等信誉提示。核对 SHA-256 一致后，选择“保留”或“仍要运行”即可。
-- **杀毒软件拦截**：修改其他程序文件的工具偶尔会被误判。Campfire 完全开源，可审阅源代码或[自行构建](https://github.com/Xocio/Campfire#从源码构建)。
+- **杀毒软件拦截**：修改其他程序文件的工具偶尔会被误判。Campfire 完全开源，可审阅源代码或[自行构建](https://github.com/Nagikun0/Campfire#从源码构建)。
 - **无法启动**：请确认系统已安装 .NET Framework 4.8，其他问题见[常见问题](/guide/faq)。

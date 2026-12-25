@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using Campfire.Controls;
 using Campfire.Link;
 using Campfire.Link.Lobby;
 using Campfire.Localization;
@@ -17,6 +18,15 @@ namespace Campfire.Pages
     /// </summary>
     public partial class LobbyPage : UserControl
     {
+        /// <summary>A row of the list; it stays while its room is listed.</summary>
+        private sealed class RoomRow : Button
+        {
+            public LobbyRoom Room;
+            public string Look;
+            public TextBlock Count;
+            public TextBlock Age;
+        }
+
         private enum ListState
         {
             None,
@@ -42,6 +52,7 @@ namespace Campfire.Pages
         private ListState _state;
         private bool _loading;
         private bool _filling;
+        private bool _counting;
 
         public LobbyPage()
         {
@@ -67,7 +78,7 @@ namespace Campfire.Pages
             IsVisibleChanged += (sender, e) =>
             {
                 if (IsVisible && IsHitTestVisible)
-                    RefreshIfStale();
+                    LinkMotion.AtOnce(RefreshIfStale);
             };
             Text.LanguageChanged += OnLanguageChanged;
             Unloaded += (sender, e) => Text.LanguageChanged -= OnLanguageChanged;
@@ -113,8 +124,10 @@ namespace Campfire.Pages
                 _list = await LobbyClient.ListAsync();
                 _refreshInterval = _list.RefreshInterval;
                 _loadedAt = DateTime.UtcNow;
-                HintNotice.Visibility = string.IsNullOrWhiteSpace(_list.Notice) ? Visibility.Collapsed : Visibility.Visible;
-                LabNotice.Text = _list.Notice;
+                bool noticed = !string.IsNullOrWhiteSpace(_list.Notice);
+                if (noticed)
+                    LinkMotion.SetText(LabNotice, _list.Notice);
+                LinkMotion.SetOpen(HintNotice, noticed);
                 FillVersions();
                 RenderRooms();
             }
@@ -140,22 +153,30 @@ namespace Campfire.Pages
         private void UpdateRefreshButton()
         {
             double wait = (_cooldownUntil - DateTime.UtcNow).TotalSeconds;
-            BtnRefresh.IsEnabled = LobbyClient.IsAvailable && !_loading && wait <= 0;
-            BtnRefresh.Content = Text.Get("Lobby.Refresh");
-            if (wait > 0)
-                BtnRefresh.Content = Text.Format("Lobby.RefreshWait", (int)Math.Ceiling(wait));
+            bool enabled = LobbyClient.IsAvailable && !_loading && wait <= 0;
+            string text = wait > 0 ? Text.Format("Lobby.RefreshWait", (int)Math.Ceiling(wait)) : Text.Get("Lobby.Refresh");
+            // The seconds count down without a transition.
+            if (wait > 0 && _counting)
+            {
+                BtnRefresh.IsEnabled = enabled;
+                BtnRefresh.Content = text;
+            }
+            else
+            {
+                LinkMotion.SetButton(BtnRefresh, text, enabled);
+            }
+            _counting = wait > 0;
         }
 
         // ======================== Rendering ========================
 
         private void RenderRooms()
         {
-            ListRooms.Children.Clear();
             if (_list == null)
                 return;
             if (!_list.Enabled)
             {
-                SetState(ListState.Closed);
+                ShowRooms(new List<LobbyRoom>(), ListState.Closed);
                 return;
             }
 
@@ -165,9 +186,30 @@ namespace Campfire.Pages
                 .Where(r => version == null || string.Equals(r.Version, version, StringComparison.OrdinalIgnoreCase))
                 .Where(r => query.Length == 0 || Contains(r.Title, query) || Contains(r.Host, query) || Contains(r.Map, query))
                 .ToList();
-            foreach (var room in shown)
-                ListRooms.Children.Add(RoomRow(room));
-            SetState(_list.Rooms.Count == 0 ? ListState.Empty : shown.Count == 0 ? ListState.NoMatch : ListState.None);
+            ShowRooms(shown, _list.Rooms.Count == 0 ? ListState.Empty : shown.Count == 0 ? ListState.NoMatch : ListState.None);
+        }
+
+        /// <summary>Lists the rooms, keeping the rows of those listed before, and says below them what there is to say.</summary>
+        private void ShowRooms(List<LobbyRoom> rooms, ListState state)
+        {
+            LinkMotion.Resize(PanRooms, () =>
+            {
+                var rows = ListRooms.Children.OfType<RoomRow>().ToList();
+                if (!rows.Select(row => row.Room.Id).SequenceEqual(rooms.Select(room => room.Id)))
+                    LinkMotion.Refill(ListRooms, () =>
+                    {
+                        ListRooms.Children.Clear();
+                        foreach (var room in rooms)
+                        {
+                            var row = rows.Find(r => r.Room.Id == room.Id) ?? CreateRow(room);
+                            rows.Remove(row);
+                            ListRooms.Children.Add(row);
+                        }
+                    }, false);
+                for (int i = 0; i < rooms.Count; i++)
+                    UpdateRow((RoomRow)ListRooms.Children[i], rooms[i]);
+                SetState(state);
+            });
         }
 
         private static bool Contains(string text, string query)
@@ -175,11 +217,37 @@ namespace Campfire.Pages
             return text != null && CultureInfo.CurrentCulture.CompareInfo.IndexOf(text, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreWidth) >= 0;
         }
 
+        private RoomRow CreateRow(LobbyRoom room)
+        {
+            var row = new RoomRow { Style = (Style)FindResource("PclEntry") };
+            row.Click += (sender, e) => RoomRequested?.Invoke(this, row.Room);
+            ListMotion.SetKey(row, room.Id);
+            UpdateRow(row, room);
+            return row;
+        }
+
+        /// <summary>Shows the latest state of a room in its row.</summary>
+        private static void UpdateRow(RoomRow row, LobbyRoom room)
+        {
+            string look = string.Join("\n", Text.Language, room.Locked, room.Voice, room.Version, room.Title, room.Host, room.Map, string.Join(",", room.Tags));
+            bool pictured = (row.Room?.Icon ?? new byte[0]).SequenceEqual(room.Icon ?? new byte[0]);
+            row.Room = room;
+            row.ToolTip = room.Title;
+            if (row.Look != look || !pictured)
+            {
+                LinkMotion.Exchange(row, () => FillRow(row, room));
+                row.Look = look;
+                return;
+            }
+            LinkMotion.SetText(row.Count, LobbyText.Players(room));
+            row.Age.Text = LobbyText.Ago(room.CreatedAt);
+        }
+
         /// <summary>
         /// One room: its picture, then the title, host and map, and the version and tags as pills; the player count
         /// and how long it has been open sit on the right.
         /// </summary>
-        private Button RoomRow(LobbyRoom room)
+        private static void FillRow(RoomRow row, LobbyRoom room)
         {
             var title = new DockPanel();
             if (room.Locked)
@@ -224,9 +292,9 @@ namespace Campfire.Pages
             Grid.SetColumn(side, 2);
             grid.Children.Add(side);
 
-            var row = new Button { Style = (Style)FindResource("PclEntry"), Content = grid, Tag = room, ToolTip = room.Title };
-            row.Click += (sender, e) => RoomRequested?.Invoke(this, room);
-            return row;
+            row.Content = grid;
+            row.Count = count;
+            row.Age = age;
         }
 
         private void SetState(ListState state)
@@ -259,13 +327,21 @@ namespace Campfire.Pages
                     key = "Lobby.NoService";
                     break;
             }
-            PanState.Visibility = key == null ? Visibility.Collapsed : Visibility.Visible;
-            LabState.Text = key == null ? "" : _state == ListState.Error ? LobbyText.ListProblem(_error) : Text.Get(key);
-            SpinState.Visibility = _state == ListState.Loading ? Visibility.Visible : Visibility.Collapsed;
-            BtnRetry.Visibility = _state == ListState.Error ? Visibility.Visible : Visibility.Collapsed;
-            PanState.Margin = new Thickness(0, ListRooms.Children.Count > 0 ? 10 : 4, 0, 2);
+            string text = key == null ? "" : _state == ListState.Error ? LobbyText.ListProblem(_error) : Text.Get(key);
+            var shown = key == null ? Visibility.Collapsed : Visibility.Visible;
+            var spins = _state == ListState.Loading ? Visibility.Visible : Visibility.Collapsed;
+            var retries = _state == ListState.Error ? Visibility.Visible : Visibility.Collapsed;
+            if (PanState.Visibility != shown || LabState.Text != text || SpinState.Visibility != spins || BtnRetry.Visibility != retries)
+                LinkMotion.Resize(PanRooms, () => LinkMotion.Exchange(PanState, () =>
+                {
+                    PanState.Visibility = shown;
+                    LabState.Text = text;
+                    SpinState.Visibility = spins;
+                    BtnRetry.Visibility = retries;
+                    PanState.Margin = new Thickness(0, ListRooms.Children.Count > 0 ? 10 : 4, 0, 2);
+                }));
             int total = _list != null && _list.Enabled ? _list.Rooms.Count : 0;
-            CardRooms.Header = total > 0 ? Text.Format("Lobby.HeaderCount", total) : Text.Get("Lobby.Header");
+            LinkMotion.SetHeader(CardRooms, total > 0 ? Text.Format("Lobby.HeaderCount", total) : Text.Get("Lobby.Header"));
         }
 
         /// <summary>Offers the versions found in the list, keeping what is chosen.</summary>
@@ -283,7 +359,7 @@ namespace Campfire.Pages
                     .OrderByDescending(v => Version.TryParse(v, out var parsed) ? parsed : new Version(0, 0))
                     .ThenBy(v => v, StringComparer.OrdinalIgnoreCase)
                     .ToList();
-                CmbVersion.ItemsSource = new[] { Text.Get("Lobby.AllVersions") }.Concat(_versionChoices).ToList();
+                CmbVersion.ItemsSource = new[] { Text.Get("Lobby.AllVersions") }.Concat(_versionChoices.Select(LobbyText.VersionName)).ToList();
                 CmbVersion.SelectedIndex = version == null ? 0 : Math.Max(0, _versionChoices.IndexOf(version) + 1);
             }
             finally
@@ -320,9 +396,12 @@ namespace Campfire.Pages
 
         private void OnLanguageChanged(object sender, EventArgs e)
         {
-            FillVersions();
-            RenderRooms();
-            RenderState();
+            LinkMotion.AtOnce(() =>
+            {
+                FillVersions();
+                RenderRooms();
+                RenderState();
+            });
         }
     }
 }

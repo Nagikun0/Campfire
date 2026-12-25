@@ -25,7 +25,7 @@ What each party can see while you play, and why the networking component cannot 
 
 | Option | Description |
 | --- | --- |
-| **Player name** | The name shown in the room. When empty, the game name is used |
+| **Nickname** | The name shown in the room while signed out. When empty, the game name is used. While signed in, your account nickname is used and this setting is hidden |
 | **Room display name** | The room name shown in the multiplayer list after joining |
 | **Local port** | The port on this computer used to reach the host's game when joining. Usually left empty for automatic selection |
 | **Host search limit** | How long to wait for the host when joining: 30, 60 or 120 seconds |
@@ -106,6 +106,6 @@ Lists the players you blocked and when, and lets you unblock them one by one. Bl
 | **Open data folder** | Opens `%LocalAppData%\Campfire`, which holds the settings, the multiplayer log and the blocklist |
 | **Open backup folder** | Opens `%LocalAppData%\Campfire\backups\worlds`, which holds the world backups made before opening rooms |
 | **Clear skin cache** | Deletes cached skin faces; they are fetched again when needed |
-| **Remove networking component** | Deletes the downloaded component; it is downloaded and verified again next time |
+| **Remove networking component** | Deletes the installed component; it is installed and verified again next time |
 
 Removing the networking component is available only while no room is open.

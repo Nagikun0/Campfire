@@ -6,6 +6,14 @@
 
 No. Campfire works with the running game, so you can host or join a room whichever launcher and account type start the game. Other clients that speak the same multiplayer protocol can join the same rooms as Campfire users.
 
+### Is Bedrock Edition supported?
+
+Yes, the international release for Windows and Android; Windows needs version 1.21.120 or later. Choose **Bedrock Edition** when creating a room; see [Bedrock rooms](./multiplayer#bedrock-rooms). Java and Bedrock players cannot enter each other's worlds.
+
+### The room is missing from the Bedrock world list
+
+Make sure Campfire is still running and in the room, and choose to show LAN worlds in the filter of the world list. Both sides must run the same game version; Windows needs 1.21.120 or later.
+
 ### Whose servers carry the game traffic?
 
 Game traffic never passes through Campfire's servers. Players connect peer-to-peer whenever possible; nodes only help them find each other. Traffic goes through a relay node only when relaying is allowed and a direct connection fails.
@@ -94,7 +102,7 @@ Campfire changes only the few methods directly involved in downloads and install
 
 ### "Not supported yet"
 
-The launcher's code differs from known builds, so Campfire cannot confirm where to change it and changes nothing. You can report the launcher build in [GitHub Issues](https://github.com/Xocio/Campfire/issues).
+The launcher's code differs from known builds, so Campfire cannot confirm where to change it and changes nothing. You can report the launcher build in [GitHub Issues](https://github.com/Nagikun0/Campfire/issues).
 
 ### Writing the file fails
 
@@ -116,7 +124,7 @@ No. Campfire receives only text and list data from a server, which cannot change
 
 ### My antivirus flags it
 
-Tools that modify other programs are occasionally flagged by mistake. Campfire is fully open source: review the code and [build it yourself](https://github.com/Xocio/Campfire/blob/main/README.en.md#building-from-source). Official files can be checked against the SHA-256 on the [download page](/en/download).
+Tools that modify other programs are occasionally flagged by mistake. Campfire is fully open source: review the code and [build it yourself](https://github.com/Nagikun0/Campfire/blob/main/README.en.md#building-from-source). Official files can be checked against the SHA-256 on the [download page](/en/download).
 
 ### Where did Campfire go after I closed the window?
 
@@ -128,6 +136,6 @@ Only one Campfire runs per session. Opening it again brings the running window t
 
 ### How do I report a problem?
 
-Open an issue in [GitHub Issues](https://github.com/Xocio/Campfire/issues), ideally with your Windows version, the steps you took, and the multiplayer log or a screenshot.
+Open an issue in [GitHub Issues](https://github.com/Nagikun0/Campfire/issues), ideally with your Windows version, the steps you took, and the multiplayer log or a screenshot.
 
 You can also chat in the [Telegram group](https://t.me/CampfireGroup) or follow the [Telegram channel](https://t.me/McCampfire) for updates.

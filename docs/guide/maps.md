@@ -1,14 +1,14 @@
 # 地图
 
-**地图** 标签页提供 CurseForge 地图的浏览与下载，并可导入本机已有的地图。导入时，Campfire 会识别地图的游戏版本，将其置入本机能够开启它的版本；导入完成后即可创建房间，与好友共同游玩。
+**地图** 位于 **工具** 页，提供 CurseForge 地图的浏览与下载，并可导入本机已有的地图。导入时，Campfire 会识别地图的游戏版本，将其置入本机能够开启它的版本；导入完成后即可创建房间，与好友共同游玩。
 
 ## 浏览在线地图
 
 <p align="center">
-  <img src="../images/screenshot-maps.png" width="640" alt="地图标签页" />
+  <img src="../images/screenshot-maps.png" width="640" alt="地图页面" />
 </p>
 
-标签页中列出 CurseForge 上的 Java 版地图，支持：
+页面中列出 CurseForge 上的 Java 版地图，支持：
 
 - 按名称检索；
 - 按分类筛选，包括冒险、建筑、小游戏、跑酷、解谜、生存与模组地图；
@@ -37,7 +37,7 @@
 
 ## 导入地图
 
-在 **地图** 标签页的 **本地地图** 中点击 **导入地图**，或将地图文件直接拖入 Campfire 窗口。
+在 **工具 › 地图** 的 **本地地图** 中点击 **导入地图**，或将地图文件直接拖入 Campfire 窗口。
 
 <p align="center">
   <img src="../images/screenshot-import.png" width="640" alt="导入地图" />

@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Campfire.Controls;
 
 namespace Campfire.Pages
 {
@@ -15,6 +16,9 @@ namespace Campfire.Pages
             InitializeComponent();
         }
 
+        /// <summary>Raised when the maps entry is clicked.</summary>
+        public event EventHandler MapsRequested;
+
         /// <summary>Raised when the repair entry is clicked.</summary>
         public event EventHandler RepairRequested;
 
@@ -24,12 +28,16 @@ namespace Campfire.Pages
         /// <summary>Shows the state of the launcher next to the repair entry; <c>null</c> hides it.</summary>
         internal void SetRepairStatus(string text, string brushKey)
         {
-            PanRepairStatus.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
-            if (text == null)
-                return;
-            LabRepairStatus.Text = text;
-            LabRepairStatus.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
-            DotRepairStatus.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, brushKey);
+            ToolMotion.SetBadge(PanRepairStatus, LabRepairStatus, text, () =>
+            {
+                LabRepairStatus.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
+                DotRepairStatus.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, brushKey);
+            });
+        }
+
+        private void EntryMaps_Click(object sender, RoutedEventArgs e)
+        {
+            MapsRequested?.Invoke(this, EventArgs.Empty);
         }
 
         private void EntryRepair_Click(object sender, RoutedEventArgs e)

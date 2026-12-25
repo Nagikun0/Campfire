@@ -18,6 +18,7 @@ namespace Campfire.Pages
         private static readonly int[] Limits = { 0, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 30, 50 };
 
         private LinkSession _session;
+        private bool _filling;
         private readonly DispatcherTimer _savedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
 
         public RoomSettingsPage()
@@ -29,15 +30,15 @@ namespace Campfire.Pages
             _savedTimer.Tick += (sender, e) =>
             {
                 _savedTimer.Stop();
-                LabSaved.Text = "";
+                Motion.ShowMessage(LabSaved, "");
             };
-            Text.LanguageChanged += (sender, e) =>
+            Text.LanguageChanged += (sender, e) => LinkMotion.AtOnce(() =>
             {
                 FillLimits(SelectedLimit());
                 FillTags(SelectedTags());
                 FillPresets(SelectedPreset()?.Name);
                 RenderNote();
-            };
+            });
             RoomPresets.Changed += (sender, e) => Dispatcher.BeginInvoke(new Action(() => FillPresets(SelectedPreset()?.Name)));
         }
 
@@ -49,20 +50,23 @@ namespace Campfire.Pages
         internal void Show(LinkSession session)
         {
             _session = session;
-            FillFields(LinkSettings.RoomName, LinkSettings.MaxPlayers, LinkSettings.RoomNotice, LinkSettings.LobbyDescription,
-                LinkSettings.LobbyTags, LinkSettings.LobbyShowRegion);
-            FillPresets(SelectedPreset()?.Name);
-            RenderNote();
-            LabSaved.Text = "";
+            LinkMotion.AtOnce(() =>
+            {
+                FillFields(LinkSettings.RoomName, LinkSettings.MaxPlayers, LinkSettings.RoomNotice, LinkSettings.LobbyDescription,
+                    LinkSettings.LobbyTags, LinkSettings.LobbyShowRegion);
+                FillPresets(SelectedPreset()?.Name);
+                RenderNote();
+            });
+            Motion.ShowMessage(LabSaved, "");
             ScrollRoom.ScrollToTop();
         }
 
         private void FillFields(string name, int limit, string notice, string description, IEnumerable<string> tags, bool region)
         {
-            TxtName.Text = name;
+            LinkMotion.SetBox(TxtName, name);
             FillLimits(limit);
-            TxtNotice.Text = notice;
-            TxtDescription.Text = description;
+            LinkMotion.SetBox(TxtNotice, notice);
+            LinkMotion.SetBox(TxtDescription, description);
             FillTags(tags);
             ChkRegion.IsChecked = region;
         }
@@ -70,15 +74,19 @@ namespace Campfire.Pages
         private void RenderNote()
         {
             LabNote.Text = Text.Get(IsHosting ? "RoomSettings.Note" : "RoomSettings.NoteIdle");
+            TxtNotice.Tag = Text.Get(IsHosting && _session.Edition == GameEdition.Bedrock
+                ? "RoomSettings.NoticeHintBedrock"
+                : "RoomSettings.NoticeHint");
         }
 
         private void FillLimits(int selected)
         {
-            CmbMaxPlayers.ItemsSource = Limits
+            var names = Limits
                 .Select(n => n == 0 ? Text.Get("RoomSettings.Unlimited") : Text.Format("RoomSettings.Limit", n))
                 .ToList();
-            int index = Array.IndexOf(Limits, selected);
-            CmbMaxPlayers.SelectedIndex = index < 0 ? 0 : index;
+            if (!(CmbMaxPlayers.ItemsSource is List<string> shown) || !shown.SequenceEqual(names))
+                CmbMaxPlayers.ItemsSource = names;
+            LinkMotion.SetChoice(CmbMaxPlayers, Math.Max(0, Array.IndexOf(Limits, selected)));
         }
 
         private int SelectedLimit()
@@ -122,15 +130,17 @@ namespace Campfire.Pages
             LinkSettings.LobbyTags = SelectedTags();
             LinkSettings.LobbyShowRegion = ChkRegion.IsChecked == true;
 
-            BtnSave.IsEnabled = false;
-            try
+            if (IsHosting)
             {
-                if (IsHosting)
+                LinkMotion.SetButton(BtnSave, enabled: false);
+                try
+                {
                     await _session.ApplyRoomSettingsAsync();
-            }
-            finally
-            {
-                BtnSave.IsEnabled = true;
+                }
+                finally
+                {
+                    LinkMotion.SetButton(BtnSave, enabled: true);
+                }
             }
             ShowSaved(Text.Get("RoomSettings.Saved"));
             return true;
@@ -138,7 +148,7 @@ namespace Campfire.Pages
 
         private void ShowSaved(string text)
         {
-            LabSaved.Text = text;
+            Motion.ShowMessage(LabSaved, text);
             _savedTimer.Stop();
             _savedTimer.Start();
         }
@@ -148,9 +158,26 @@ namespace Campfire.Pages
         private void FillPresets(string selected)
         {
             var presets = RoomPresets.All;
-            CmbPreset.ItemsSource = presets.Select(p => p.Name).ToList();
             int index = selected == null ? -1 : presets.ToList().FindIndex(p => string.Equals(p.Name, selected, StringComparison.OrdinalIgnoreCase));
-            CmbPreset.SelectedIndex = index >= 0 ? index : presets.Count > 0 ? 0 : -1;
+            if (index < 0 && presets.Count > 0)
+                index = 0;
+            void Fill()
+            {
+                CmbPreset.ItemsSource = presets.Select(p => p.Name).ToList();
+                CmbPreset.SelectedIndex = index;
+            }
+            _filling = true;
+            try
+            {
+                if (Equals(CmbPreset.SelectedItem, index < 0 ? null : presets[index].Name))
+                    Fill();
+                else
+                    LinkMotion.Exchange(CmbPreset, Fill, false);
+            }
+            finally
+            {
+                _filling = false;
+            }
             RenderPreset();
         }
 
@@ -163,19 +190,20 @@ namespace Campfire.Pages
 
         private void CmbPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            RenderPreset();
+            if (!_filling)
+                RenderPreset();
         }
 
         /// <summary>Describes the selected preset below the list.</summary>
         private void RenderPreset()
         {
             var preset = SelectedPreset();
-            CmbPreset.IsEnabled = CmbPreset.Items.Count > 0;
-            BtnApplyPreset.IsEnabled = preset != null;
-            BtnDeletePreset.Visibility = preset == null ? Visibility.Collapsed : Visibility.Visible;
+            LinkMotion.Dim(CmbPreset, CmbPreset.Items.Count > 0);
+            LinkMotion.SetButton(BtnApplyPreset, enabled: preset != null);
+            LinkMotion.SetShown(BtnDeletePreset, preset != null);
             if (preset == null)
             {
-                LabPreset.Text = Text.Get("Presets.Empty");
+                LinkMotion.SetText(LabPreset, Text.Get("Presets.Empty"));
                 return;
             }
 
@@ -190,7 +218,7 @@ namespace Campfire.Pages
                 parts.Add(Text.Get("Presets.AllowlistOn"));
             if (preset.Notice.Length > 0)
                 parts.Add(Text.Get("RoomSettings.HasNotice"));
-            LabPreset.Text = string.Join(" · ", parts);
+            LinkMotion.SetText(LabPreset, string.Join(" · ", parts));
         }
 
         private async void BtnApplyPreset_Click(object sender, RoutedEventArgs e)

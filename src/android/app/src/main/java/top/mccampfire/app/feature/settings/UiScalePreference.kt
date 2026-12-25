@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -74,16 +77,22 @@ internal fun UiScalePreference() {
     }
 }
 
+/** Keeps the scale input to at most three digits. */
+private val ScaleInput = InputTransformation {
+    if (length > 3 || !asCharSequence().all { it.isDigit() }) revertAllChanges()
+}
+
 @Composable
 private fun UiScaleInputDialog(initial: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
-    var text by remember { mutableStateOf(initial.toString()) }
+    val input = rememberTextFieldState(initial.toString())
+    val text = input.text.toString()
     ManagedDialog(onDismiss = onDismiss, title = stringResource(R.string.ui_scale)) {
         TextField(
-            value = text,
-            onValueChange = { v -> text = v.filter { it.isDigit() }.take(3) },
+            state = input,
             label = stringResource(R.string.ui_scale_input_hint, UiScaleRange.first, UiScaleRange.last),
             useLabelAsPlaceholder = true,
-            singleLine = true,
+            inputTransformation = ScaleInput,
+            lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth()
         )

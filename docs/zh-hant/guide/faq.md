@@ -6,6 +6,14 @@
 
 不需要。Campfire 直接作用於正在執行的遊戲，無論以何種啟動器、何種賬號型別啟動遊戲，都可以建立或加入房間。採用相同連線協議的其他客戶端，也能與 Campfire 使用者進入同一房間。
 
+### 支援基岩版嗎？
+
+支援 Windows 與 Android 上的基岩版國際版，Windows 上須為 1.21.120 或更高版本。建立房間時選擇 **基岩版** 即可，見[基岩版房間](./multiplayer#基岩版房間)。Java 版與基岩版的玩家無法進入對方的世界。
+
+### 基岩版的世界列表中沒有房間
+
+請確認 Campfire 仍在執行且已加入房間，並在世界列表的篩選中選擇顯示 LAN 世界。雙方的遊戲版本須一致，Windows 上須為 1.21.120 或更高版本。
+
 ### 遊戲資料會經過誰的伺服器？
 
 遊戲資料不經過 Campfire 的伺服器。玩家之間優先點對點直連，連線節點只負責幫助雙方互相發現；只有在允許中轉且直連失敗時，資料才會經中轉節點傳輸。
@@ -94,7 +102,7 @@ Campfire 只修改與下載、安裝直接相關的少數方法，不新增任�
 
 ### 提示「暫不支援修復」
 
-說明該啟動器的程式碼結構與已知版本不同，Campfire 無法確認修改位置。此時不會做任何修改。可以在 [GitHub Issues](https://github.com/Xocio/Campfire/issues) 中反饋啟動器的版本。
+說明該啟動器的程式碼結構與已知版本不同，Campfire 無法確認修改位置。此時不會做任何修改。可以在 [GitHub Issues](https://github.com/Nagikun0/Campfire/issues) 中反饋啟動器的版本。
 
 ### 寫入檔案失敗
 
@@ -116,7 +124,7 @@ Campfire 只修改與下載、安裝直接相關的少數方法，不新增任�
 
 ### 防毒軟體報毒
 
-修改其他程式檔案的工具偶爾會被誤判。Campfire 完全開源，可以審閱原始碼並[自行構建](https://github.com/Xocio/Campfire#從原始碼構建)。官方釋出的檔案可以通過[下載頁](/zh-hant/download)中的 SHA-256 核對。
+修改其他程式檔案的工具偶爾會被誤判。Campfire 完全開源，可以審閱原始碼並[自行構建](https://github.com/Nagikun0/Campfire#從原始碼構建)。官方釋出的檔案可以通過[下載頁](/zh-hant/download)中的 SHA-256 核對。
 
 ### 關閉視窗後 Campfire 去哪了？
 
@@ -128,6 +136,6 @@ Campfire 只修改與下載、安裝直接相關的少數方法，不新增任�
 
 ### 如何反饋問題？
 
-請在 [GitHub Issues](https://github.com/Xocio/Campfire/issues) 中提交，並儘量附上系統版本、操作步驟，以及連線日誌或截圖。
+請在 [GitHub Issues](https://github.com/Nagikun0/Campfire/issues) 中提交，並儘量附上系統版本、操作步驟，以及連線日誌或截圖。
 
 也可以加入 [Telegram 群聊](https://t.me/CampfireGroup) 交流，或關注 [Telegram 頻道](https://t.me/McCampfire) 獲取更新動態。

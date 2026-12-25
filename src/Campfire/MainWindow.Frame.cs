@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using Campfire.Controls;
 using Campfire.Localization;
 
 namespace Campfire
@@ -119,8 +120,8 @@ namespace Campfire
             PanDialog.CornerRadius = new CornerRadius(radius);
             PanTitle.CornerRadius = new CornerRadius(radius, radius, 0, 0);
             Tour.SurfaceRadius = radius;
-            IconMaximize.Visibility = filled ? Visibility.Collapsed : Visibility.Visible;
-            IconRestore.Visibility = filled ? Visibility.Visible : Visibility.Collapsed;
+            Motion.PopIn(IconMaximize, !filled);
+            Motion.PopIn(IconRestore, filled);
             BtnMaximize.ToolTip = Text.Get(_fullScreen ? "App.ExitFullScreen" : filled ? "App.Restore" : "App.Maximize");
         }
 
