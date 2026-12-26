@@ -1,9 +1,9 @@
 {
-  "version": "v1.1.36",
-  "date": "2026-12-25",
+  "version": "v1.1.37",
+  "date": "2026-12-26",
   "app": {
-    "size": 20872360,
-    "sha256": "731950058634bb876b1976b701b7c1a4165b157174b286b60cd3d5e5952e7418",
+    "size": 20906152,
+    "sha256": "5a7d480252777040ec9cca5a990d27c2bc22bd2de3a3e0f26e3f71f8b668b256",
     "drive": "https://pan.quark.cn/s/d8254db20c2d"
   },
   "android": {
