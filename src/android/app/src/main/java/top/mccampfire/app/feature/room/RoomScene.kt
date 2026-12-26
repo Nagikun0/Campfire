@@ -1,5 +1,6 @@
 package top.mccampfire.app.feature.room
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -8,9 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -115,7 +118,7 @@ internal fun RoomScene(state: LinkState, onCopy: (String) -> Unit, onShare: () -
                         shown.stage == LinkStage.Working -> WorkingPanel(shown)
                         shown.stage == LinkStage.Failed -> FailedPanel(shown)
                         shown.role == LinkRole.Host -> HostedPanel(shown, onCopy, onShare)
-                        else -> JoinedPanel(shown)
+                        else -> JoinedPanel(shown, onCopy)
                     }
                 }
             }
@@ -174,10 +177,19 @@ private fun HostedPanel(state: LinkState, onCopy: (String) -> Unit, onShare: () 
 }
 
 @Composable
-private fun JoinedPanel(state: LinkState) {
+private fun JoinedPanel(state: LinkState, onCopy: (String) -> Unit) {
     val host = state.players.firstOrNull { it.kind == PlayerKind.Host }
-    FadingText(state.room?.name?.ifBlank { null } ?: host?.name ?: state.code?.code.orEmpty()) { Headline(it) }
-    Note(state.code?.code.orEmpty())
+    val code = state.code?.code.orEmpty()
+    FadingText(state.room?.name?.ifBlank { null } ?: host?.name ?: code) { Headline(it) }
+    Text(
+        text = code,
+        fontSize = 14.sp,
+        color = CampInkSoft,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(enabled = code.isNotEmpty(), onClickLabel = stringResource(R.string.room_copy_code)) { onCopy(code) }
+            .padding(vertical = 4.dp),
+    )
     ExtraLine(state.room?.notice?.takeIf { it.isNotBlank() }) { Text(text = it, fontSize = 14.sp, color = CampInk) }
 }
 
