@@ -1,5 +1,9 @@
 package top.mccampfire.app
 
+import android.net.ConnectivityManager
+import android.net.Network
+import top.mccampfire.app.data.CampfireService
+import top.mccampfire.core.ServiceHttp
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
@@ -20,9 +24,21 @@ class CampfireApp : Application() {
         LinkService.createChannel(this)
         FriendNotifier.createChannel(this)
         MessageService.createChannel(this)
+        if (CampfireService.baseUrl != null) {
+            val manager = getSystemService(ConnectivityManager::class.java)
+            ServiceHttp.start(CampfireService.baseUrl, getSharedPreferences("network", 0).getInt("route", 0),
+                noBackupFilesDir, BuildConfig.DATA_PUBLIC_KEY, manager?.activeNetwork?.networkHandle.toString())
+            manager?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = ServiceHttp.networkChanged(network.networkHandle.toString())
+                override fun onLost(network: Network) = ServiceHttp.networkChanged(manager.activeNetwork?.networkHandle.toString())
+            })
+        }
         AccountService.restore(this)
         container.friends.start()
-        registerActivityLifecycleCallbacks(ScreenWatcher(container.friends::setVisible))
+        registerActivityLifecycleCallbacks(ScreenWatcher {
+            ServiceHttp.visible(it)
+            container.friends.setVisible(it)
+        })
     }
 }
 

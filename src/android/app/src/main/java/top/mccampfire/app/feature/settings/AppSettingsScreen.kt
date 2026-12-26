@@ -2,6 +2,8 @@ package top.mccampfire.app.feature.settings
 
 import android.app.Activity
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -86,6 +88,7 @@ import top.mccampfire.app.R
 import top.mccampfire.app.core.vector
 import top.mccampfire.app.data.AvailableUpdate
 import top.mccampfire.app.data.CampfireService
+import top.mccampfire.core.ServiceHttp
 import top.mccampfire.app.data.CrashLogger
 import top.mccampfire.app.data.LauncherIcon
 import top.mccampfire.app.data.UpdateResult
@@ -152,6 +155,40 @@ fun AppSettingsPage(
                         }
                     },
                 )
+            }
+        }
+
+        if (CampfireService.baseUrl != null) item { SectionTitle(stringResource(R.string.route_title)) }
+        if (CampfireService.baseUrl != null) item {
+            val prefs = remember { context.getSharedPreferences("network", 0) }
+            var route by remember { mutableIntStateOf(prefs.getInt("route", 0)) }
+            var manual by remember { mutableIntStateOf(if (route in 1..2) route else prefs.getInt("manual", 1).coerceIn(1, 2)) }
+            fun selectRoute(value: Int) {
+                if (route == value) return
+                if (value != 0) manual = value
+                route = value
+                prefs.edit().putInt("route", value).putInt("manual", manual).apply()
+                ServiceHttp.change(value)
+            }
+            ListCard(RowCardModifier) {
+                SwitchPreference(
+                    title = stringResource(R.string.route_manual),
+                    startAction = { PreferenceIcon(SettingIcons.tune) },
+                    summary = stringResource(R.string.route_auto_note),
+                    checked = route != 0,
+                    onCheckedChange = { selectRoute(if (it) manual else 0) },
+                )
+                AnimatedVisibility(visible = route != 0) {
+                    Crossfade(targetState = manual, label = "region") { selected ->
+                        DropdownPreference(
+                            title = stringResource(R.string.route_region),
+                            summary = stringResource(if (selected == 1) R.string.route_china_note else R.string.route_direct_note),
+                            items = listOf(stringResource(R.string.route_mainland), stringResource(R.string.route_other)),
+                            selectedIndex = selected - 1,
+                            onSelectedIndexChange = { index -> if (route != 0) selectRoute(index + 1) },
+                        )
+                    }
+                }
             }
         }
 

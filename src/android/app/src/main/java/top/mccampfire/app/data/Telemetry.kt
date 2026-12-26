@@ -12,8 +12,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import top.mccampfire.app.BuildConfig
-import java.net.HttpURLConnection
-import java.net.URL
+import okhttp3.Request
+import top.mccampfire.core.ServiceHttp
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -111,19 +111,11 @@ class Telemetry(context: Context, private val settings: SettingsRepository) {
     }
 
     private fun post(url: String, body: JsonObject): Boolean = runCatching {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = TimeoutMillis
-            connection.readTimeout = TimeoutMillis
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            connection.setRequestProperty("User-Agent", CampfireService.userAgent)
-            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            connection.responseCode in 200..299
-        } finally {
-            connection.disconnect()
-        }
+        val request = Request.Builder().url(url)
+            .header("Content-Type", "application/json; charset=utf-8")
+            .header("User-Agent", CampfireService.userAgent)
+            .post(ServiceHttp.body(body.toString())).build()
+        ServiceHttp.execute(request, TimeoutMillis).use { it.isSuccessful }
     }.getOrDefault(false)
 
     private fun storedId(): String? = preferences.getString(IdKey, null)?.takeIf { it.length == 32 && it.all(::isHex) }

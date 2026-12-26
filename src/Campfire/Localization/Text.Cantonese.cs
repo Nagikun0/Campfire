@@ -1222,6 +1222,14 @@ namespace Campfire.Localization
 
             // Updates, notices and statistics
             "Prefs.UpdateHeader", "更新",
+            "Prefs.Route", "網絡線路",
+            "Prefs.RouteManual", "手動選擇地區",
+            "Prefs.RouteAutoNote", "自動模式下，中國內地優先用中國線路，其他地區直連。",
+            "Prefs.RouteRegion", "網絡地區",
+            "Prefs.RouteMainland", "中國內地",
+            "Prefs.RouteOther", "其他地區",
+            "Prefs.RouteChinaNote", "用中國線路，用唔到就自動轉返直連。",
+            "Prefs.RouteDirectNote", "直接連接服務，唔經轉發伺服器。",
             "Prefs.AutoCheck", "啟動時檢查更新與公告",
             "Prefs.AutoCheckNote", "發現新版本時先行詢問，確認後自動下載並重啟完成更新；更新包須通過數字簽名校驗方可安裝。",
             "Prefs.CheckNow", "檢查更新",
@@ -1266,6 +1274,8 @@ namespace Campfire.Localization
                 "Campfire 帳號安全\n註冊、登入和找回帳號時會記錄 IP、地區、裝置型號、隨機安裝識別碼及系統和應用程式版本，用於帳號安全。IP 加密保存，預設保留 30 天，最長 90 天。管理員查看完整 IP 時會留下記錄。安全日誌保留 90 天。登入後發佈房間會關聯帳號，大廳與帳號安全共用隨機安裝識別碼，與統計識別碼獨立。\n\n" +
                 "檢查更新與公告\n" +
                 "Campfire 啟動時會獲取最新版本、公告同遠程配置。呢個請求唔帶任何設備標識，所有用戶收到嘅內容相同。可喺 設置 › 常規 中關閉。\n\n" +
+                "網絡線路\n" +
+                "喺中國內地網絡，Campfire 預設優先經加速伺服器連接服務。嗰部伺服器睇到來源 IP，讀唔到加密嘅帳戶同聊天內容。可喺 設置 › 常規 › 網絡線路 揀。\n\n" +
                 "使用統計\n" +
                 "只會喺「發送匿名使用統計」開啟時發送，每台電腦每日最多一次。首次同意協議時呢個選項預設開啟，可以喺同意之前取消剔選。內容如下：\n" +
                 "• 統計標識：首次發送時隨機生成，與聯機使用嘅設備標識無關，可隨時重置\n" +

@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.edit
 import java.io.IOException
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +36,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
-import okhttp3.OkHttpClient
+import top.mccampfire.core.ServiceHttp
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -80,13 +79,6 @@ class FriendCenter(
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val client by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .followRedirects(false)
-            .build()
-    }
     private val preferences by lazy { context.getSharedPreferences("friends", Context.MODE_PRIVATE) }
     private val notifier = FriendNotifier(context, settings)
     private val mutableState = MutableStateFlow(FriendsUi())
@@ -280,7 +272,7 @@ class FriendCenter(
             .header("Authorization", "Bearer $token")
             .header("X-Campfire-Install", identity.lobbyId)
             .build()
-        client.newCall(request).execute().use { if (it.isSuccessful) JSONObject(it.body.string()) else null }
+        ServiceHttp.checkNews(request).use { if (it.isSuccessful) JSONObject(it.body.string()) else null }
     } catch (_: IOException) {
         null
     } catch (_: JSONException) {
@@ -383,7 +375,7 @@ class FriendCenter(
             if (!allowed.value) continue
             failures = if (SystemClock.elapsedRealtime() - startedAt > StableMillis) 0 else failures + 1
             val seconds = if (code == CloseLimited || code == CloseReplaced) 60 else minOf(300, 1 shl minOf(failures, 9))
-            while (wake.tryReceive().isSuccess) Unit
+            while (wake.tryReceive().isSuccess) {}
             withTimeoutOrNull((seconds * 1000 * Random.nextDouble(0.8, 1.2)).toLong()) { wake.receive() }
         }
     }
@@ -415,7 +407,7 @@ class FriendCenter(
                 signals.trySend(Signal.Closed(0))
             }
         }
-        val current = withContext(Dispatchers.IO) { client.newWebSocket(request, listener) }
+        val current = withContext(Dispatchers.IO) { ServiceHttp.connect(request, listener) }
         val jobs = mutableListOf<Job>()
         try {
             jobs += launch {
@@ -455,8 +447,7 @@ class FriendCenter(
 
     /** Asks the service for a sign of life; returns false when none came. */
     private suspend fun ping(): Boolean {
-        val answer = CompletableDeferred<Unit>()
-        pong = answer
+        val answer = pong?.takeUnless { it.isCompleted } ?: CompletableDeferred<Unit>().also { pong = it }
         return socket?.send("ping") == true && withTimeoutOrNull(PongMillis) { answer.await() } != null
     }
 
@@ -472,10 +463,17 @@ class FriendCenter(
             val body = JSONObject().put("id", id).put("op", op)
             fields.forEach { (name, value) -> body.put(name, value) }
             if (!current.send(body.toString())) return problem("network")
-            return withTimeoutOrNull(ReplyMillis) { answer.await() } ?: problem("network")
+            withTimeoutOrNull(ReplyMillis) { answer.await() }?.let { return it }
+            probe(current)
+            return problem("network")
         } finally {
             waiting.remove(id)
         }
+    }
+
+    /** Checks a connection that left a request unanswered, and drops it when nothing comes back. */
+    private fun probe(current: WebSocket) {
+        if (socket === current) scope.launch { if (!ping() && socket === current) current.cancel() }
     }
 
     private fun JSONObject.problemOrNull(): String? = optString("error").ifEmpty { null }

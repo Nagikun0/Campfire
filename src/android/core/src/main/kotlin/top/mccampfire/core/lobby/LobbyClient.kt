@@ -11,8 +11,8 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import top.mccampfire.core.link.RoomCode
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URI
+import top.mccampfire.core.ServiceHttp
+import okhttp3.Request
 
 /** A room in the lobby as everyone sees it; the invite code is only handed out on joining. */
 data class LobbyRoom(
@@ -175,27 +175,14 @@ class LobbyClient(private val baseUrl: String, private val userAgent: String, pr
     private fun heartbeatSeconds(json: JsonObject): Int = json.int("heartbeatSeconds", 240).coerceIn(30, 3600)
 
     private fun send(method: String, path: String, body: JsonObject?, token: String? = null): JsonObject {
-        val connection = try {
-            URI(baseUrl + path).toURL().openConnection() as HttpURLConnection
-        } catch (e: Exception) {
-            throw LobbyException(LobbyError.Unexpected, e.message ?: "Invalid address", e)
-        }
         try {
-            connection.instanceFollowRedirects = false
-            connection.requestMethod = method
-            connection.connectTimeout = TimeoutMillis
-            connection.readTimeout = TimeoutMillis
-            connection.setRequestProperty("User-Agent", userAgent)
-            connection.setRequestProperty("Accept", "application/json")
-            if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
-            if (body != null) {
-                connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            }
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val request = Request.Builder().url(baseUrl + path)
+                .header("User-Agent", userAgent).header("Accept", "application/json")
+            if (token != null) request.header("Authorization", "Bearer $token")
+            if (body != null) request.header("Content-Type", "application/json; charset=utf-8")
+            val response = ServiceHttp.execute(request.method(method, body?.let { ServiceHttp.body(it.toString()) }).build(), TimeoutMillis)
+            val status = response.code
+            val text = response.use { it.body.string() }
             val json = runCatching { Parser.parseToJsonElement(text) as? JsonObject }.getOrNull()
             if (status in 200..299) return json ?: JsonObject(emptyMap())
             throw failure(status, json?.text("error").orEmpty(), json?.text("field"), text)
@@ -203,8 +190,8 @@ class LobbyClient(private val baseUrl: String, private val userAgent: String, pr
             throw e
         } catch (e: IOException) {
             throw LobbyException(LobbyError.Network, e.message ?: "Network error", e)
-        } finally {
-            connection.disconnect()
+        } catch (e: IllegalArgumentException) {
+            throw LobbyException(LobbyError.Unexpected, "Invalid address", e)
         }
     }
 

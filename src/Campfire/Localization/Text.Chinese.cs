@@ -1222,6 +1222,14 @@ namespace Campfire.Localization
 
             // Updates, notices and statistics
             "Prefs.UpdateHeader", "更新",
+            "Prefs.Route", "网络线路",
+            "Prefs.RouteManual", "手动选择地区",
+            "Prefs.RouteAutoNote", "自动模式下，中国大陆优先使用中国线路，其他地区直连。",
+            "Prefs.RouteRegion", "网络地区",
+            "Prefs.RouteMainland", "中国大陆",
+            "Prefs.RouteOther", "其他地区",
+            "Prefs.RouteChinaNote", "使用中国线路，不可用时自动直连。",
+            "Prefs.RouteDirectNote", "直接连接服务，不经过转发服务器。",
             "Prefs.AutoCheck", "启动时检查更新与公告",
             "Prefs.AutoCheckNote", "发现新版本时先行询问，确认后自动下载并重启完成更新；更新包须通过数字签名校验方可安装。",
             "Prefs.CheckNow", "检查更新",
@@ -1266,6 +1274,8 @@ namespace Campfire.Localization
                 "Campfire 账号安全\n注册、登录和找回账号时会记录 IP、地区、设备型号、随机安装标识及系统和应用版本，用于账号安全。IP 加密保存，默认保留 30 天，最长 90 天。管理员查看完整 IP 时会留下记录。安全日志保留 90 天。登录后发布房间会关联账号，大厅与账号安全共用随机安装标识，与统计标识独立。\n\n" +
                 "检查更新与公告\n" +
                 "Campfire 启动时会获取最新版本、公告和远程配置。这个请求不带任何设备标识，所有用户收到的内容相同。可在 设置 › 常规 中关闭。\n\n" +
+                "网络线路\n" +
+                "中国大陆网络下，Campfire 默认优先经加速服务器连接服务。该服务器能看到来源 IP，无法读取加密的账号与聊天内容。可在 设置 › 常规 › 网络线路 中选择。\n\n" +
                 "使用统计\n" +
                 "仅在“发送匿名使用统计”开启时发送，每台电脑每天最多一次。首次同意协议时该选项默认开启，可在同意前取消勾选。内容如下：\n" +
                 "• 统计标识：首次发送时随机生成，与联机使用的设备标识无关，可随时重置\n" +

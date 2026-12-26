@@ -27,6 +27,7 @@ namespace Campfire.Online
         /// <summary>Download addresses, tried in order; each has the signature at the same index.</summary>
         public string[] Downloads { get; set; }
 
+        public string Signature { get; set; }
         public string[] Signatures { get; set; }
     }
 
@@ -103,7 +104,7 @@ namespace Campfire.Online
 
         private static readonly Lazy<HttpClient> LazyClient = new Lazy<HttpClient>(() =>
         {
-            var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+            var client = new HttpClient(new Relay.Handler(new HttpClientHandler())) { Timeout = TimeSpan.FromMinutes(3) };
             client.DefaultRequestHeaders.UserAgent.ParseAdd("Campfire/" + CurrentVersion.ToString(3));
             return client;
         });
@@ -124,6 +125,8 @@ namespace Campfire.Online
             set => AppSettings.Set(CheckKey, value ? null : "0");
         }
 
+        internal static string SiteKey { get; private set; }
+
         private static string ReadServiceUrl()
         {
             string url = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
@@ -140,7 +143,7 @@ namespace Campfire.Online
             {
                 // Times out after a few seconds; the next check tries again.
                 using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
-                using (var response = await Client.GetAsync(BaseUrl + "/v1/manifest", WithTimeout(timeout)).ConfigureAwait(false))
+                using (var response = await Client.GetAsync(BaseUrl + "/v1/manifest?platform=windows", WithTimeout(timeout)).ConfigureAwait(false))
                 {
                     if (!response.IsSuccessStatusCode)
                         return null;
@@ -176,6 +179,8 @@ namespace Campfire.Online
             if (json == null)
                 return null;
             var manifest = new Manifest();
+            var siteKey = Get(json, "siteKey") as string;
+            SiteKey = siteKey != null && Regex.IsMatch(siteKey, @"^[a-zA-Z0-9_-]+$") ? siteKey : null;
 
             if (Get(json, "update") is Dictionary<string, object> update && ParseVersion(Get(update, "version")) is Version version)
             {
@@ -193,6 +198,7 @@ namespace Campfire.Online
                         Date = Get(update, "date") as string ?? "",
                         Size = Get(update, "size") is double size ? (long)size : 0,
                         Downloads = downloads,
+                        Signature = Get(update, "signature") as string,
                         Signatures = signatures,
                     };
                 }

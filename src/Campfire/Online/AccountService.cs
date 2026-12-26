@@ -55,11 +55,11 @@ namespace Campfire.Online
 
     internal sealed class AccountService
     {
-        private static readonly HttpClient Client = new HttpClient(new HttpClientHandler
+        private static readonly HttpClient Client = new HttpClient(new Relay.Handler(new HttpClientHandler
         {
             AllowAutoRedirect = false,
             UseCookies = false
-        }) { Timeout = TimeSpan.FromSeconds(20) };
+        })) { Timeout = TimeSpan.FromSeconds(20) };
 
         private static string FilePath => Path.Combine(AppSettings.DataDirectory, "account.bin");
         private static byte[] Scope => Encoding.UTF8.GetBytes(OnlineService.BaseUrl);
@@ -179,6 +179,11 @@ namespace Campfire.Online
         public async Task<string> RequestAsync(string action, Dictionary<string, object> fields = null)
         {
             RegionChanged = false;
+            if (action == "captcha" && !string.IsNullOrEmpty(OnlineService.SiteKey))
+            {
+                SiteKey = OnlineService.SiteKey;
+                return null;
+            }
             if (!OnlineService.IsAvailable) return "unavailable";
             try
             {

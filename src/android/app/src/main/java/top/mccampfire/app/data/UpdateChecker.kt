@@ -2,14 +2,16 @@ package top.mccampfire.app.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import top.mccampfire.app.BuildConfig
-import java.net.HttpURLConnection
-import java.net.URL
+import okhttp3.Request
+import top.mccampfire.core.ServiceHttp
 
 /** Available application update. */
 data class AvailableUpdate(
@@ -44,27 +46,38 @@ object CampfireService {
     /** Address of the source code repository. */
     const val RepositoryUrl = "https://github.com/Nagikun0/Campfire"
 
+    @Volatile var siteKey: String? = null
+        private set
+    private val manifestLock = Mutex()
+    private var recentManifest: String? = null
+    private var fetchedAt = 0L
     private const val TimeoutMillis = 8_000
 
     /** Downloads the Android manifest of the service; null when it cannot be reached. */
     suspend fun fetchManifest(baseUrl: String): String? = withContext(Dispatchers.IO) {
+        manifestLock.withLock {
+            if (baseUrl == this@CampfireService.baseUrl && recentManifest != null && System.nanoTime() - fetchedAt < 30_000_000_000L)
+                return@withLock recentManifest
+            downloadManifest(baseUrl)
+        }
+    }
+
+    private fun downloadManifest(baseUrl: String): String? =
         runCatching {
-            val connection = URL("$baseUrl/v1/manifest?platform=android").openConnection() as HttpURLConnection
-            connection.connectTimeout = TimeoutMillis
-            connection.readTimeout = TimeoutMillis
-            connection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("User-Agent", userAgent)
-            try {
-                if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                    null
-                } else {
-                    connection.inputStream.bufferedReader().use { it.readText() }
+            val request = Request.Builder().url("$baseUrl/v1/manifest?platform=android")
+                .header("Accept", "application/json").header("User-Agent", userAgent).build()
+            ServiceHttp.execute(request, TimeoutMillis).use {
+                if (it.code != 200) return@use null
+                val body = it.body.string()
+                if (baseUrl == this.baseUrl) {
+                    val value = Json.parseToJsonElement(body).jsonObject["siteKey"] as? JsonPrimitive
+                    recentManifest = body
+                    fetchedAt = System.nanoTime()
+                    siteKey = value?.takeIf { field -> field.isString }?.content?.takeIf { key -> key.matches(Regex("[a-zA-Z0-9_-]+")) }
                 }
-            } finally {
-                connection.disconnect()
+                body
             }
         }.getOrNull()
-    }
 }
 
 /** Reads the Android release from the manifest of the Campfire service. */

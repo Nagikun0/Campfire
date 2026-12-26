@@ -41,6 +41,7 @@ The following principles are enforced in code and held as lasting design constra
 | Voice chat | Modrinth and the other players in the room | When the host turns on voice chat, or a player installs the voice chat mod | Off by default; the host can turn it off on the room page at any time |
 | Mod updates | Modrinth | When **Check for updates** or **Update** is clicked on the Mod Check page | Not contacted unless used |
 | Name mappings for the in-game component | Mojang's official services and a mirror in China | When the host runs a release that needs them | Not downloaded unless multiplayer is used |
+| Network route | Campfire acceleration server | When reaching the service from mainland China | Choose under Network route in Settings |
 | Opening web pages | The system browser | Only when a link or button is clicked | — |
 
 Campfire makes no network connections beyond those listed above.
@@ -49,9 +50,13 @@ Campfire makes no network connections beyond those listed above.
 
 Official builds connect to `https://api.mccampfire.top`, which is provided and protected by Cloudflare. Every request is encrypted over HTTPS and identifies itself as `Campfire/<version>`.
 
+### Network route
+
+On networks in mainland China, Campfire by default prefers to reach its service through an acceleration server; other regions connect directly. That server can see your IP address but cannot read encrypted account or chat content. Some public information is cached and served by it. You can choose manually under Network route in Settings.
+
 ### Updates and notices
 
-- **Sent**: nothing, and no device identifier; every user receives the same response.
+- **Sent**: only whether the platform is Windows or Android; no account or device identifier.
 - **Received**: the latest version, release notes, download and signature addresses, notice texts and the check interval.
 - **Constraints**:
   - Notices can present text only. A notice button can open only an `https://` web page, only when clicked, and can never start a program.

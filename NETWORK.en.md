@@ -6,6 +6,10 @@
 
 This document sets out every network connection Campfire makes: the party it reaches, when, what is transferred, whether it can be turned off, and why none of it can compromise your computer or your account. Each statement can be verified against the source code; see [Check it yourself](#check-it-yourself).
 
+## Network route
+
+On networks in mainland China, Campfire by default prefers to reach its service through an acceleration server; other regions connect directly. That server can see your IP address but cannot read encrypted account or chat content. Some public information is cached and served by it. You can choose manually under Network route in Settings.
+
 ## Design principles
 
 The following principles are enforced in code and held as lasting design constraints:
@@ -55,8 +59,8 @@ Official builds connect to `https://api.mccampfire.top`, which is provided and p
 
 ### Updates and notices
 
-- **Sent**: nothing, and no device identifier; every user receives the same response.
-- **Received**: the latest version, release notes, download and signature addresses, notice texts and the check interval.
+- **Sent**: only whether the platform is Windows or Android; no account or device identifier.
+- **Received**: the latest version, release notes, download and signature information, notice texts and the check interval.
 - **Constraints**:
   - Notices can present text only. A notice button can open only an `https://` web page, only when clicked, and can never start a program.
   - The check interval is bounded between 1 hour and 7 days.

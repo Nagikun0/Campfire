@@ -26,6 +26,10 @@ namespace Campfire.Pages
         private const string StarShape = "M8,2.57 L9.71,6.15 L13.64,6.67 L10.76,9.39 L11.49,13.3 L8,11.4 L4.51,13.3 L5.24,9.39 L2.36,6.67 L6.29,6.15 Z";
         private const string BubbleShape = "M2.5,3.5 L13.5,3.5 L13.5,10.5 L7,10.5 L4.5,13 L4.5,10.5 L2.5,10.5 Z";
         private static readonly TimeSpan FeedAge = TimeSpan.FromMinutes(1);
+        /// <summary>Number of opened posts kept in memory, and of comments kept with each.</summary>
+        private const int KeptPosts = 20, KeptComments = 30;
+        /// <summary>Length of the text of a post in the list.</summary>
+        private const int ExcerptLength = 120;
 
         private static readonly (string Board, string Shape)[] Entries =
         {
@@ -62,6 +66,12 @@ namespace Campfire.Pages
         private DateTime _feedTime;
         private long _postId;
         private ForumPost _post;
+        /// <summary>The post from the list, shown while the whole one loads.</summary>
+        private ForumPost _preview;
+        /// <summary>Whether the open post waits for the connection to load again.</summary>
+        private bool _retryPost;
+        /// <summary>The posts opened last, the newest first.</summary>
+        private readonly List<(ForumPost Post, List<ForumComment> Comments, long Next)> _opened = new List<(ForumPost, List<ForumComment>, long)>();
         private long _commentsNext;
         private ForumComment _reply;
         private (string Content, string Key) _sending;
@@ -239,6 +249,14 @@ namespace Campfire.Pages
             _showGroup?.Invoke();
             if (away)
                 return;
+            if (_retryPost && state == FriendsState.Online && _pane == PanPost && IsVisible)
+            {
+                _retryPost = false;
+                ShowNote(null, false);
+                if (_post == null)
+                    PanPostBusy.Visibility = Visibility.Visible;
+                _ = OpenPostAsync(_postId);
+            }
             bool staff = FriendService.IsForumStaff;
             if (state == FriendsState.Online || staff)
                 Motion.Unfold(_boards[Staff], staff);
@@ -264,6 +282,9 @@ namespace Campfire.Pages
             _feedTime = default;
             _postId = 0;
             _post = null;
+            _preview = null;
+            _retryPost = false;
+            _opened.Clear();
             _comments.Clear();
             _replies.Clear();
             ShowPost();
@@ -323,6 +344,10 @@ namespace Campfire.Pages
                     ShowPosts();
                 }
             }
+            if (changed)
+                ForgetPost(_postId);
+            else
+                Remember();
             _postId = 0;
             _post = null;
             if (changed)
@@ -571,6 +596,7 @@ namespace Campfire.Pages
                 _feedTime = default;
                 _feedBusy = false;
             }
+            Remember();
             _postId = 0;
             _post = null;
             ShowPane(ListPane);
@@ -848,14 +874,52 @@ namespace Campfire.Pages
 
         // ======================== One post ========================
 
+        /// <summary>Keeps the open post with its first floors for the next time it is opened.</summary>
+        private void Remember()
+        {
+            if (_post == null)
+                return;
+            var comments = _comments.Take(KeptComments).ToList();
+            long next = _comments.Count > KeptComments ? comments[comments.Count - 1].Id : _commentsNext;
+            ForgetPost(_post.Id);
+            _opened.Insert(0, (_post, comments, next));
+            if (_opened.Count > KeptPosts)
+                _opened.RemoveAt(KeptPosts);
+        }
+
+        private void ForgetPost(long post) => _opened.RemoveAll(entry => entry.Post.Id == post);
+
+        /// <summary>Whether two versions of a post or comment look the same.</summary>
+        private static bool Same(ForumItem a, ForumItem b) =>
+            a.Id == b.Id && a.Body == b.Body && a.Likes == b.Likes && a.Liked == b.Liked && a.Held == b.Held && a.Removed == b.Removed
+            && a.Author?.Id == b.Author?.Id && a.Author?.Nickname == b.Author?.Nickname && a.Author?.AvatarTag == b.Author?.AvatarTag
+            && a.Author?.Role == b.Author?.Role;
+
+        private bool Shows(ForumPost post, List<ForumComment> comments, long next) =>
+            _post != null && _commentsNext == next && Same(_post, post) && _post.Title == post.Title && _post.Style == post.Style
+            && _post.Board == post.Board && _post.Comments == post.Comments && _post.Saved == post.Saved && _post.Pinned == post.Pinned
+            && _post.Locked == post.Locked && _post.Group?.Id == post.Group?.Id && _post.Group?.Name == post.Group?.Name
+            && _post.Group?.Size == post.Group?.Size && _comments.Count == comments.Count
+            && _comments.Zip(comments, (a, b) => Same(a, b) && a.Replies == b.Replies && a.Gone == b.Gone).All(same => same);
+
         private async Task OpenPostAsync(long id)
         {
-            if (id != _postId)
+            bool again = id == _postId;
+            _retryPost = false;
+            if (!again)
             {
+                Remember();
                 _postId = id;
-                _post = null;
+                var kept = _opened.FirstOrDefault(entry => entry.Post.Id == id);
+                _post = kept.Post;
+                _preview = _post == null ? _posts.FirstOrDefault(p => p.Id == id) : null;
                 _comments.Clear();
                 _replies.Clear();
+                if (_post != null)
+                {
+                    _comments.AddRange(kept.Comments);
+                    _commentsNext = kept.Next;
+                }
                 TxtComment.Text = "";
                 SetReply(null);
                 ShowNote(null, false);
@@ -869,15 +933,24 @@ namespace Campfire.Pages
                 return;
             if (error != null)
             {
+                _retryPost = error == "network";
+                if (error == "post_gone")
+                {
+                    _feedTime = default;
+                    ForgetPost(id);
+                    _post = _preview = null;
+                    ShowPost();
+                }
                 PageMotion.Vanish(PanPostBusy);
                 ShowNote(Problem(error), true);
-                if (error == "post_gone")
-                    _feedTime = default;
                 return;
             }
+            if (again)
+                _replies.Clear();
+            else if (Shows(post, comments, next))
+                return;
             _post = post;
             _comments.Clear();
-            _replies.Clear();
             _comments.AddRange(comments);
             _commentsNext = next;
             ShowPost();
@@ -890,34 +963,44 @@ namespace Campfire.Pages
             _floors.Clear();
             _commentRows.Clear();
             bool loaded = _post != null;
-            if (loaded)
-                PageMotion.Vanish(PanPostBusy);
-            else
+            var shown = _post ?? _preview;
+            if (!loaded)
                 PanPostBusy.Visibility = Visibility.Visible;
-            Motion.Show(PanPostContent, loaded);
+            else if (_preview != null)
+            {
+                _preview = null;
+                PanPostBusy.Visibility = Visibility.Collapsed;
+            }
+            else
+                PageMotion.Vanish(PanPostBusy);
+            Motion.Show(PanPostContent, shown != null);
+            Motion.Show(PanPostRest, loaded);
             Motion.PopIn(BtnPostMore, loaded && MenuFor(_post).Count > 0);
             Motion.Show(PanComposer, loaded && CanComment);
-            Motion.ChangeText(LabPostBoard, loaded ? BoardName(_post.Board) : Label("Post"));
-            if (!loaded)
+            Motion.ChangeText(LabPostBoard, shown != null ? BoardName(shown.Board) : Label("Post"));
+            if (shown == null)
                 return;
 
             var author = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            var name = new StackPanel { Orientation = Orientation.Horizontal, Children = { Line(NameOf(_post.Author), 14, "Brush1") } };
-            var role = RoleTag(_post.Author);
+            var name = new StackPanel { Orientation = Orientation.Horizontal, Children = { Line(NameOf(shown.Author), 14, "Brush1") } };
+            var role = RoleTag(shown.Author);
             if (role != null)
                 name.Children.Add(role);
             author.Children.Add(name);
-            var time = Line(_post.Time.ToString("yyyy-MM-dd HH:mm"), 12, "BrushGray4");
+            var time = Line(shown.Time.ToString("yyyy-MM-dd HH:mm"), 12, "BrushGray4");
             time.Margin = new Thickness(0, 2, 0, 0);
             author.Children.Add(time);
             var header = new DockPanel();
-            header.Children.Add(Picture(_post.Author, 40, _postAvatars));
+            header.Children.Add(Picture(shown.Author, 40, _postAvatars));
             header.Children.Add(author);
             PostHeader.Content = header;
-            TxtPostTitle.Text = _post.Title;
-            RichPost.Parse(_post.Body, _post.Style).Show(TxtPostBody.Document, true);
-            LabPostState.Text = PostState ?? "";
-            LabPostState.Visibility = ShownWhen(PostState != null);
+            TxtPostTitle.Text = shown.Title;
+            string body = loaded || shown.Body.Length < ExcerptLength ? shown.Body : shown.Body + "…";
+            RichPost.Parse(body, shown.Style).Show(TxtPostBody.Document, true);
+            LabPostState.Text = loaded ? PostState ?? "" : "";
+            LabPostState.Visibility = ShownWhen(loaded && PostState != null);
+            if (!loaded)
+                return;
             ShowPostGroup();
             PostLike.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { LikeButton(_post), SaveButton(_post) } };
             ShowComments(false);
@@ -1466,7 +1549,10 @@ namespace Campfire.Pages
                 return;
             string error = await FriendService.ActAsync("block", item.Author.Id);
             if (error == null)
+            {
                 _feedTime = default;
+                _opened.Clear();
+            }
             if (id != _postId || _post == null)
                 return;
             if (error != null)

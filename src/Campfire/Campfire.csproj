@@ -21,7 +21,7 @@
     <Company>Nagi</Company>
     <Authors>Nagi</Authors>
     <Description>An advanced Minecraft toolbox.</Description>
-    <Version>1.1.36</Version>
+    <Version>1.1.37</Version>
     <Copyright>Copyright © 2026 Nagi</Copyright>
     <RepositoryUrl>https://github.com/Nagikun0/Campfire</RepositoryUrl>
   </PropertyGroup>
@@ -66,6 +66,7 @@
     without it Campfire never contacts the service.
   -->
   <ItemGroup Condition="'$(ServiceUrl)' != ''">
+    <AssemblyMetadata Include="DataPublicKey" Value="$(DataPublicKey)" Condition="'$(DataPublicKey)' != ''" />
     <AssemblyMetadata Include="ServiceUrl" Value="$(ServiceUrl)" />
   </ItemGroup>
 

@@ -124,34 +124,36 @@
                             <TextBlock x:Name="LabPostNote" Margin="18,6,18,6" FontSize="12" TextWrapping="Wrap" />
                         </Border>
                         <ScrollViewer x:Name="ScrollPost" VerticalScrollBarVisibility="Auto" Focusable="False">
-                            <Grid>
-                                <StackPanel x:Name="PanPostBusy" Margin="0,40,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Orientation="Horizontal">
-                                    <Control Margin="0,0,6,0" VerticalAlignment="Center" Style="{StaticResource PclSpinner}" />
-                                    <TextBlock VerticalAlignment="Center" Style="{StaticResource Quiet}" Text="{loc:Text Forum.Loading}" />
-                                </StackPanel>
+                            <StackPanel>
                                 <StackPanel x:Name="PanPostContent" Margin="18,16,14,14">
                                     <ContentControl x:Name="PostHeader" Focusable="False" />
                                     <TextBox x:Name="TxtPostTitle" Margin="0,14,0,0" FontSize="17" FontWeight="Bold" />
                                     <TextBlock x:Name="LabPostState" Margin="0,8,0,0" Style="{StaticResource Quiet}" Foreground="{DynamicResource Brush3}" />
                                     <RichTextBox x:Name="TxtPostBody" Margin="-3,10,0,0" FontSize="14" />
-                                    <ContentControl x:Name="PostGroup" Margin="0,14,4,0" HorizontalContentAlignment="Stretch" Focusable="False" />
-                                    <ContentControl x:Name="PostLike" Margin="-8,12,0,0" HorizontalAlignment="Left" Focusable="False" />
-                                    <Border Margin="0,10,4,0" Height="1" Background="{DynamicResource Brush6}" />
-                                    <TextBlock x:Name="LabComments" Style="{StaticResource Section}" Margin="0,14,0,4" />
-                                    <controls:Fold x:Name="FoldNoComments">
-                                        <TextBlock x:Name="LabNoComments" Margin="0,8,0,0" Style="{StaticResource Quiet}" Text="{loc:Text Forum.NoComments}" />
-                                    </controls:Fold>
-                                    <StackPanel x:Name="ListComments" />
-                                    <controls:Fold x:Name="FoldMoreComments">
-                                        <Grid Margin="0,12,0,0" HorizontalAlignment="Center">
-                                            <Button x:Name="BtnMoreComments" Style="{StaticResource PclTextButton}" Content="{loc:Text Forum.MoreComments}"
-                                                    Click="BtnMoreComments_Click" />
-                                            <Control x:Name="SpinMoreComments" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"
-                                                     Visibility="Collapsed" Style="{StaticResource PclSpinner}" />
-                                        </Grid>
-                                    </controls:Fold>
+                                    <StackPanel x:Name="PanPostRest">
+                                        <ContentControl x:Name="PostGroup" Margin="0,14,4,0" HorizontalContentAlignment="Stretch" Focusable="False" />
+                                        <ContentControl x:Name="PostLike" Margin="-8,12,0,0" HorizontalAlignment="Left" Focusable="False" />
+                                        <Border Margin="0,10,4,0" Height="1" Background="{DynamicResource Brush6}" />
+                                        <TextBlock x:Name="LabComments" Style="{StaticResource Section}" Margin="0,14,0,4" />
+                                        <controls:Fold x:Name="FoldNoComments">
+                                            <TextBlock x:Name="LabNoComments" Margin="0,8,0,0" Style="{StaticResource Quiet}" Text="{loc:Text Forum.NoComments}" />
+                                        </controls:Fold>
+                                        <StackPanel x:Name="ListComments" />
+                                        <controls:Fold x:Name="FoldMoreComments">
+                                            <Grid Margin="0,12,0,0" HorizontalAlignment="Center">
+                                                <Button x:Name="BtnMoreComments" Style="{StaticResource PclTextButton}" Content="{loc:Text Forum.MoreComments}"
+                                                        Click="BtnMoreComments_Click" />
+                                                <Control x:Name="SpinMoreComments" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"
+                                                         Visibility="Collapsed" Style="{StaticResource PclSpinner}" />
+                                            </Grid>
+                                        </controls:Fold>
+                                    </StackPanel>
                                 </StackPanel>
-                            </Grid>
+                                <StackPanel x:Name="PanPostBusy" Margin="0,40,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Orientation="Horizontal">
+                                    <Control Margin="0,0,6,0" VerticalAlignment="Center" Style="{StaticResource PclSpinner}" />
+                                    <TextBlock VerticalAlignment="Center" Style="{StaticResource Quiet}" Text="{loc:Text Forum.Loading}" />
+                                </StackPanel>
+                            </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
 

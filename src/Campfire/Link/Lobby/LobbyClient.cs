@@ -244,6 +244,7 @@ namespace Campfire.Link.Lobby
             if (listing.Icon != null)
                 body["icon"] = Convert.ToBase64String(listing.Icon);
             var json = await SendAsync(HttpMethod.Post, "/v1/lobby/rooms", body, null, cancellation).ConfigureAwait(false);
+            PublicData.Save("lobby", "direct", DateTime.UtcNow.AddSeconds(30));
             string id = Str(json, "id");
             string token = Str(json, "token");
             if (id.Length == 0 || token.Length == 0)
@@ -270,6 +271,7 @@ namespace Campfire.Link.Lobby
         public static async Task CloseAsync(LobbyTicket ticket, CancellationToken cancellation = default)
         {
             await SendAsync(HttpMethod.Delete, "/v1/lobby/rooms/" + ticket.Id, null, ticket.Token, cancellation).ConfigureAwait(false);
+            PublicData.Save("lobby", "direct", DateTime.UtcNow.AddSeconds(30));
         }
 
         /// <summary>The invite code of a listed room; <paramref name="password"/> is needed when the room is locked.</summary>
@@ -282,35 +284,28 @@ namespace Campfire.Link.Lobby
             return RoomCode.Find(Str(json, "code")) ?? throw new LobbyException(LobbyError.Unexpected, "The service sent no invite code.");
         }
 
-        private static readonly HashSet<string> AllowedNames = new HashSet<string>(StringComparer.Ordinal);
-
-        /// <summary>
-        /// Asks the service whether a player name passes its word filter. When the service cannot be reached, or
-        /// this build has none, the name is let through; the answer for a name is remembered until Campfire closes.
-        /// </summary>
+        /// <summary>缓存通过检查的玩家名七天。</summary>
         public static async Task<bool> IsNameAllowedAsync(string name, CancellationToken cancellation = default)
         {
             if (!IsAvailable || string.IsNullOrEmpty(name))
                 return true;
-            lock (AllowedNames)
-            {
-                if (AllowedNames.Contains(name))
-                    return true;
-            }
+            string key = "name:" + name;
+            if (PublicData.Read(key, out _) == "ok") return true;
 
             try
             {
                 var json = await SendAsync(HttpMethod.Post, "/v1/lobby/check",
                     new Dictionary<string, object> { ["text"] = name }, null, cancellation).ConfigureAwait(false);
-                if (Value(json, "ok") is bool ok && !ok)
-                    return false;
+                if (Value(json, "ok") is bool ok)
+                {
+                    if (!ok) return false;
+                    PublicData.Save(key, "ok", DateTime.UtcNow.AddDays(7));
+                }
             }
             catch (LobbyException)
             {
                 return true;
             }
-            lock (AllowedNames)
-                AllowedNames.Add(name);
             return true;
         }
 

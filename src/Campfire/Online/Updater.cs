@@ -107,10 +107,13 @@ namespace Campfire.Online
                 {
                     try
                     {
-                        string signature = await ReadTextAsync(update.Signatures[i], cancellation).ConfigureAwait(false);
                         byte[] data = await ReadBytesAsync(update.Downloads[i], cancellation).ConfigureAwait(false);
-                        if (!Verify(data, signature, update.Version))
-                            continue;
+                        string signature = update.Signature;
+                        if (string.IsNullOrEmpty(signature) || !Verify(data, signature, update.Version))
+                        {
+                            signature = await ReadTextAsync(update.Signatures[i], cancellation).ConfigureAwait(false);
+                            if (!Verify(data, signature, update.Version)) continue;
+                        }
                         Directory.CreateDirectory(StagingDirectory);
                         File.WriteAllBytes(target, data);
                         File.WriteAllText(target + ".sig", signature);

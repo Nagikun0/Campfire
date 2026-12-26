@@ -101,6 +101,7 @@ jobs:
         env:
           # Repository variable with the update service address. Only release builds get it.
           SERVICE_URL: ${{ vars.SERVICE_URL }}
+          DATA_PUBLIC_KEY: ${{ vars.DATA_PUBLIC_KEY }}
         run: |
           $properties = @()
           if ($env:RELEASE -eq 'true') {
@@ -110,6 +111,12 @@ jobs:
             }
             $properties += "-p:Version=$($env:VERSION.TrimStart('v'))"
             $properties += "-p:ServiceUrl=$env:SERVICE_URL"
+            if ($env:DATA_PUBLIC_KEY) {
+              if ($env:DATA_PUBLIC_KEY -cnotmatch '^B[A-P][A-Za-z0-9+/]{85}=$') {
+                throw "DATA_PUBLIC_KEY 格式错误，请使用公开数据验签公钥"
+              }
+              $properties += "-p:DataPublicKey=$env:DATA_PUBLIC_KEY"
+            }
           }
           dotnet build src/Campfire/Campfire.csproj -c Release @properties
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -302,12 +309,21 @@ jobs:
         env:
           # Repository variable with the Campfire service address.
           SERVICE_URL: ${{ vars.SERVICE_URL }}
+          DATA_PUBLIC_KEY: ${{ vars.DATA_PUBLIC_KEY }}
         run: |
           if [ -z "$SERVICE_URL" ]; then
             echo "::error::发布包所需的服务地址尚未配置"
             exit 1
           fi
-          bash ./gradlew :app:assembleRelease "-Pcampfire.serviceUrl=$SERVICE_URL"
+          properties=("-Pcampfire.serviceUrl=$SERVICE_URL")
+          if [[ -n "$DATA_PUBLIC_KEY" ]]; then
+            if [[ ! "$DATA_PUBLIC_KEY" =~ ^B[A-P][A-Za-z0-9+/]{85}=$ ]]; then
+              echo "::error::DATA_PUBLIC_KEY 格式错误，请使用公开数据验签公钥"
+              exit 1
+            fi
+            properties+=("-Pcampfire.dataPublicKey=$DATA_PUBLIC_KEY")
+          fi
+          bash ./gradlew :app:assembleRelease "${properties[@]}"
 
       # Signs the release package with the keystore stored as a base64 secret.
       - name: Sign release

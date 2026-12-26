@@ -1222,6 +1222,14 @@ namespace Campfire.Localization
 
             // Updates, notices and statistics
             "Prefs.UpdateHeader", "Updates",
+            "Prefs.Route", "Network route",
+            "Prefs.RouteManual", "Choose region manually",
+            "Prefs.RouteAutoNote", "Automatic mode prefers the China route in mainland China and connects directly elsewhere.",
+            "Prefs.RouteRegion", "Region",
+            "Prefs.RouteMainland", "Mainland China",
+            "Prefs.RouteOther", "Other regions",
+            "Prefs.RouteChinaNote", "Use the China route. Fall back to a direct connection if unavailable.",
+            "Prefs.RouteDirectNote", "Connect directly without using a relay.",
             "Prefs.AutoCheck", "Check for updates and notices at startup",
             "Prefs.AutoCheckNote", "Asks before updating, then downloads and restarts automatically. An update is installed only once its digital signature has been verified.",
             "Prefs.CheckNow", "Check now",
@@ -1266,6 +1274,8 @@ namespace Campfire.Localization
                 "Campfire account security\nFor account security, registration, sign-in and recovery log your IP, region, device model, random installation ID, OS and app version. Encrypted IPs are kept for 30 days by default and up to 90 days. Administrator access to full addresses is logged. Security events are kept for 90 days. Signed-in lobby listings are linked to your account. Account protection and lobby publishing share an installation ID separate from analytics.\n\n" +
                 "Updates and notices\n" +
                 "At startup Campfire fetches the latest version, notices and remote settings. This request carries no device identifier; every user receives the same content. You can turn it off in Settings › General.\n\n" +
+                "Network route\n" +
+                "On networks in mainland China, Campfire by default prefers to reach its service through an acceleration server. That server can see your IP address but cannot read encrypted account or chat content. You can choose in Settings › General › Network route.\n\n" +
                 "Usage statistics\n" +
                 "Sent only while “Send anonymous usage statistics” is on, at most once a day per computer. The option is on by default when you first accept the agreement, and you can clear it before accepting. The content:\n" +
                 "• A statistics ID created at random with the first report. It is unrelated to the device ID used for multiplayer and can be reset at any time\n" +

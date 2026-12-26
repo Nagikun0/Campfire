@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -106,6 +107,7 @@ import com.zeroui.kit.glass.panelSource
 import com.zeroui.kit.glass.rememberPanelBackdrop
 import com.zeroui.kit.motion.LocalReducedMotion
 import com.zeroui.kit.motion.Reveal
+import com.zeroui.kit.motion.delayedFadeIn
 import com.zeroui.kit.motion.rememberLastNonNull
 import com.zeroui.kit.theme.ZeroTheme
 import kotlinx.coroutines.delay
@@ -169,6 +171,7 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
     val opened by forum.thread.collectAsStateWithLifecycle()
     val thread = opened?.takeIf { it.id == id } ?: ForumThread(id, loading = true)
     val post = thread.post
+    val card = post ?: thread.preview
     val online = ui.stage == FriendsStage.Online
     var text by rememberSaveable(id) { mutableStateOf("") }
     var reply by remember(id) { mutableStateOf<ForumComment?>(null) }
@@ -221,7 +224,7 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
     val plain = isPlainStyle()
     val base = if (plain) glassColors().plain else ZeroTheme.colors.page
     PageFrame(
-        title = stringResource(post?.let { boardName(it.board) } ?: R.string.forum_post),
+        title = stringResource(card?.let { boardName(it.board) } ?: R.string.forum_post),
         list = listState,
         plain = plain,
         onBack = onBack,
@@ -242,8 +245,8 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
                     bottom = if (canComment) with(LocalDensity.current) { barHeight.toDp() } else padding.calculateBottomPadding() + 12.dp,
                 )
                 LazyColumn(modifier = Modifier.fillMaxSize().foldingTitle(listState), state = listState, contentPadding = readablePadding(inner, maxWidth)) {
-                    if (post != null) {
-                        if (!post.isPublic || post.locked) {
+                    if (card != null) {
+                        if (post != null && (!post.isPublic || post.locked)) {
                             item(key = "state") {
                                 val own = post.author?.id == ui.myId
                                 AccentBanner(
@@ -260,22 +263,22 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
                             }
                         }
                         item(key = "post") {
-                            PostBody(post, plain, movingRow(sliding).arriving(arrivals, "post"), onLike = { run { forum.like(post) } }, onSave = { run { forum.save(post) } }) {
-                                val joined = post.group?.let { ui.group(it.id) }
+                            PostBody(card, plain, movingRow(sliding).arriving(arrivals, "post"), onLike = { run { forum.like(card) } }, onSave = { run { forum.save(card) } }, loaded = post != null) {
+                                val joined = card.group?.let { ui.group(it.id) }
                                 GroupAction(
                                     step = when {
                                         joined != null -> GroupStep.Open
-                                        post.group?.id in ui.applied -> GroupStep.Applied
-                                        post.group?.approval == true -> GroupStep.Apply
+                                        card.group?.id in ui.applied -> GroupStep.Applied
+                                        card.group?.approval == true -> GroupStep.Apply
                                         else -> GroupStep.Join
                                     },
                                     busy = joining,
-                                    enabled = online && (joined != null || post.isPublic),
+                                    enabled = online && (joined != null || card.isPublic),
                                     onJoin = {
                                         joining = true
                                         error = null
                                         scope.launch {
-                                            error = forum.join(post)
+                                            error = forum.join(card)
                                             joining = false
                                         }
                                     },
@@ -283,6 +286,8 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
                                 )
                             }
                         }
+                    }
+                    if (post != null) {
                         item(key = "comments") {
                             val heading = stringResource(R.string.forum_comments, post.comments.toString())
                             val place = movingRow(sliding).arriving(arrivals, "comments")
@@ -335,7 +340,7 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
                             AccentBanner(stringResource(forumError(problem)), ForumBlock.fillMaxWidth(), danger = true)
                         }
                         problem != null -> item(key = "error") {
-                            Problem(problem, alone = post == null) { if (post == null || thread.next == 0L) forum.open(id) else forum.loadMoreComments() }
+                            Problem(problem, alone = card == null, modifier = if (card == null) Modifier else Modifier.delayedFadeIn(0)) { if (post == null || thread.next == 0L) forum.open(id) else forum.loadMoreComments() }
                         }
                         post == null -> item(key = "loading") { Busy() }
                         thread.loading && thread.next != 0L -> item(key = "more") { Busy() }
@@ -531,24 +536,36 @@ internal fun Block(plain: Boolean, modifier: Modifier, card: PaddingValues, flat
 
 /** The whole post. */
 @Composable
-private fun PostBody(post: ForumPost, plain: Boolean, modifier: Modifier, onLike: () -> Unit, onSave: () -> Unit, groupAction: @Composable () -> Unit) {
+private fun PostBody(
+    post: ForumPost,
+    plain: Boolean,
+    modifier: Modifier,
+    onLike: () -> Unit,
+    onSave: () -> Unit,
+    loaded: Boolean = true,
+    groupAction: @Composable () -> Unit,
+) {
     val ui by appContainer().friends.state.collectAsStateWithLifecycle()
+    val growing = if (LocalReducedMotion.current) Modifier else Modifier.animateContentSize()
     Block(plain, modifier, PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 6.dp), PaddingValues(start = PlainMargin, top = 10.dp, end = PlainMargin, bottom = 4.dp)) {
         AuthorLine(post, 40.dp) { StateBadge(post, Modifier.padding(start = 8.dp)) }
         Spacer(Modifier.height(14.dp))
         SelectionContainer {
-            Column {
+            Column(growing) {
                 Text(text = post.title, fontSize = if (plain) 22.sp else 19.sp, lineHeight = if (plain) 30.sp else 26.sp, fontWeight = FontWeight.SemiBold, color = ZeroTheme.colors.content)
                 Spacer(Modifier.height(8.dp))
                 RichBody(remember(post.body, post.style) { RichText.of(post.body, post.style) })
             }
         }
         post.group?.let { GroupCard(ui.group(it.id) ?: it, 40.dp, Modifier.padding(top = 14.dp), groupAction) }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f))
-            SaveButton(post, onSave)
-            LikeButton(post, onLike)
+        Reveal(loaded) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                SaveButton(post, onSave)
+                LikeButton(post, onLike)
+            }
         }
+        if (!loaded) Spacer(Modifier.height(10.dp))
     }
 }
 

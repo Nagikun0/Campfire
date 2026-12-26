@@ -166,6 +166,8 @@ data class ForumThread(
     val next: Long = 0,
     val loading: Boolean = false,
     val error: String? = null,
+    /** The post as the list shows it, while [post] is not loaded yet. */
+    val preview: ForumPost? = null,
 ) {
     /** Adds floors, replacing those already loaded. */
     fun with(page: List<ForumComment>): ForumThread = copy(floors = floors.merged(page))

@@ -1170,4 +1170,12 @@
     <string name="forum_error_pin_full">最多同时置顶 5 个帖子</string>
     <string name="forum_error_locked">该帖子的评论已锁定</string>
     <string name="forum_error_ban_exists">该用户已被禁止发布</string>
+    <string name="route_title">网络线路</string>
+    <string name="route_manual">手动选择地区</string>
+    <string name="route_auto_note">自动模式下，中国大陆优先使用中国线路，其他地区直连。</string>
+    <string name="route_region">网络地区</string>
+    <string name="route_mainland">中国大陆</string>
+    <string name="route_other">其他地区</string>
+    <string name="route_china_note">使用中国线路，不可用时自动直连。</string>
+    <string name="route_direct_note">直接连接服务，不经过转发服务器。</string>
 </resources>

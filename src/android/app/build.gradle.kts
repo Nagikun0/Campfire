@@ -20,13 +20,16 @@ android {
         applicationId = "top.mccampfire.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.1.4"
 
         val localText = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull.orEmpty()
         val localProps = Properties().apply { load(localText.reader()) }
         val serviceUrl = (providers.gradleProperty("campfire.serviceUrl").orNull ?: localProps.getProperty("campfire.serviceUrl")).orEmpty().trim()
         require(!serviceUrl.contains('"') && !serviceUrl.contains('\\')) { "campfire.serviceUrl must be a plain URL" }
+        val dataKey = (providers.gradleProperty("campfire.dataPublicKey").orNull ?: localProps.getProperty("campfire.dataPublicKey")).orEmpty().trim()
+        require(dataKey.matches(Regex("[A-Za-z0-9+/=]*")))
+        buildConfigField("String", "DATA_PUBLIC_KEY", "\"$dataKey\"")
         buildConfigField("String", "SERVICE_URL", "\"$serviceUrl\"")
     }
     buildTypes {

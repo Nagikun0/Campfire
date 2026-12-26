@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import top.mccampfire.app.data.CampfireService
 import top.mccampfire.app.data.Telemetry
+import top.mccampfire.core.ServiceHttp
 import top.mccampfire.core.link.RoomCode
 import top.mccampfire.core.lobby.LobbyClient
 import top.mccampfire.core.lobby.LobbyError
@@ -42,7 +43,8 @@ class LobbyRepository(private val telemetry: Telemetry? = null, baseUrl: String?
         mutex.withLock {
             val current = mutableState.value
             val wait = (current.list?.refreshSeconds ?: 0) * 1000L
-            if (!force && current.list != null && System.currentTimeMillis() - current.loadedAtMillis < wait) return
+            if (!force && current.list != null && current.loadedAtMillis >= ServiceHttp.lobbyChangedAt &&
+                System.currentTimeMillis() - current.loadedAtMillis < wait) return
             mutableState.update { it.copy(loading = true) }
             try {
                 val list = try {

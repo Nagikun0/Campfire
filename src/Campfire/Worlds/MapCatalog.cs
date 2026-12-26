@@ -138,7 +138,15 @@ namespace Campfire.Worlds
 
         public static async Task<IReadOnlyList<MapCategory>> CategoriesAsync(CancellationToken cancellation = default)
         {
-            var json = await GetAsync("/v1/maps/categories", cancellation).ConfigureAwait(false);
+            const string path = "/v1/maps/categories";
+            string stored = PublicData.Read(path, out _);
+            var json = stored == null ? null : Json.TryParse(stored) as Dictionary<string, object>;
+            if (json == null)
+            {
+                json = await GetAsync(path, cancellation).ConfigureAwait(false);
+                if (json != null && json.ContainsKey("categories"))
+                    PublicData.Save(path, Json.Serialize(json), DateTime.UtcNow.AddDays(1));
+            }
             return Items(json, "categories")
                 .Select(c => new MapCategory { Id = Int(c, "id"), Name = Str(c, "name"), Slug = Str(c, "slug") })
                 .Where(c => c.Id > 0 && c.Name.Length > 0)

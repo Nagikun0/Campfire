@@ -25,6 +25,9 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val posts = Shelf(ForumFeed.All)
     private val mutableThread = MutableStateFlow<ForumThread?>(null)
+
+    /** The posts opened before with their first comments, the one left last at the end. */
+    private val kept = LinkedHashMap<Long, ForumThread>()
     private val mutableCases = MutableStateFlow(ForumCases())
     private var casesTurn = 0
     private val mutableDraft = MutableStateFlow(ForumDraft())
@@ -72,6 +75,7 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
         posts.reset(ForumFeed.All)
         saved.reset(ForumFeed.Saved)
         mutableThread.value = null
+        kept.clear()
         casesTurn++
         mutableCases.value = ForumCases()
         mutableDraft.value = ForumDraft()
@@ -229,7 +233,10 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
     /** Loads a post with its first comments. */
     fun open(id: Long) {
         val turn = ++threadTurn
-        val known = mutableThread.value?.takeIf { it.id == id } ?: ForumThread(id)
+        mutableThread.value?.takeIf { it.id != id }?.let(::remember)
+        val current = mutableThread.value?.takeIf { it.id == id }
+        val earlier = if (current == null) kept[id] else null
+        val known = current ?: earlier ?: ForumThread(id, preview = listed(id))
         mutableThread.value = known.copy(loading = true, error = null)
         scope.launch {
             var fresh = ForumThread(id)
@@ -237,14 +244,38 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
                 fresh = ForumThread(id, post(it.getJSONObject("post")), it.rows("comments", ::comment), next = it.getLong("next"))
             }
             if (turn != threadTurn) return@launch
+            val shown = mutableThread.value?.takeIf { it.id == id } ?: known
             mutableThread.value = when (error) {
-                null -> fresh
+                null -> if (earlier != null) fresh.copy(replies = shown.replies) else fresh
                 "post_gone", "closed" -> ForumThread(id, error = error)
-                else -> known.copy(loading = false, error = error)
+                else -> shown.copy(loading = false, error = error)
             }
             fresh.post?.let { post -> changeLists { it.updated(post) } }
             if (error == "post_gone") dropPost(id)
         }
+    }
+
+    /** Keeps the loaded beginning of [thread] for the next time it is opened. */
+    private fun remember(thread: ForumThread) {
+        if (thread.post == null) return
+        val floors = thread.floors.take(KeptComments)
+        kept.remove(thread.id)
+        kept[thread.id] = thread.copy(
+            floors = floors,
+            replies = emptyMap(),
+            next = if (thread.floors.size > KeptComments) floors.last().id else thread.next,
+            loading = false,
+            error = null,
+        )
+        if (kept.size > KeptPosts) kept.remove(kept.keys.first())
+    }
+
+    /** The post with [id] as a list shows it, its text cut short. */
+    private fun listed(id: Long): ForumPost? {
+        val post = posts.feed.value.posts?.firstOrNull { it.id == id }
+            ?: saved.feed.value.posts?.firstOrNull { it.id == id }
+            ?: return null
+        return if (post.body.length < ExcerptLength) post else post.copy(body = "${post.body}…")
     }
 
     /** Loads the next floors of the opened post. */
@@ -301,7 +332,10 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
         mutableThread.value?.takeIf { it.id == id }?.post?.let { post -> changeLists { it.updated(post) } }
     }
 
-    private fun dropPost(id: Long) = changeLists { it.dropped(id) }
+    private fun dropPost(id: Long) {
+        kept.remove(id)
+        changeLists { it.dropped(id) }
+    }
 
     // ======================== Drafts ========================
 
@@ -487,6 +521,7 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
     suspend fun block(user: String): String? {
         friends.act("block", user)?.let { return it }
         changeLists { it.without(user) }
+        kept.clear()
         val open = mutableThread.value
         if (open != null && open.post?.author?.id != user) open(open.id)
         refresh()
@@ -629,6 +664,11 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
 
     private companion object {
         const val FeedMillis = 60_000L
+        const val KeptPosts = 20
+        const val KeptComments = 30
+
+        /** Length of the text of a post in a list. */
+        const val ExcerptLength = 120
 
         /** Longest time until a change of a draft is written to this device. */
         const val KeepMillis = 1_000L

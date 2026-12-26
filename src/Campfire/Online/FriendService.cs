@@ -281,6 +281,7 @@ namespace Campfire.Online
         private static readonly TimeSpan PingInterval = TimeSpan.FromSeconds(50);
         private static readonly TimeSpan PongTimeout = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(15);
+        private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan ActivityInterval = TimeSpan.FromMinutes(20);
         /// <summary>How long the service surely keeps messages.</summary>
         private static readonly TimeSpan ServiceKeeps = TimeSpan.FromDays(89);
@@ -490,7 +491,17 @@ namespace Campfire.Online
                 using (var connecting = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
                 {
                     connecting.CancelAfter(TimeSpan.FromSeconds(20));
-                    await socket.ConnectAsync(new Uri("ws" + OnlineService.BaseUrl.Substring(4) + "/v1/friends/connect"), connecting.Token);
+                    await Relay.WaitForSelectionAsync(connecting.Token);
+                    var route = Relay.Configure(socket);
+                    try
+                    {
+                        await socket.ConnectAsync(new Uri("ws" + OnlineService.BaseUrl.Substring(4) + "/v1/friends/connect"), connecting.Token);
+                    }
+                    catch (Exception ex)
+                    {
+                        if (!cancellation.IsCancellationRequested) await Relay.SocketFailedAsync(route, ex);
+                        throw;
+                    }
                 }
                 _socket = socket;
                 _heard = DateTime.UtcNow;
@@ -551,6 +562,24 @@ namespace Campfire.Online
             }
         }
 
+        /// <summary>Checks a connection that left a request unanswered, and drops it when nothing comes back.</summary>
+        private static async Task ProbeAsync(ClientWebSocket socket)
+        {
+            var asked = DateTime.UtcNow;
+            try
+            {
+                await SendAsync(socket, "ping");
+                await Task.Delay(ProbeTimeout);
+                if (_socket == socket && _heard < asked)
+                    socket.Abort();
+            }
+            catch (Exception ex) when (ex is OperationCanceledException || ex is WebSocketException || ex is ObjectDisposedException
+                                       || ex is InvalidOperationException || ex is IOException)
+            {
+                socket.Abort();
+            }
+        }
+
         private static async Task SendAsync(ClientWebSocket socket, string text)
         {
             await Sending.WaitAsync();
@@ -584,6 +613,8 @@ namespace Campfire.Online
             {
                 await SendAsync(socket, Json.Serialize(body));
                 bool answered = await Task.WhenAny(answer.Task, Task.Delay(ReplyTimeout)) == answer.Task;
+                if (!answered && _socket == socket)
+                    _ = ProbeAsync(socket);
                 return answered && _socket == socket ? answer.Task.Result : Problem("network");
             }
             catch (Exception ex) when (ex is WebSocketException || ex is OperationCanceledException || ex is ObjectDisposedException

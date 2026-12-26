@@ -17,14 +17,14 @@ import top.mccampfire.app.friends.ChatStore
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.net.URL
+import okhttp3.Request
+import top.mccampfire.core.ServiceHttp
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import javax.net.ssl.HttpsURLConnection
 
 /** [deletionAt] is when the account will be deleted, in seconds, or 0 without a request. */
 internal class AccountProfile(val id: String, val handle: String, val nickname: String, val avatar: String,
@@ -154,30 +154,20 @@ internal object AccountService {
         Telemetry.language(languageOf(context)).let { if (it == "zh-HK") "yue" else it }
 
     private fun post(context: Context, origin: String, action: String, fields: JSONObject, token: String?): JSONObject {
-        val connection = URL("$origin/v1/account/$action").openConnection() as HttpsURLConnection
-        try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 20_000
-            connection.requestMethod = "POST"
-            connection.doOutput = true
-            connection.setRequestProperty("X-Campfire-Platform", "android")
-            connection.setRequestProperty("X-Campfire-Install", LinkIdentity(context).lobbyId)
-            fields.put("lang", mailLanguage(context))
-            if (action in signInActions) {
-                fields.put("model", Build.MODEL.take(64)).put("os", "Android " + Build.VERSION.RELEASE)
-                    .put("app", BuildConfig.VERSION_NAME)
-            }
-            connection.setRequestProperty("Content-Type", "application/json")
-            if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
-            connection.outputStream.use { it.write(fields.toString().toByteArray()) }
-            val success = connection.responseCode in 200..299
-            val stream = if (success) connection.inputStream else connection.errorStream
-            val json = JSONObject(stream?.bufferedReader()?.use { it.readText() } ?: "{}")
-            if (!success && !json.has("error")) json.put("error", "unavailable")
-            return json
-        } finally {
-            connection.disconnect()
+        val request = Request.Builder().url("$origin/v1/account/$action")
+            .header("X-Campfire-Platform", "android")
+            .header("X-Campfire-Install", LinkIdentity(context).lobbyId)
+            .header("Content-Type", "application/json")
+        fields.put("lang", mailLanguage(context))
+        if (action in signInActions) {
+            fields.put("model", Build.MODEL.take(64)).put("os", "Android " + Build.VERSION.RELEASE)
+                .put("app", BuildConfig.VERSION_NAME)
+        }
+        if (token != null) request.header("Authorization", "Bearer $token")
+        return ServiceHttp.execute(request.post(ServiceHttp.body(fields.toString())).build()).use {
+            val json = JSONObject(it.body.string().ifBlank { "{}" })
+            if (!it.isSuccessful && !json.has("error")) json.put("error", "unavailable")
+            json
         }
     }
 
@@ -192,6 +182,7 @@ internal object AccountService {
         }
 
     private fun perform(context: Context, action: String, fields: JSONObject): AccountResult {
+        if (action == "captcha") CampfireService.siteKey?.let { return AccountResult(siteKey = it) }
         val origin = CampfireService.baseUrl?.takeIf { it.startsWith("https://") }
             ?: return AccountResult(error = "unavailable")
         val file = AtomicFile(sessionFile(context))

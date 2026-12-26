@@ -1170,4 +1170,12 @@
     <string name="forum_error_pin_full">最多同時置頂 5 篇文章</string>
     <string name="forum_error_locked">呢篇文章嘅留言已鎖定</string>
     <string name="forum_error_ban_exists">呢個用戶已被禁止發佈</string>
+    <string name="route_title">網絡線路</string>
+    <string name="route_manual">手動選擇地區</string>
+    <string name="route_auto_note">自動模式下，中國內地優先用中國線路，其他地區直連。</string>
+    <string name="route_region">網絡地區</string>
+    <string name="route_mainland">中國內地</string>
+    <string name="route_other">其他地區</string>
+    <string name="route_china_note">用中國線路，用唔到就自動轉返直連。</string>
+    <string name="route_direct_note">直接連接服務，唔經轉發伺服器。</string>
 </resources>

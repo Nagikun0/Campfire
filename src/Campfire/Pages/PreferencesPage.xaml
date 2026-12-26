@@ -257,6 +257,23 @@
                     </HeaderedContentControl>
 
                     <!-- Shown only in official builds. -->
+                    <HeaderedContentControl x:Name="CardRoute" Margin="0,15,0,0" Header="{loc:Text Prefs.Route}"
+                                            Style="{StaticResource PclCard}">
+                        <StackPanel Margin="10,0,0,0">
+                            <CheckBox x:Name="ChkManualRoute" Style="{StaticResource PclCheckBox}"
+                                      Content="{loc:Text Prefs.RouteManual}" Click="ChkManualRoute_Click" />
+                            <TextBlock Style="{StaticResource RowNote}" Text="{loc:Text Prefs.RouteAutoNote}" />
+                            <StackPanel x:Name="PanManualRoute" Margin="0,12,0,0" Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource RowLabel}" Text="{loc:Text Prefs.RouteRegion}" Margin="0,0,14,0" />
+                                    <ComboBox x:Name="CmbRoute" Width="190" Style="{StaticResource PclComboBox}"
+                                              SelectionChanged="CmbRoute_SelectionChanged" />
+                                </StackPanel>
+                                <TextBlock x:Name="LabRouteNote" Style="{StaticResource RowNote}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </HeaderedContentControl>
+
                     <HeaderedContentControl x:Name="CardUpdate" Margin="0,15,0,0" Header="{loc:Text Prefs.UpdateHeader}"
                                             Style="{StaticResource PclCard}">
                         <StackPanel Margin="10,0,0,0">

@@ -65,6 +65,7 @@ namespace Campfire.Online
             if (!OnlineService.IsAvailable)
                 return;
 
+            Relay.Start();
             // Starts after a short delay.
             await Task.Delay(TimeSpan.FromSeconds(2));
             await _whenTourDone();

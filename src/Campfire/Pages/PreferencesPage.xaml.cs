@@ -174,7 +174,13 @@ namespace Campfire.Pages
                 ChkCloseToTray.IsEnabled = TrayIcon.ShowIcon;
                 ChkTrayNotices.IsChecked = TrayIcon.ShowIcon && TrayIcon.RoomNotices;
                 ChkTrayNotices.IsEnabled = TrayIcon.ShowIcon;
-                CardUpdate.Visibility = CardPrivacy.Visibility = OnlineService.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
+                CardRoute.Visibility = CardUpdate.Visibility = CardPrivacy.Visibility = OnlineService.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
+                bool manual = Relay.Mode == 1 || Relay.Mode == 2;
+                ChkManualRoute.IsChecked = manual;
+                PanManualRoute.Visibility = manual ? Visibility.Visible : Visibility.Collapsed;
+                CmbRoute.ItemsSource = new[] { Text.Get("Prefs.RouteMainland"), Text.Get("Prefs.RouteOther") };
+                CmbRoute.SelectedIndex = manual ? Relay.Mode - 1 : (AppSettings.Get("online.manualRoute") == "2" ? 1 : 0);
+                LabRouteNote.Text = RouteNote();
                 ChkAutoCheck.IsChecked = OnlineService.CheckEnabled;
                 ChkStats.IsChecked = Telemetry.Consent == true;
                 if (_licensesLanguage != Text.Language)
@@ -530,6 +536,24 @@ namespace Campfire.Pages
         private void ChkTrayNotices_Click(object sender, RoutedEventArgs e)
         {
             TrayIcon.RoomNotices = ChkTrayNotices.IsChecked == true;
+        }
+
+        private string RouteNote() => Text.Get(CmbRoute.SelectedIndex == 0 ? "Prefs.RouteChinaNote" : "Prefs.RouteDirectNote");
+
+        private void ChkManualRoute_Click(object sender, RoutedEventArgs e)
+        {
+            bool manual = ChkManualRoute.IsChecked == true;
+            int region = CmbRoute.SelectedIndex + 1;
+            AppSettings.Set("online.manualRoute", region.ToString());
+            Relay.Mode = manual ? region : 0;
+            Motion.Unfold(PanManualRoute, manual);
+        }
+
+        private void CmbRoute_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading || CmbRoute.SelectedIndex < 0 || ChkManualRoute.IsChecked != true) return;
+            Relay.Mode = CmbRoute.SelectedIndex + 1;
+            PageMotion.ChangeNote(LabRouteNote, RouteNote());
         }
 
         private void ChkAutoCheck_Click(object sender, RoutedEventArgs e)
