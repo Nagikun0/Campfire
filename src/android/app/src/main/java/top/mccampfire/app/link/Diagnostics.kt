@@ -104,9 +104,10 @@ class Diagnostics(
 
     private suspend fun nodes(): DiagResult {
         val prefs = prefs()
-        if (!prefs.usePublicNodes) return DiagResult(DiagState.Info, R.string.diag_nodes_own)
+        val custom = PublicNodes.customForTest(prefs.customNodes)
+        if (!prefs.usePublicNodes && custom.isEmpty()) return DiagResult(DiagState.Info, R.string.diag_nodes_own)
         val disabled = prefs.disabledNodes.split(',').filter { it.isNotBlank() }.toSet()
-        val enabled = PublicNodes.All.filter { it.id !in disabled }.map { it.id }
+        val enabled = (custom + PublicNodes.All.filter { prefs.usePublicNodes && it.id !in disabled }).map { it.id }.distinct()
         val test = link.nodeTester.test().await()
         val reachable = enabled.count { test.latencies[it] != null }
         val best = test.best(enabled) ?: return DiagResult(DiagState.Fail, R.string.diag_nodes_none)

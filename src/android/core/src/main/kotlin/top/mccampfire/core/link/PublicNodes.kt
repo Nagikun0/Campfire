@@ -60,5 +60,10 @@ object PublicNodes {
         return nodes
     }
 
+    /** Reuse built-in ids for matching addresses, even if their switches are off. */
+    fun customForTest(text: String): List<PublicNode> = parseCustom(text).distinctBy { it.lowercase() }.map { url ->
+        All.firstOrNull { it.url.equals(url, ignoreCase = true) } ?: PublicNode(url.lowercase(), url, "")
+    }
+
     private val Schemes = setOf("tcp", "udp", "ws", "wss", "quic", "http", "https", "txt", "srv")
 }

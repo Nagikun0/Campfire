@@ -112,7 +112,7 @@ namespace Campfire.Link
 
         private static async Task<DiagResult> CheckNodes(CancellationToken token)
         {
-            if (!LinkSettings.UsePublicNodes)
+            if (!LinkSettings.UsePublicNodes && !PublicNodes.CustomUrls.Any())
                 return new DiagResult(DiagState.Info, Text.Get("Diag.Nodes.Own"));
             if (!EasyTierPackage.IsInstalled())
                 return new DiagResult(DiagState.Info, Text.Get("Diag.Nodes.NeedComponent"));
@@ -126,7 +126,7 @@ namespace Campfire.Link
                     token.ThrowIfCancellationRequested();
             }
 
-            var nodes = PublicNodes.All.Where(LinkSettings.IsNodeEnabled).ToList();
+            var nodes = PublicNodes.EnabledUrls.ToList();
             var latencies = new List<double>();
             foreach (var node in nodes)
             {

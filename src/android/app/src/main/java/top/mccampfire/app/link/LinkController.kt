@@ -61,8 +61,8 @@ class LinkController(
 
     private val session = LinkSession(runtime, Texts(), log, scope)
 
-    /** Speed test of the built-in nodes. */
-    val nodeTester = NodeTester(runtime, scope, log)
+    /** Speed test of the relay nodes. */
+    val nodeTester = NodeTester(runtime, scope, log) { settings.settings.value.link.customNodes }
 
     private val gate = object : RoomGate {
         override fun isAllowed(player: PlayerProfile): Boolean =

@@ -87,7 +87,7 @@ namespace Campfire.Link
         public const double HighLatencyMs = 150;
 
         private static readonly object Sync = new object();
-        private static readonly Dictionary<string, double?> Latencies = new Dictionary<string, double?>();
+        private static readonly Dictionary<string, double?> Latencies = new Dictionary<string, double?>(StringComparer.OrdinalIgnoreCase);
         private static Task _test;
 
         /// <summary>
@@ -209,13 +209,7 @@ namespace Campfire.Link
             if (same)
                 return;
 
-            var kept = new HashSet<string>(list.Select(n => n.Id + " " + n.Url), StringComparer.Ordinal);
-            lock (Sync)
-            {
-                foreach (var node in old.Where(n => !kept.Contains(n.Id + " " + n.Url)))
-                    Latencies.Remove(node.Id);
-                _all = list;
-            }
+            _all = list;
             ListChanged?.Invoke(null, EventArgs.Empty);
             Evaluate();
             Changed?.Invoke(null, EventArgs.Empty);
@@ -239,11 +233,16 @@ namespace Campfire.Link
             }
         }
 
-        /// <summary>Whether <paramref name="node"/> has been measured, and its latency in milliseconds if it answered.</summary>
-        public static bool TryGetLatency(PublicNode node, out double? latency)
+        public static IEnumerable<string> CustomUrls => LinkSettings.ParseNodes(LinkSettings.CustomNodes, out _)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+        public static IEnumerable<string> EnabledUrls => CustomUrls.Concat(All.Where(LinkSettings.IsNodeEnabled)
+            .Select(n => n.Url)).Distinct(StringComparer.OrdinalIgnoreCase);
+
+        public static bool TryGetLatency(string url, out double? latency)
         {
             lock (Sync)
-                return Latencies.TryGetValue(node.Id, out latency);
+                return Latencies.TryGetValue(url, out latency);
         }
 
         /// <summary>Test results up to this age are used by <see cref="Pick"/>.</summary>
@@ -265,7 +264,7 @@ namespace Campfire.Link
             {
                 foreach (var node in enabled)
                 {
-                    if (!Latencies.TryGetValue(node.Id, out double? latency))
+                    if (!Latencies.TryGetValue(node.Url, out double? latency))
                         measured.Add((node, double.MaxValue));
                     else if (latency.HasValue)
                         measured.Add((node, latency.Value));
@@ -280,7 +279,7 @@ namespace Campfire.Link
             return measured.OrderBy(m => m.Node.IsLimited ? 1 : 0).ThenBy(m => m.Latency).Select(m => m.Node).ToList();
         }
 
-        /// <summary>Measures every node at once. A test that is already running is joined rather than repeated.</summary>
+        /// <summary>Measures each distinct relay address. A test that is already running is joined rather than repeated.</summary>
         public static Task TestAsync()
         {
             lock (Sync)
@@ -299,9 +298,8 @@ namespace Campfire.Link
 
             List<double?> results;
             lock (Sync)
-                results = All.Where(LinkSettings.IsNodeEnabled)
-                    .Where(n => Latencies.ContainsKey(n.Id))
-                    .Select(n => Latencies[n.Id])
+                results = EnabledUrls.Where(Latencies.ContainsKey)
+                    .Select(url => Latencies[url])
                     .ToList();
 
             var reachable = results.Where(l => l.HasValue).Select(l => l.Value).ToList();
@@ -321,13 +319,38 @@ namespace Campfire.Link
             try
             {
                 await EasyTierPackage.InstallAsync(null, CancellationToken.None).ConfigureAwait(false);
-                await Task.WhenAll(_all.Select(async node =>
+                // Each probe starts an EasyTier instance. Limit concurrency for long pasted lists.
+                using (var slots = new SemaphoreSlim(12))
                 {
-                    double? latency = await NodeProbe.MeasureAsync(node.Url, CancellationToken.None).ConfigureAwait(false);
-                    lock (Sync)
-                        Latencies[node.Id] = latency;
-                    Changed?.Invoke(null, EventArgs.Empty);
-                })).ConfigureAwait(false);
+                    while (true)
+                    {
+                        var pending = CustomUrls.Concat(All.Select(n => n.Url)).Distinct(StringComparer.OrdinalIgnoreCase)
+                            .Where(url => !TryGetLatency(url, out _)).ToList();
+                        if (pending.Count == 0)
+                            break;
+                        await Task.WhenAll(pending.Select(async url =>
+                        {
+                            await slots.WaitAsync().ConfigureAwait(false);
+                            double? latency;
+                            try
+                            {
+                                latency = await NodeProbe.MeasureAsync(url, CancellationToken.None).ConfigureAwait(false);
+                            }
+                            catch (Exception ex)
+                            {
+                                LinkLog.Warn("Relay probe failed: " + ex.GetType().Name);
+                                latency = null;
+                            }
+                            finally
+                            {
+                                slots.Release();
+                            }
+                            lock (Sync)
+                                Latencies[url] = latency;
+                            Changed?.Invoke(null, EventArgs.Empty);
+                        })).ConfigureAwait(false);
+                    }
+                }
                 TestedAt = DateTime.Now;
                 Evaluate();
             }
