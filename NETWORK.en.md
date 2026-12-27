@@ -42,7 +42,7 @@ The following principles are enforced in code and held as lasting design constra
 | Node submission | The node entered, Campfire service | Only when **Test and submit** is selected | Not contacted unless used |
 | Multiplayer component download | Gitee, GitHub and two GitHub download accelerators | On first use of multiplayer on ARM64 and 32-bit systems | x86_64 systems use the included component and download nothing |
 | Multiplayer | Network nodes and the other players in the room | While a room is open | Nodes, relays and IP hiding are configurable |
-| Relay server latency test | The enabled built-in network nodes | Once the multiplayer component is installed: after start and every half hour thereafter; when the multiplayer settings are opened or a test is requested | Never performed if multiplayer is not used |
+| Relay server latency test | The enabled built-in network nodes and the nodes you entered yourself | Once the multiplayer component is installed: after start and every half hour thereafter; when the multiplayer settings are opened or a test is requested | Never performed if multiplayer is not used |
 | Relay server list | Campfire service | Once the multiplayer component is installed, together with the latency test, at most every 6 hours | Never fetched if multiplayer is not used |
 | Skin faces | Mojang's official services | When a room has premium players | Yes, in Multiplayer settings › Privacy |
 | Mod sync | Modrinth, the Campfire service, CurseForge file servers and the host of the room | When a sync is started on the Mod Sync page | Not contacted unless used; the host can stop mod sync and mod downloads at any time |
@@ -185,7 +185,7 @@ The component runs as a standard user, installs no virtual network adapter and n
 ### Nodes and connections
 
 - **Network nodes** help the players of a room discover one another. The built-in public nodes are the EasyTier community nodes `225284.xyz`, `easytier.weiai.org.cn`, `et.basd1.de`, `et.sumnight.top`, `et.chinokou.cn`, `et-public.lctn.top`, `et.南梁.com` and `etnode.zkitefly.eu.org`, plus one China Mobile node in Chongqing that is reached by IP address. Each node may be enabled or disabled under Multiplayer settings › Relay servers, and you may also rely solely on nodes of your own. Official builds replace the built-in list with the [relay server list](#relay-server-list) provided by the Campfire service.
-- **Latency test**: Campfire connects to each built-in node through a temporary network with a random name that accepts no connections, measures the round-trip time and disconnects at once. No game data is transmitted; node operators learn only your IP address and the time of the connection. The status lamp on the title bar reflects the result.
+- **Latency test**: Campfire connects to each built-in node and each node you entered yourself through a temporary network that accepts no connections, measures the round-trip time and disconnects at once. The temporary network's name starts with `scaffolding-mc-probe-` and the rest is random; the prefix is the same as for room networks, so that nodes set up with the network whitelist from the self-hosting guide can be tested too. No game data is transmitted; node operators learn only your IP address and the time of the connection. The status lamp on the title bar reflects the result.
 - **Pick relay servers automatically**: when on, creating or joining a room leaves out the built-in nodes that did not answer a test within the last hour, and orders the others from the lowest latency up. Without test results, or when no node answered, all enabled nodes are used as usual. This only uses existing test results and makes no extra connections.
 - Campfire prefers direct connections between players. To establish one, the component may query public STUN services about your network type and may create a temporary port mapping on your router through UPnP.
 - Game data passes through a relay node only when relaying is allowed and a direct connection fails.
@@ -257,7 +257,7 @@ The Android app follows the principles above and identifies itself as `Campfire-
 | Usage statistics | Campfire service | At most once a day after you agree | Off by default; can be turned off at any time in App settings |
 | Skin faces | Mojang service | When a premium player is in the room | Can be turned off under Settings › Privacy |
 | Multiplayer | Nodes and the other players in the room | While a room is open | Nodes and relaying are configurable |
-| Node speed test | Built-in nodes | After startup while automatic node selection is on; when the node page is opened, a test is tapped or diagnostics run | With automatic node selection off, not run at startup |
+| Node speed test | Built-in nodes and the nodes you entered yourself | After startup while automatic node selection is on; when the node page is opened, a test is tapped or diagnostics run | With automatic node selection off, not run at startup |
 | Voice | Modrinth | When the host turns on voice and installs the voice mod | Off by default |
 | Opening web pages | System browser | Only when a link or button is tapped | — |
 

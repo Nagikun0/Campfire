@@ -115,7 +115,7 @@ The node stops when the window is closed. For a node that runs around the clock,
 
 1. In Campfire, enter the node's address under **Settings › Multiplayer › Relay servers › Custom nodes**, such as `tcp://203.0.113.10:11010`, or `tcp://node.example.com:11010` with a domain name.
 2. Once your friends enter the same address, you can find each other and relay through this node.
-3. After a room is created and joined, run `/opt/easytier/easytier-cli peer list-foreign` on the server. A network whose name starts with `scaffolding-mc-` in the list shows that the room is connected to the node.
+3. After a room is created and joined, run `/opt/easytier/easytier-cli peer list-foreign` on the server. A network whose name starts with `scaffolding-mc-` in the list shows that the room is connected to the node. A network whose name starts with `scaffolding-mc-probe-` is a temporary network from a Campfire latency test; it disconnects after a few seconds and does not mean a room is connected.
 
 Custom nodes are used alongside the built-in ones, so rooms can still connect through built-in nodes while yours is unavailable. For the address format of custom nodes, see [Network and Privacy](./network#custom-nodes).
 

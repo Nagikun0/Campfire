@@ -115,7 +115,7 @@
 
 1. 在 Campfire 的 **设置 › 联机 › 中转服务器 › 自定义节点** 中填入节点地址，例如 `tcp://203.0.113.10:11010`；使用域名时写作 `tcp://node.example.com:11010`。
 2. 好友填入同一地址后，双方即可经由此节点互相发现与中转。
-3. 创建并加入房间后，在服务器上运行 `/opt/easytier/easytier-cli peer list-foreign`，列表中出现以 `scaffolding-mc-` 开头的网络，即表示房间已连接到节点。
+3. 创建并加入房间后，在服务器上运行 `/opt/easytier/easytier-cli peer list-foreign`，列表中出现以 `scaffolding-mc-` 开头的网络，即表示房间已连接到节点。以 `scaffolding-mc-probe-` 开头的是 Campfire 测速用的临时网络，几秒后即断开，不代表有房间。
 
 自定义节点与内置节点同时使用，节点暂时不可用时，房间仍可经内置节点联机。自定义节点的写法见[网络与隐私](./network#自定义节点)。
 
