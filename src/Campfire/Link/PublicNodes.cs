@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -320,14 +321,17 @@ namespace Campfire.Link
             {
                 await EasyTierPackage.InstallAsync(null, CancellationToken.None).ConfigureAwait(false);
                 // Each probe starts an EasyTier instance. Limit concurrency for long pasted lists.
+                var attempted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var failures = new List<Exception>();
                 using (var slots = new SemaphoreSlim(12))
                 {
                     while (true)
                     {
                         var pending = CustomUrls.Concat(All.Select(n => n.Url)).Distinct(StringComparer.OrdinalIgnoreCase)
-                            .Where(url => !TryGetLatency(url, out _)).ToList();
+                            .Where(url => !TryGetLatency(url, out _) && !attempted.Contains(url)).ToList();
                         if (pending.Count == 0)
                             break;
+                        attempted.UnionWith(pending);
                         await Task.WhenAll(pending.Select(async url =>
                         {
                             await slots.WaitAsync().ConfigureAwait(false);
@@ -338,8 +342,10 @@ namespace Campfire.Link
                             }
                             catch (Exception ex)
                             {
-                                LinkLog.Warn("Relay probe failed: " + ex.GetType().Name);
-                                latency = null;
+                                // The probe itself could not run, so the node's state is unknown rather than unreachable.
+                                lock (failures)
+                                    failures.Add(ex);
+                                return;
                             }
                             finally
                             {
@@ -350,6 +356,15 @@ namespace Campfire.Link
                             Changed?.Invoke(null, EventArgs.Empty);
                         })).ConfigureAwait(false);
                     }
+                }
+
+                if (failures.Count > 0)
+                {
+                    LinkLog.Warn($"{failures.Count} of {attempted.Count} relay probe(s) could not run: "
+                        + string.Join("; ", failures.Select(f => f.Message).Distinct()));
+                    // When no probe could run, the test fails as a whole and the error is shown, as before.
+                    if (failures.Count == attempted.Count)
+                        ExceptionDispatchInfo.Capture(failures[0]).Throw();
                 }
                 TestedAt = DateTime.Now;
                 Evaluate();
