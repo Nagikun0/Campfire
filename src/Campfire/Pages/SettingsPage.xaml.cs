@@ -22,6 +22,7 @@ namespace Campfire.Pages
     public partial class SettingsPage : UserControl
     {
         private readonly List<ServerRow> _servers = new List<ServerRow>();
+        private readonly Dictionary<string, TextBlock> _customLatencies = new Dictionary<string, TextBlock>();
         private bool _loading;
         private bool _componentMissing;
         private string _testError;
@@ -103,6 +104,7 @@ namespace Campfire.Pages
                 TxtLanName.Tag = Text.Get("Link.LanEntryPlain");
                 TxtLocalPort.Text = LinkSettings.LocalPort > 0 ? LinkSettings.LocalPort.ToString(CultureInfo.InvariantCulture) : "";
                 TxtNodes.Text = LinkSettings.CustomNodes;
+                BuildCustomRows();
 
                 foreach (RadioButton option in PanTimeout.Children)
                 {
@@ -333,6 +335,22 @@ namespace Campfire.Pages
             }
         }
 
+        private void BuildCustomRows()
+        {
+            PanCustomServers.Children.Clear();
+            _customLatencies.Clear();
+            foreach (string url in PublicNodes.CustomUrls)
+            {
+                var panel = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+                var latency = new TextBlock { Margin = new Thickness(12, 0, 0, 0) };
+                _customLatencies.Add(url, latency);
+                DockPanel.SetDock(latency, Dock.Right);
+                panel.Children.Add(latency);
+                panel.Children.Add(new TextBlock { Text = url, ToolTip = url, TextTrimming = TextTrimming.CharacterEllipsis });
+                PanCustomServers.Children.Add(panel);
+            }
+        }
+
         private ServerRow CreateServerRow()
         {
             var grid = new Grid { Margin = new Thickness(0, 10, 0, 0) };
@@ -382,9 +400,14 @@ namespace Campfire.Pages
         {
             bool testing = PublicNodes.IsTesting;
             foreach (var row in _servers)
+                UpdateLatency(row.Node.Url, row.Latency);
+            foreach (var pair in _customLatencies)
+                UpdateLatency(pair.Key, pair.Value);
+
+            void UpdateLatency(string url, TextBlock label)
             {
                 string text, brush;
-                if (PublicNodes.TryGetLatency(row.Node, out var latency))
+                if (PublicNodes.TryGetLatency(url, out var latency))
                 {
                     text = latency == null
                         ? Text.Get("Settings.ServerUnreachable")
@@ -398,11 +421,11 @@ namespace Campfire.Pages
                 }
                 void Show()
                 {
-                    row.Latency.Text = text;
-                    row.Latency.SetResourceReference(TextBlock.ForegroundProperty, brush);
+                    label.Text = text;
+                    label.SetResourceReference(TextBlock.ForegroundProperty, brush);
                 }
-                if (animate && row.Latency.Text != text)
-                    PageMotion.ExchangeInPlace(row.Latency, Show);
+                if (animate && label.Text != text)
+                    PageMotion.ExchangeInPlace(label, Show);
                 else
                     Show();
             }
@@ -427,7 +450,8 @@ namespace Campfire.Pages
         private async void TestServersIfStale()
         {
             if (PublicNodes.IsTesting || !EasyTierPackage.IsSupportedSystem
-                || PublicNodes.TestedAt.HasValue && DateTime.Now - PublicNodes.TestedAt.Value < PublicNodes.Freshness)
+                || PublicNodes.TestedAt.HasValue && DateTime.Now - PublicNodes.TestedAt.Value < PublicNodes.Freshness
+                && PublicNodes.CustomUrls.All(url => PublicNodes.TryGetLatency(url, out _)))
                 return;
 
             // Only tests when the component is installed.
@@ -528,6 +552,11 @@ namespace Campfire.Pages
             }
 
             LinkSettings.CustomNodes = TxtNodes.Text;
+            BuildCustomRows();
+            PublicNodes.Evaluate();
+            UpdateServers(false);
+            if (nodes.Any(url => !PublicNodes.TryGetLatency(url, out _)))
+                TestServersIfStale();
             Changed();
             if (invalid.Count > 0)
                 await Dialogs.Of(this).ErrorAsync(Text.Get("Settings.InvalidNodesTitle"),

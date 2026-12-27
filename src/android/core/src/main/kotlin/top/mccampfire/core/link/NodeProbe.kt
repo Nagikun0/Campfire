@@ -5,6 +5,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import top.mccampfire.core.link.runtime.NetworkConfig
 import top.mccampfire.core.link.runtime.NetworkRuntime
@@ -21,7 +23,8 @@ class NodeProbe(
         val name = "campfire-probe-" + randomHex(4)
         val config = NetworkConfig(
             instanceName = name,
-            networkName = "campfire-probe-" + randomHex(4),
+            // Match the relay whitelist in the self-hosting guide.
+            networkName = "scaffolding-mc-probe-" + randomHex(4),
             networkSecret = randomHex(8),
             hostname = "campfire-probe",
             peers = listOf(url),
@@ -45,7 +48,8 @@ class NodeProbe(
 
     /** Latency of every node in [nodes] by id, measured at the same time. */
     suspend fun measureAll(nodes: List<PublicNode>): Map<String, Double?> = coroutineScope {
-        nodes.map { node -> async { node.id to measure(node.url) } }.awaitAll().toMap()
+        val slots = Semaphore(12)
+        nodes.map { node -> async { slots.withPermit { node.id to measure(node.url) } } }.awaitAll().toMap()
     }
 
     private companion object {

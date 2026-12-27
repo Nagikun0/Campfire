@@ -156,10 +156,15 @@
                             <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <TextBlock Style="{StaticResource SettingLabel}" Text="{loc:Text Settings.Nodes}" />
                         <TextBox x:Name="TxtNodes" Grid.Column="1" Style="{StaticResource PclTextBox}"
                                  Tag="{loc:Text Settings.NodesPlaceholder}" ToolTip="{loc:Text Settings.NodesTooltip}"
                                  LostKeyboardFocus="TxtNodes_LostFocus" />
+                        <StackPanel x:Name="PanCustomServers" Grid.Column="1" Grid.Row="1" />
                     </Grid>
 
                     <TextBlock Margin="0,14,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource BrushGray4}"

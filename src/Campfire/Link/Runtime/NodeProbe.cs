@@ -20,7 +20,8 @@ namespace Campfire.Link.Runtime
         {
             var config = new EasyTierConfig
             {
-                NetworkName = "campfire-probe-" + Hex.Random(8),
+                // Match the relay whitelist in the self-hosting guide.
+                NetworkName = "scaffolding-mc-probe-" + Hex.Random(8),
                 NetworkSecret = Hex.Random(16),
                 Hostname = "campfire-probe",
                 HideAddress = true,

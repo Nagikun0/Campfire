@@ -47,12 +47,13 @@ fun NodesPage(pad: PaddingValues) {
     val controller = LocalAppController.current
     val prefs = controller.settings.link
     val disabled = prefs.disabledNodes.split(',').filter { it.isNotBlank() }.toSet()
-    val customNodes = PublicNodes.parseCustom(prefs.customNodes)
+    val custom = PublicNodes.customForTest(prefs.customNodes)
+    val customNodes = custom.map { it.url }
     var adding by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     val tester = (LocalContext.current.applicationContext as CampfireApp).container.link.nodeTester
     val test by tester.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { tester.refreshIfStale() }
+    LaunchedEffect(prefs.customNodes) { tester.refreshIfStale() }
 
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = pad) {
         item { SectionTitle(stringResource(R.string.nodes_builtin)) }
@@ -88,8 +89,8 @@ fun NodesPage(pad: PaddingValues) {
         item { SectionTitle(stringResource(R.string.nodes_custom)) }
         item {
             ListCard(CardModifier) {
-                RevealRows(customNodes, keyOf = { it }) { node ->
-                    ArrowPreference(title = node, onClick = { removing = node })
+                RevealRows(custom, keyOf = { it.id }) { node ->
+                    ArrowPreference(title = node.url, summary = latencyText(node.id, test), onClick = { removing = node.url })
                 }
                 ArrowPreference(
                     title = stringResource(R.string.nodes_add),

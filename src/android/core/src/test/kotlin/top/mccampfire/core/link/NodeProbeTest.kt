@@ -48,6 +48,7 @@ class NodeProbeTest {
         assertEquals(40.0, latency!!, 0.001)
         assertEquals(runtime.started.single().instanceName, runtime.stopped.single())
         assertTrue(runtime.started.single().hideAddress)
+        assertTrue(runtime.started.single().networkName.startsWith("scaffolding-mc-"))
     }
 
     @Test
@@ -56,6 +57,18 @@ class NodeProbeTest {
         val probe = NodeProbe(runtime, timeoutMillis = 100, pollMillis = 10)
         assertNull(probe.measure("tcp://quiet:1"))
         assertNull(probe.measure("tcp://down:1"))
+    }
+
+    @Test
+    fun customNodesShareMeasurementsByAddress() = runBlocking {
+        val builtin = PublicNodes.All.first()
+        val nodes = PublicNodes.customForTest("a:1 tcp://A:1 udp://a:1 ${builtin.url} invalid://bad")
+        assertEquals(listOf("tcp://a:1", "udp://a:1", builtin.id), nodes.map { it.id })
+        val runtime = FakeRuntime(mapOf("tcp://a:1" to listOf(21.0, 17.0)), failing = setOf("udp://a:1", builtin.url))
+        val result = NodeProbe(runtime, timeoutMillis = 100, pollMillis = 10).measureAll(nodes)
+        assertEquals(17.0, result.getValue("tcp://a:1")!!, 0.001)
+        assertNull(result.getValue("udp://a:1"))
+        assertEquals(1, runtime.started.size)
     }
 
     @Test
