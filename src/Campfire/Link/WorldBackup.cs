@@ -257,11 +257,9 @@ namespace Campfire.Link
         {
             try
             {
-                var old = new DirectoryInfo(Directory).GetFiles(SafeName(name) + "_*.zip")
-                    .OrderByDescending(f => f.Name)
-                    .Skip(KeepPerWorld);
-                foreach (var file in old)
-                    TryDelete(file.FullName);
+                // Use the same world boundary and chronological order as the backup page.
+                foreach (var entry in List(name).Skip(KeepPerWorld))
+                    TryDelete(entry.Path);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
