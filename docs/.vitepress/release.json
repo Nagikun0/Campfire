@@ -7,11 +7,11 @@
     "drive": "https://pan.quark.cn/s/d8254db20c2d"
   },
   "android": {
-    "version": "v0.1.4",
-    "tag": "android-v0.1.4",
-    "date": "2026-12-26",
-    "size": 38244157,
-    "sha256": "64cdd3985d61329f7114d13e4a06fc66dd7c661ae4aff4e1b292502a5626d561",
+    "version": "v0.1.5",
+    "tag": "android-v0.1.5",
+    "date": "2026-12-28",
+    "size": 38698863,
+    "sha256": "f6ef418de115f0e70d955734c65e1f739ee3fa678faacd5763bc26bb00cf071e",
     "drive": "https://pan.quark.cn/s/d8254db20c2d"
   }
 }
