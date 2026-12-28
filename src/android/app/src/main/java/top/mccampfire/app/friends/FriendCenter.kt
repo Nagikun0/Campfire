@@ -6,6 +6,9 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
 import android.util.Base64
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -21,12 +24,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -36,6 +43,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
+import org.json.JSONTokener
 import top.mccampfire.core.ServiceHttp
 import okhttp3.Request
 import okhttp3.Response
@@ -74,7 +82,8 @@ class FriendCenter(
 ) {
     private sealed interface Signal {
         data object Open : Signal
-        class Text(val text: String) : Signal
+        data object Pong : Signal
+        class Message(val body: JSONObject) : Signal
         class Closed(val code: Int) : Signal
     }
 
@@ -82,11 +91,14 @@ class FriendCenter(
     private val preferences by lazy { context.getSharedPreferences("friends", Context.MODE_PRIVATE) }
     private val notifier = FriendNotifier(context, settings)
     private val mutableState = MutableStateFlow(FriendsUi())
-    private val mutableAvatars = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
     private val mutableTarget = MutableStateFlow<String?>(null)
     private val wanted = MutableStateFlow<Boolean?>(null)
 
     private val visible = MutableStateFlow(false)
+    private val mutableForumNews = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
+
+    /** What others published on the community page being watched. */
+    internal val forumNews: SharedFlow<JSONObject> = mutableForumNews.asSharedFlow()
     private val background = MutableStateFlow(false)
     private val checking = MutableStateFlow(false)
     private val allowed = MutableStateFlow(false)
@@ -141,7 +153,8 @@ class FriendCenter(
     val state: StateFlow<FriendsUi> = mutableState.asStateFlow()
 
     /** Loaded avatars by user or group. */
-    val avatars: StateFlow<Map<String, ImageBitmap>> = mutableAvatars.asStateFlow()
+    var avatars: Map<String, ImageBitmap> by mutableStateOf(emptyMap())
+        private set
 
     /** Page a tapped notification asks for: a chat or one of the targets in [FriendNotifier]. */
     val target: StateFlow<String?> = mutableTarget.asStateFlow()
@@ -172,10 +185,12 @@ class FriendCenter(
         watchNetwork()
         scope.launch {
             AccountService.session.collectLatest {
-                clear()
+                clear(cancel = storeOwner.isNotEmpty())
                 val token = withContext(Dispatchers.IO) { AccountService.publishingToken(context) }
                 account.value = token.orEmpty()
                 if (token == null) {
+                    notifier.cancelAll()
+                    MessageAlarm.cancel(context)
                     wanted.value = false
                     return@collectLatest
                 }
@@ -183,7 +198,18 @@ class FriendCenter(
                 withContext(Dispatchers.IO) { ChatStore.accountOf(context, token) }?.let { attach(it) }
                 coroutineScope {
                     val watcher = launch {
-                        settings.settings.map { it.friendRealtime }.distinctUntilChanged().collect { wanted.value = it }
+                        settings.settings.distinctUntilChangedBy {
+                            listOf(it.friendRealtime, it.friendNotices, it.interactionsMuted, it.commentNotices, it.likeNotices, it.followNotices)
+                        }.collect { options ->
+                            wanted.value = options.friendRealtime && options.anyNotices
+                            if (!options.anyNotices) MessageAlarm.cancel(context)
+                            if (!options.interactionNotices) {
+                                notificationJob?.cancel()
+                                if (storeOwner.isNotEmpty() && latestRevision > 0) preferences.edit { putLong(seenKey, latestRevision) }
+                            }
+                            val disabled = notifier.activeInteractions().keys.filterNot(options::allowsInteraction)
+                            if (disabled.isNotEmpty()) notifier.trimInteractions(disabled)
+                        }
                     }
                     run(token)
                     watcher.cancel()
@@ -199,7 +225,8 @@ class FriendCenter(
         visible.value = shown
         if (shown) {
             retry()
-        } else if (!account.value.isNullOrEmpty()) {
+            socket?.let(::probe)
+        } else if (!account.value.isNullOrEmpty() && settings.settings.value.anyNotices) {
             preferences.edit { putLong(LeftKey, System.currentTimeMillis()) }
             MessageAlarm.schedule(context, CheckMillis)
         }
@@ -216,7 +243,7 @@ class FriendCenter(
             try {
                 val token = withTimeoutOrNull(2_000) { account.first { it != null } }
                 val realtime = settings.settings.value.friendRealtime
-                if (!token.isNullOrEmpty() && (realtime || settings.settings.value.friendNotices)) {
+                if (!token.isNullOrEmpty() && settings.settings.value.anyNotices) {
                     MessageAlarm.schedule(context, if (realtime) CheckMillis else checkDelay())
                     withTimeoutOrNull(7_000) { if (realtime) checkConnection() else checkNews(token) }
                 }
@@ -253,11 +280,15 @@ class FriendCenter(
         }
         val news = withContext(Dispatchers.IO) { loadNews(token, maxOf(newestSeen, preferences.getLong(CheckedKey, 0))) } ?: return
         try {
-            if (news.optBoolean("fresh")) {
+            val changed = news.optJSONObject("interactions")
+            if (news.has("interactions") && changed == null) interactionState(null)
+            if (news.optBoolean("fresh") && settings.settings.value.friendNotices ||
+                changed != null && (changed.optBoolean("fresh") || changed.optLong("revision") > preferences.getLong(seenKey, -1))) {
                 checking.value = true
                 retry()
                 if (state.first { it.stage != FriendsStage.Connecting }.stage != FriendsStage.Online) return
                 yield()
+                notificationJob?.join()
             }
             preferences.edit { putLong(CheckedKey, news.optLong("now")) }
         } finally {
@@ -267,8 +298,10 @@ class FriendCenter(
     }
 
     private fun loadNews(token: String, since: Long): JSONObject? = try {
+        val options = settings.settings.value
+        val extra = if (options.interactionNotices) "&interactions=1" else ""
         val request = Request.Builder()
-            .url("${CampfireService.baseUrl}/v1/friends/news?since=$since")
+            .url("${CampfireService.baseUrl}/v1/friends/news?since=$since$extra")
             .header("Authorization", "Bearer $token")
             .header("X-Campfire-Install", identity.lobbyId)
             .build()
@@ -300,9 +333,12 @@ class FriendCenter(
 
     private fun setStage(stage: FriendsStage) = mutableState.update { it.copy(stage = stage) }
 
-    private fun clear() {
+    private fun clear(cancel: Boolean = true) {
+        notificationJob?.cancel()
+        latestRevision = 0L
+        viewingPost = null
         mutableState.value = FriendsUi()
-        mutableAvatars.value = emptyMap()
+        avatars = emptyMap()
         avatarTags.clear()
         wantedAvatars.clear()
         freshMembers.clear()
@@ -313,13 +349,13 @@ class FriendCenter(
         store = null
         storeOwner = ""
         synced = false
-        notifier.cancelAll()
+        if (cancel) notifier.cancelAll()
     }
 
     /** Shows the lists and chats this device keeps for the [account]. */
     private suspend fun attach(account: String) {
         if (storeOwner == account) return
-        clear()
+        clear(cancel = storeOwner.isNotEmpty())
         setStage(FriendsStage.Connecting)
         val opened = ChatStore.open(context, account)
         opened.onDamaged = { scope.launch { restock(opened) } }
@@ -329,15 +365,22 @@ class FriendCenter(
         val images = withContext(Dispatchers.Default) {
             saved.avatars.mapNotNull { avatar -> decodeAvatar(avatar.data)?.let { avatar.id to it } }.toMap()
         }
+        val answers = withContext(Dispatchers.Default) {
+            saved.answers.filterKeys { it == PeopleAnswer || it == GroupsAnswer || it == ChatStore.FormerAnswer || it.startsWith(ChatStore.MembersPrefix) }
+                .mapValues { (_, body) -> runCatching { JSONTokener(body).nextValue() }.getOrNull() }
+        }
         saved.avatars.forEach { avatarTags[it.id] = it.tag }
-        mutableAvatars.value = images
+        avatars = images
         try {
-            val people = JSONObject(saved.answers[PeopleAnswer] ?: return)
-            val lists = JSONObject(saved.answers[GroupsAnswer] ?: return)
-            val members = saved.answers.filterKeys { it.startsWith(ChatStore.MembersPrefix) }
-                .map { (name, body) -> name.removePrefix(ChatStore.MembersPrefix) to members(JSONArray(body)) }.toMap()
+            if (PeopleAnswer !in answers || GroupsAnswer !in answers) return
+            val people = answers[PeopleAnswer] as? JSONObject ?: throw JSONException(PeopleAnswer)
+            val lists = answers[GroupsAnswer] as? JSONObject ?: throw JSONException(GroupsAnswer)
+            val members = answers.filterKeys { it.startsWith(ChatStore.MembersPrefix) }
+                .map { (name, rows) -> name.removePrefix(ChatStore.MembersPrefix) to members(rows as? JSONArray ?: throw JSONException(name)) }.toMap()
             mutableState.update { it.copy(chats = saved.chats, members = members) }
-            saved.answers[ChatStore.FormerAnswer]?.let { JSONArray(it) }?.rows { formerRows[it.getString("id")] = it }
+            if (ChatStore.FormerAnswer in answers) {
+                (answers[ChatStore.FormerAnswer] as? JSONArray ?: throw JSONException(ChatStore.FormerAnswer)).rows { formerRows[it.getString("id")] = it }
+            }
             readLists(people, live = false)
             readGroups(lists, live = false)
         } catch (_: JSONException) {
@@ -395,7 +438,13 @@ class FriendCenter(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                signals.trySend(Signal.Text(text))
+                // Reads the answer on the thread of the connection.
+                val signal = if (text == "pong") Signal.Pong else try {
+                    Signal.Message(JSONObject(text))
+                } catch (_: JSONException) {
+                    return
+                }
+                signals.trySend(signal)
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -423,7 +472,8 @@ class FriendCenter(
                         jobs += launch { if (!sync()) current.cancel() }
                         jobs += launch { keepAlive(current) }
                     }
-                    is Signal.Text -> receive(signal.text)
+                    Signal.Pong -> pong?.complete(Unit)
+                    is Signal.Message -> receive(signal.body)
                     is Signal.Closed -> return@coroutineScope signal.code
                 }
             }
@@ -478,18 +528,14 @@ class FriendCenter(
 
     private fun JSONObject.problemOrNull(): String? = optString("error").ifEmpty { null }
 
-    private fun receive(text: String) {
-        if (text == "pong") {
-            pong?.complete(Unit)
-            return
-        }
+    private fun receive(body: JSONObject) {
         try {
-            val body = JSONObject(text)
             if (body.has("id")) {
                 waiting[body.getInt("id")]?.complete(body)
                 return
             }
             when (body.optString("event")) {
+                "interactions" -> interactionState(body)
                 "message" -> receiveMessage(body)
                 "read" -> {
                     val peer = body.getString("peer")
@@ -507,6 +553,7 @@ class FriendCenter(
                 }
                 "group_cleared" -> forgetGroup(body.getString("group"))
                 "groups" -> receiveGroupChange(body)
+                "forum_post", "forum_comment" -> mutableForumNews.tryEmit(body)
                 "changed" -> {
                     scope.launch { refresh() }
                     val nickname = body.optString("nickname")
@@ -534,6 +581,8 @@ class FriendCenter(
         note = row.optString("note"),
         pinned = row.optBoolean("pinned"),
         role = row.optInt("role"),
+        level = row.optInt("level"),
+        mutual = row.optBoolean("mutual"),
     ).also { wantAvatar(it.id, it.avatarTag) }
 
     private fun message(row: JSONObject): ChatMessage = ChatMessage(
@@ -560,6 +609,8 @@ class FriendCenter(
                 handle = answer.getJSONObject("me").getString("handle"),
                 role = answer.getJSONObject("me").optInt("role"),
                 share = answer.getString("share"),
+                allowDirect = if (answer.has("allowDirect")) answer.optBoolean("allowDirect") else null,
+                direct = answer.optJSONArray("direct")?.rows { row -> person(row).copy(direct = true) }.orEmpty(),
                 friends = answer.getJSONArray("friends").rows(::person)
                     .map { friend -> if (live) friend else friend.copy(online = false, activity = null) },
                 requests = answer.getJSONArray("requests").rows(::person),
@@ -569,10 +620,11 @@ class FriendCenter(
         if (live) {
             val body = JSONObject()
             listOf("me", "share", "friends", "requests", "blocked").forEach { body.put(it, answer.get(it)) }
-            store?.saveAnswer(PeopleAnswer, body.toString())
+            body.put("direct", answer.optJSONArray("direct"))
+            store?.saveAnswer(PeopleAnswer) { body.toString() }
             val nickname = answer.getJSONObject("me").getString("nickname")
             account.value?.takeIf { it.isNotEmpty() }?.let { token -> scope.launch { AccountService.learn(context, token, nickname) } }
-            val left = state.value.run { friends + blocked }.mapTo(HashSet()) { it.id }
+            val left = state.value.run { friends + direct + blocked }.mapTo(HashSet()) { it.id }
             known.filter { it !in left }.forEach(::forget)
         }
         cancelAnswered(waited)
@@ -598,7 +650,7 @@ class FriendCenter(
             readGroups(answer)
             if (state.value.pending == 0) notifier.cancel(FriendNotifier.TargetRequests)
             val rows = answer.getJSONArray("chats").rows { it }.associateBy { it.getString("peer") }
-                .filterKeys { peer -> state.value.run { friends + blocked }.any { it.id == peer } }
+                .filterKeys { peer -> state.value.run { friends + direct + blocked }.any { it.id == peer } }
             val silent = answer.getJSONArray("groups").rows { it }.filter { it.isNull("last") }.mapTo(HashSet()) { it.getString("id") }
             changeChats { ui ->
                 val chats = (ui.chats.keys + rows.keys).associateWith { peer ->
@@ -609,11 +661,12 @@ class FriendCenter(
                     val row = rows[peer] ?: return@associateWith (if (wasCleared(chat)) emptied(peer, chat) else chat).copy(unread = 0)
                     chat.copy(unread = row.getInt("unread"), last = message(row.getJSONObject("last")))
                 }
-                ui.copy(stage = FriendsStage.Online, chats = chats)
+                ui.copy(stage = FriendsStage.Online, chats = chats, communityVersion = answer.optInt("communityVersion"))
             }
         } catch (_: JSONException) {
             return false
         }
+        interactionState(answer.optJSONObject("interactions"))
         announceMissed()
         synced = true
         reported = null
@@ -623,11 +676,11 @@ class FriendCenter(
     }
 
     /**
-     * Whether a chat the service no longer lists was cleared by the user: its last message is one the service would still
-     * hold and is newer than the time the user [joined].
+     * Whether a chat the service no longer lists was cleared by the user: its last message is newer than [KeptSince]
+     * and than the time the user [joined].
      */
     private fun wasCleared(chat: Chat, joined: Long = 0): Boolean =
-        (chat.last?.id ?: 0) > maxOf(joined + JoinMarginMillis, System.currentTimeMillis() - ServerKeepMillis)
+        (chat.last?.id ?: 0) > maxOf(joined + JoinMarginMillis, KeptSince)
 
     /** The chat without its delivered messages, here and on this device. */
     private fun emptied(peer: String, chat: Chat): Chat {
@@ -689,6 +742,10 @@ class FriendCenter(
         official = row.optBoolean("official"),
         pinned = row.optBoolean("pinned"),
         approval = row.optBoolean("approval", true),
+        searchable = row.optBoolean("searchable", true),
+        alias = row.optString("alias"),
+        announcement = row.optString("announcement"),
+        announcementVersion = row.optLong("announcementVersion"),
     ).also { wantAvatar(it.id, it.avatarTag) }
 
     /** A group as shown to people outside it. */
@@ -697,9 +754,18 @@ class FriendCenter(
         name = row.getString("name"),
         avatarTag = row.optString("avatar"),
         size = row.getInt("size"),
+        official = row.optBoolean("official"),
         number = row.optLong("number"),
         approval = row.optBoolean("approval", true),
     ).also { wantAvatar(it.id, it.avatarTag) }
+
+    internal suspend fun searchGroup(number: String, found: (Group, Boolean) -> Unit): String? {
+        val answer = request("group.search", "number" to number)
+        answer.problemOrNull()?.let { return it }
+        val row = answer.optJSONObject("group") ?: return "unavailable"
+        found(groupCard(row), row.optBoolean("joined"))
+        return null
+    }
 
     private fun invite(row: JSONObject): GroupInvite =
         GroupInvite(row.getString("id"), row.getString("name"), row.optString("avatar"), row.getInt("size"), row.optString("sender"))
@@ -717,6 +783,7 @@ class FriendCenter(
             name = row.getString("name"),
             type = row.getString("type"),
             extra = row.optString("extra"),
+            reply = row.readReply(),
             reactions = reactions(row),
         )
     }
@@ -730,6 +797,8 @@ class FriendCenter(
         val applied = answer.optJSONArray("applied")?.let { ids -> (0 until ids.length()).map(ids::getString).toSet() }.orEmpty()
         val waited = state.value.pending
         val listed = groups.associateBy { it.id }
+        val changedAccess = groups.filter { it.official && state.value.group(it.id)?.role != it.role }.map { it.id }
+        freshMembers.removeAll(changedAccess.toSet())
         val gone = state.value.groups.map { it.id }.filter { it !in listed }
         val again = state.value.let { ui -> ui.former + ui.groups.filter { it.joined != listed[it.id]?.joined } }.mapTo(HashSet()) { it.id }
         val changed = gone.isNotEmpty() || formerRows.keys.any { it in listed }
@@ -751,7 +820,7 @@ class FriendCenter(
                     last = if (last != null && (chat.last == null || last.id > chat.last.id)) last else chat.last,
                 ).counted(row.getLong("seq"), read)
             }
-            ui.copy(groups = groups, former = former, invites = invites, joinRequests = joins, applied = applied, chats = chats)
+            ui.copy(groups = groups, former = former, invites = invites, joinRequests = joins, applied = applied, chats = chats, members = ui.members - changedAccess)
         }
         gone.forEach(notifier::cancel)
         groupLists = JSONObject().put("groups", answer.getJSONArray("groups")).put("invites", answer.getJSONArray("invites"))
@@ -813,7 +882,9 @@ class FriendCenter(
     /** Loads the members of a group when they are not up to date. */
     suspend fun loadMembers(group: String) {
         if (state.value.stage != FriendsStage.Online || state.value.formerGroup(group) != null || !freshMembers.add(group)) return
+        val access = state.value.group(group)?.canViewMembers
         val answer = request("group.members", "group" to group)
+        if (state.value.group(group)?.canViewMembers != access) return
         val members = if (answer.problemOrNull() != null) null else {
             runCatching {
                 members(answer.getJSONArray("members"))
@@ -824,7 +895,7 @@ class FriendCenter(
             return
         }
         mutableState.update { it.copy(members = it.members + (group to members)) }
-        if (state.value.group(group) != null) store?.saveAnswer(ChatStore.MembersPrefix + group, answer.getJSONArray("members").toString())
+        if (state.value.group(group)?.official == false) store?.saveAnswer(ChatStore.MembersPrefix + group, answer.getJSONArray("members").toString())
     }
 
     private fun members(rows: JSONArray): List<GroupMember> = rows.rows {
@@ -883,7 +954,7 @@ class FriendCenter(
     }
 
     private fun announceGroup(group: Group, message: ChatMessage, mentioned: Boolean) {
-        val images = avatars.value
+        val images = avatars
         notifier.groupMessage(
             group.id,
             group.name,
@@ -927,7 +998,17 @@ class FriendCenter(
         return error
     }
 
-    /** Reports a group with its latest messages; returns the error, or null. */
+    suspend fun reportMessage(peer: String, group: Boolean, message: Long, reason: String, note: String): String? =
+        request(if (group) "group.messageReport" else "message.report", (if (group) "group" else "user") to peer,
+            "message" to message, "reason" to reason, "note" to note).problemOrNull()
+
+    suspend fun onlineMembers(group: String, full: Boolean): Pair<Int, List<Person>>? {
+        val answer = request("group.online", "group" to group, "countOnly" to !full)
+        if (answer.problemOrNull() != null || !answer.has("total")) return null
+        return answer.getInt("total") to answer.optJSONArray("online")?.rows(::person).orEmpty()
+    }
+
+    /** Reports a group with its latest messages. */
     suspend fun reportGroup(group: String, reason: String, note: String): String? =
         request("group.report", "group" to group, "reason" to reason, "note" to note).problemOrNull()
 
@@ -950,12 +1031,98 @@ class FriendCenter(
 
     /** Runs "accept", "decline", "remove", "block" or "unblock"; returns the error, or null. */
     suspend fun act(action: String, user: String): String? {
-        val error = request(action, "user" to user).problemOrNull()
+        val answering = action == "accept" || action == "decline"
+        val error = if (answering) answerRequest(action, user) else request(action, "user" to user).problemOrNull()
         if (error == null && action == "remove") forget(user)
         if (error == null && action == "block") notifier.cancel(user)
         refresh()
+        // an accept that already took effect answers "request_gone"
+        return error.takeUnless { action == "accept" && it == "request_gone" && state.value.friends.any { friend -> friend.id == user } }
+    }
+
+    /** Sends "accept" or "decline" over a checked connection, up to two times. */
+    private suspend fun answerRequest(action: String, user: String): String? {
+        var error: String? = "network"
+        repeat(2) {
+            if (!reconnected()) return "network"
+            error = request(action, "user" to user).problemOrNull()
+            if (error != "network") return error
+        }
         return error
     }
+
+    /** Waits for a connection that answers, replacing one that does not. */
+    private suspend fun reconnected(): Boolean = withTimeoutOrNull(ReconnectMillis) {
+        socket?.let { old ->
+            if (ping()) return@withTimeoutOrNull true
+            old.cancel()
+            while (socket === old) delay(PollMillis)
+        }
+        delay(PollMillis)
+        retry()
+        while (socket == null) delay(PollMillis)
+        true
+    } == true
+
+    /** Loads the visible account and its relation to the signed-in user. */
+    internal suspend fun profile(user: String, receive: (PublicProfile) -> Unit): String? {
+        val answer = request("profile", "user" to user)
+        answer.problemOrNull()?.let { return it }
+        if (answer.optBoolean("deleted")) return "deleted"
+        return try {
+            val row = answer.getJSONObject("user")
+            val person = person(row)
+            if (person.id != user) return "unavailable"
+            receive(
+                PublicProfile(
+                    person, row.getString("handle"), row.getLong("joined") * 1000,
+                    row.optInt("posts"), row.optLong("points"), answer.getString("relation"), answer.optBoolean("forumOpen"),
+                    answer.optBoolean("canChat", answer.optString("relation") == "friend"),
+                    answer.followStats(),
+                ),
+            )
+            null
+        } catch (_: JSONException) {
+            "unavailable"
+        }
+    }
+
+    private fun JSONObject.followStats() = optJSONObject("social")?.run {
+        FollowStats(
+            if (isNull("followers")) null else getInt("followers"),
+            if (isNull("following")) null else getInt("following"),
+            getBoolean("follows"), optBoolean("showFollowers"), optBoolean("showFollowing"), optBoolean("mutual"),
+        )
+    }
+
+    private fun JSONObject.readFollowChange(receive: (FollowStats) -> Unit): String? {
+        problemOrNull()?.let { return it }
+        return try {
+            receive(followStats() ?: return "unavailable")
+            null
+        } catch (_: JSONException) {
+            "unavailable"
+        }
+    }
+
+    internal suspend fun setFollow(user: String, follow: Boolean, receive: (FollowStats) -> Unit) =
+        request("follow.set", "user" to user, "follow" to follow).readFollowChange(receive)
+
+    internal suspend fun showList(kind: FollowList, allow: Boolean, receive: (FollowStats) -> Unit) =
+        request("follow.setting", "kind" to kind.key, "allow" to allow).readFollowChange(receive)
+
+    internal suspend fun followList(user: String, kind: FollowList, before: Long): FollowPage {
+        val answer = request("follow.list", "user" to user, "kind" to kind.key, "before" to before)
+        answer.problemOrNull()?.let { return FollowPage(error = it) }
+        return try {
+            FollowPage(answer.getJSONArray("users").rows(::person), answer.getLong("next"))
+        } catch (_: JSONException) {
+            FollowPage(error = "unavailable")
+        }
+    }
+
+    internal suspend fun reportProfile(user: String, reason: String, note: String): String? =
+        request("profile.report", "user" to user, "reason" to reason, "note" to note).problemOrNull()
 
     /** Asks someone to become a friend; returns the error, or the new relation. */
     suspend fun add(user: String, note: String): SearchResult {
@@ -964,6 +1131,14 @@ class FriendCenter(
         val relation = answer.optString("relation")
         if (relation == "friend") refresh()
         return SearchResult(relation = relation)
+    }
+
+    suspend fun setAllowDirect(allow: Boolean): String? {
+        val answer = request("direct.setting", "allow" to allow)
+        answer.problemOrNull()?.let { return it }
+        if (!answer.has("allowDirect")) return "unavailable"
+        mutableState.update { it.copy(allowDirect = answer.getBoolean("allowDirect")) }
+        return null
     }
 
     /** Changes what friends may see; returns the error, or null. */
@@ -998,6 +1173,7 @@ class FriendCenter(
     }
 
     private fun forget(peer: String) {
+        mutableState.update { ui -> ui.copy(direct = ui.direct.filterNot { it.id == peer }) }
         updateChat(peer) { Chat(loaded = true, opened = true) }
         store?.forget(peer)
         notifier.cancel(peer)
@@ -1021,6 +1197,7 @@ class FriendCenter(
 
     private fun receiveMessage(body: JSONObject) {
         val peer = body.getString("peer")
+        if (body.optBoolean("direct") && state.value.direct.none { it.id == peer }) scope.launch { refresh() }
         val message = message(body.getJSONObject("message"))
         deliver(peer, message) { it.copy(unread = body.getInt("unread")) }
         newestSeen = message.id
@@ -1033,7 +1210,7 @@ class FriendCenter(
     }
 
     private fun announce(peer: String, nickname: String, message: ChatMessage) =
-        notifier.message(peer, nickname, avatars.value[peer]?.asAndroidBitmap(), message)
+        notifier.message(peer, nickname, avatars[peer]?.asAndroidBitmap(), message)
 
     /** Shows the messages of a chat that are kept on this device. */
     suspend fun open(peer: String) = historyLocks.getOrPut(peer) { Mutex() }.withLock { readStored(peer) }
@@ -1164,7 +1341,7 @@ class FriendCenter(
     }
 
     /** Sends a message, or sends the failed message [again]; with [room] it is an invite to that room. */
-    fun send(peer: String, text: String, again: ChatMessage? = null, room: RoomCode? = null) {
+    fun send(peer: String, text: String, again: ChatMessage? = null, room: RoomCode? = null, reply: MessageReply? = null) {
         if (state.value.formerGroup(peer) != null) return
         val last = state.value.chats[peer]?.last?.id ?: 0
         val message = ChatMessage(
@@ -1175,6 +1352,7 @@ class FriendCenter(
             state = SendState.Sending,
             type = again?.type ?: if (room != null) ChatMessage.RoomType else "",
             extra = again?.extra ?: room?.code.orEmpty(),
+            reply = again?.reply ?: reply,
         )
         val isGroup = state.value.group(peer) != null
         updateChat(peer) { it.with(message) }
@@ -1188,6 +1366,7 @@ class FriendCenter(
             val sent = row?.let { runCatching { if (isGroup) groupMessage(it) else message(it) }.getOrNull() }
             if (sent != null) {
                 deliver(peer, sent) { if (isGroup) it.counted(sent.seq, sent.seq) else it }
+                if (!isGroup && state.value.run { friends.none { it.id == peer } && direct.none { it.id == peer } }) refresh()
                 if (again == null && !sent.isRoom) stickers.countUsed(sent.text)
                 return@launch
             }
@@ -1235,9 +1414,11 @@ class FriendCenter(
         }
         if (message.text.any { it in "@＠" }) loadMembers(group)
         val ui = state.value
-        val others = ui.members[group].orEmpty().map { it.person }.filter { it.id != ui.myId }
+        val others = if (ui.group(group)?.canViewMembers == true) ui.members[group].orEmpty().map { it.person }.filter { it.id != ui.myId } else emptyList()
         val at = JSONArray(Mentions.find(message.text, others))
-        return request("group.send", "group" to group, "key" to message.key, "text" to message.text, "at" to at)
+        val fields = mutableListOf<Pair<String, Any>>("group" to group, "key" to message.key, "text" to message.text, "at" to at)
+        message.reply?.let { fields += "replyTo" to it.id }
+        return request("group.send", *fields.toTypedArray())
     }
 
     // ======================== Notifications ========================
@@ -1245,6 +1426,119 @@ class FriendCenter(
     /** Remembers the page a tapped notification asks for. */
     fun openTarget(target: String?) {
         mutableTarget.value = target
+    }
+
+    internal var viewingPost: Long? = null
+    private var notificationJob: Job? = null
+    private var latestRevision = 0L
+    private val seenKey get() = "interactionSeen:$storeOwner"
+
+    /** The answers this device keeps for [account] whose names start with [prefix]. */
+    internal suspend fun storedAnswers(account: String, prefix: String): Map<String, String> =
+        store?.takeIf { storeOwner == account }?.answers(prefix).orEmpty()
+
+    internal fun keepAnswer(name: String, body: String) {
+        store?.saveAnswer(name, body)
+    }
+
+    /** Keeps an answer whose text [body] builds in the background. */
+    internal fun keepAnswer(name: String, body: () -> String) {
+        store?.saveAnswer(name, body)
+    }
+
+    internal fun dropAnswers(prefix: String) {
+        store?.dropAnswers(prefix)
+    }
+
+    internal fun interactionPage(answer: JSONObject): InteractionPage? = try {
+        if (answer.has("error")) null else InteractionPage(answer, this)
+    } catch (_: JSONException) {
+        null
+    }
+
+    private fun interactionState(row: JSONObject?, refresh: Boolean = true) {
+        if (row == null) {
+            mutableState.update { it.copy(interactions = null, interactionRevision = 0) }
+            notificationJob?.cancel()
+            notifier.trimInteractions(notifier.activeInteractions().keys)
+            return
+        }
+        val version = row.optLong("revision")
+        if (storeOwner.isEmpty() || version < latestRevision) return
+        latestRevision = version
+        mutableState.update {
+            it.copy(interactions = row.optInt("unread"), interactionRevision = if (refresh) version else it.interactionRevision)
+        }
+        val seen = preferences.getLong(seenKey, -1L)
+        if (seen < 0 || row.optInt("unread") == 0 || !settings.settings.value.interactionNotices) {
+            notificationJob?.cancel()
+            preferences.edit { putLong(seenKey, version) }
+            notifier.trimInteractions(notifier.activeInteractions().keys)
+        } else if (version > seen) {
+            notificationJob?.cancel()
+            notificationJob = scope.launch { reconcileInteractions(storeOwner, seen, version) }
+        }
+    }
+
+    /** Reconciles unread messages with the system tray, newest version first. */
+    private suspend fun reconcileInteractions(owner: String, seen: Long, version: Long) {
+        val existing = notifier.activeInteractions()
+        val pending = linkedMapOf<String, Interaction>()
+        var before = 0L
+        var through = version
+        do {
+            val page = interactionPage(request("forum.notifications", "before" to before)) ?: return
+            if (owner != storeOwner) return
+            if (before == 0L) through = page.revision
+            if (page.revision != through) return
+            for (item in page.messages) {
+                if (item.unread && item.tag !in pending && (item.seq > seen || item.tag in existing)) pending[item.tag] = item
+            }
+            before = page.next
+        } while (before > 0 && (before > seen || existing.keys.any { it !in pending }))
+        if (pending.values.any { it.actor?.avatarTag?.isNotEmpty() == true }) withTimeoutOrNull(900) { avatarJob?.join() }
+        if (owner != storeOwner || latestRevision > through) return
+        val options = settings.settings.value
+        val keep = mutableSetOf<String>()
+        for ((tag, item) in pending) {
+            if (!options.allowsInteraction(tag) || item.at <= options.interactionAlertsAfter) continue
+            if (visible.value && (viewingPost == 0L || viewingPost == item.post)) continue
+            if (tag !in existing && item.seq <= seen) continue
+            keep += tag
+            if (existing[tag] != item.seq || item.like) {
+                val avatar = item.actor?.let { avatars[it.id]?.asAndroidBitmap() }
+                notifier.interaction(owner, item, avatar, item.seq <= seen)
+            }
+        }
+        notifier.trimInteractions(existing.keys - keep)
+        if (keep.size > 1) notifier.groupInteractions()
+        preferences.edit { putLong(seenKey, through) }
+    }
+
+    private suspend fun markInteractions(ids: List<Long>?, through: Long): String? {
+        if (through <= 0) return null
+        val owner = storeOwner
+        val field = if (ids == null) "all" to true else "ids" to JSONArray(ids)
+        val answer = request("forum.read", field, "through" to through)
+        if (owner != storeOwner) return "network"
+        answer.problemOrNull()?.let { return it }
+        interactionState(answer, refresh = false)
+        return null
+    }
+
+    internal suspend fun readInteractions(rows: List<Interaction>?): String? =
+        markInteractions(rows?.map { it.id }, rows?.maxOfOrNull { it.seq } ?: latestRevision)
+
+    internal fun openInteraction(row: Interaction) {
+        if (row.unread) scope.launch { readInteractions(listOf(row)) }
+    }
+
+    internal class Destination(val post: Long, val comment: Long)
+
+    internal fun notificationTarget(target: String): Destination? {
+        val (id, seq, post, comment) = notifier.tap(target, storeOwner) ?: return null
+        scope.launch { markInteractions(listOf(id), seq) }
+        return Destination(post, comment)
     }
 
     // ======================== Avatars ========================
@@ -1268,7 +1562,7 @@ class FriendCenter(
                     rows.mapNotNull { row -> decodeAvatar(row.data)?.let { row.id to it } }.toMap()
                 }
                 store?.saveAvatars(rows.filter { it.id in images })
-                mutableAvatars.update { it - batch.map { entry -> entry.first }.toSet() + images }
+                avatars = avatars - batch.map { entry -> entry.first }.toSet() + images
             }
         }
     }
@@ -1278,7 +1572,7 @@ class FriendCenter(
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val usable = bounds.outWidth in 1..256 && bounds.outHeight in 1..256
-        return if (usable) BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() else null
+        return if (usable) BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also { it.prepareToDraw() }?.asImageBitmap() else null
     }
 
     // ======================== Own activity ========================
@@ -1313,8 +1607,8 @@ class FriendCenter(
         const val GroupsAnswer = "groups"
         const val PageSize = 50
 
-        /** How long the service surely keeps a message. */
-        const val ServerKeepMillis = 89 * 24 * 60 * 60_000L
+        /** Messages sent after this time, 1 November 2026, stay on the service until they are cleared. */
+        const val KeptSince = 1_793_491_200_000L
         const val JoinMarginMillis = 2_000L
         const val SeenKey = "newest_seen"
         const val PendingKey = "seen_pending"
@@ -1329,6 +1623,8 @@ class FriendCenter(
         const val PingMillis = 50_000L
         const val PongMillis = 5_000L
         const val ReplyMillis = 15_000L
+        const val ReconnectMillis = 15_000L
+        const val PollMillis = 200L
         const val StableMillis = 120_000L
         const val ActivityMillis = 20 * 60_000L
         const val BackgroundGraceMillis = 30_000L

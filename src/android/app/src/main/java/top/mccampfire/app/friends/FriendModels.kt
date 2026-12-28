@@ -24,13 +24,49 @@ data class Person(
     val pinned: Boolean = false,
     /** Rank in the community: 2 for the owner, 1 for a moderator, 0 for everyone else. */
     val role: Int = 0,
+    val level: Int = 0,
+    val direct: Boolean = false,
+    val mutual: Boolean = false,
 )
+
+/** Public fields shown in the user sheet. */
+@Immutable
+data class PublicProfile(
+    val person: Person,
+    val handle: String,
+    val joined: Long,
+    val posts: Int,
+    val points: Long,
+    val relation: String,
+    val forumOpen: Boolean,
+    val canChat: Boolean,
+    val social: FollowStats? = null,
+)
+
+enum class FollowList(val key: String) { Followers("followers"), Following("following") }
+
+@Immutable
+data class FollowStats(
+    val followers: Int?,
+    val following: Int?,
+    val follows: Boolean,
+    val showFollowers: Boolean,
+    val showFollowing: Boolean,
+    val mutual: Boolean = false,
+)
+
+internal data class FollowPage(val users: List<Person> = emptyList(), val next: Long = 0, val error: String? = null)
 
 /** One kind of reaction to a message: a sticker and the [users] who chose it. */
 @Immutable
 data class Reaction(val name: String, val users: List<String>)
 
 enum class SendState { Sent, Sending, Failed }
+
+@Immutable
+data class MessageReply(val id: Long, val by: String, val name: String, val text: String) {
+    fun visible(now: Long = System.currentTimeMillis()) = id > 0 && id > now - 90L * 86400000
+}
 
 @Immutable
 data class ChatMessage(
@@ -56,6 +92,7 @@ data class ChatMessage(
     val reactions: List<Reaction> = emptyList(),
     /** Whether messages right before this one may be missing on this device. */
     val gap: Boolean = false,
+    val reply: MessageReply? = null,
 ) {
     /** The reactions once [user] picks [name]; the same one again removes it. */
     fun toggled(user: String, name: String): List<Reaction> {
@@ -192,6 +229,11 @@ data class Chat(
 @Immutable
 data class FriendsUi(
     val stage: FriendsStage = FriendsStage.SignedOut,
+    val communityVersion: Int = 0,
+    val interactions: Int? = null,
+    val interactionRevision: Long = 0,
+    val allowDirect: Boolean? = null,
+    val direct: List<Person> = emptyList(),
     /** Id of the signed-in user; empty before the first answer. */
     val myId: String = "",
     /** Account ID of the signed-in user; empty before the first answer. */
@@ -221,12 +263,12 @@ data class FriendsUi(
 
     /** Unread messages, requests and invites; silent groups count once they mention the user. */
     val unread: Int
-        get() = pending + friends.sumOf { chats[it.id]?.unread ?: 0 } +
+        get() = pending + (friends + direct).sumOf { chats[it.id]?.unread ?: 0 } +
             (groups + former).sumOf { group -> chats[group.id]?.takeIf { !group.silent || it.mentioned }?.unread ?: 0 }
 
     /** Friends and groups with the most recent chat first, then the friends online. */
     val conversations: List<Conversation>
-        get() = (friends.map { Conversation(it.id, it.nickname, person = it) } + (groups + former).map { Conversation(it.id, it.name, group = it) })
+        get() = ((friends + direct).map { Conversation(it.id, it.nickname, person = it) } + (groups + former).map { Conversation(it.id, it.name, group = it) })
             .sortedWith(
                 compareByDescending<Conversation> { it.pinned }
                     .thenByDescending { chats[it.id]?.last?.id ?: it.group?.joined ?: 0L }
@@ -235,6 +277,24 @@ data class FriendsUi(
             )
 
     fun group(id: String): Group? = groups.firstOrNull { it.id == id }
+
+    /** The state without people and chats, for pages that show neither. */
+    val account: FriendsUi
+        get() = copy(
+            direct = emptyList(), friends = emptyList(), requests = emptyList(), blocked = emptyList(), invites = emptyList(),
+            joinRequests = emptyList(), members = emptyMap(), chats = emptyMap(),
+        )
+
+    /** The state with nothing but the chat of [peer]. */
+    fun only(peer: String): FriendsUi = account.copy(
+        direct = direct.filter { it.id == peer }, friends = friends.filter { it.id == peer },
+        groups = groups.filter { it.id == peer }, former = former.filter { it.id == peer }, applied = emptySet(),
+        members = members.filterKeys { it == peer }, chats = chats.filterKeys { it == peer },
+    )
+
+    /** The state for the list of chats, without the loaded messages and members. */
+    val overview: FriendsUi
+        get() = copy(members = emptyMap(), chats = chats.mapValues { (_, chat) -> Chat(unread = chat.unread, last = chat.last, mentioned = chat.mentioned) })
 
     /** Ids of the groups that have a chat page. */
     val groupChats: List<String> get() = (groups + former).map { it.id }

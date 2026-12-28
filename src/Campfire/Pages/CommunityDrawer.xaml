@@ -1,0 +1,37 @@
+<UserControl x:Class="Campfire.Pages.CommunityDrawer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Campfire.Localization"
+             KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
+    <UserControl.Resources>
+        <ResourceDictionary Source="../Themes/Panes.xaml" />
+    </UserControl.Resources>
+    <Grid ClipToBounds="True">
+        <Border x:Name="Mask" Background="{DynamicResource BrushDialogMask}" MouseLeftButtonDown="Outside" />
+        <Border x:Name="Panel" HorizontalAlignment="Right" Width="390" Background="{DynamicResource BrushSurface}"
+                BorderBrush="{DynamicResource Brush6}" BorderThickness="1,0,0,0">
+            <Border.RenderTransform><TranslateTransform x:Name="Shift" /></Border.RenderTransform>
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" Margin="16,17,16,12">
+                    <Button x:Name="CloseButton" HorizontalAlignment="Left" Style="{StaticResource IconButton}"
+                            ToolTip="{loc:Text Dialog.Close}" AutomationProperties.Name="{loc:Text Dialog.Close}" Click="CloseClick">
+                        <Path Style="{StaticResource Glyph}" Data="M3,3 L13,13 M3,13 L13,3" />
+                    </Button>
+                    <TextBlock x:Name="Title" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Brush1}"
+                               VerticalAlignment="Center" HorizontalAlignment="Center" />
+                    <Button x:Name="More" HorizontalAlignment="Right" Style="{StaticResource IconButton}"
+                            ToolTip="{loc:Text Forum.More}" AutomationProperties.Name="{loc:Text Forum.More}" Click="MoreClick">
+                        <Path Style="{StaticResource Glyph}" StrokeThickness="2.8" Data="M3,8 L3.01,8 M8,8 L8.01,8 M13,8 L13.01,8" />
+                    </Button>
+                </Grid>
+                <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel Margin="22,8,22,22">
+                        <StackPanel x:Name="Head" />
+                        <TextBlock x:Name="Note" Foreground="{DynamicResource BrushGray4}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <StackPanel x:Name="Items" />
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

@@ -27,6 +27,9 @@ import top.mccampfire.app.data.effectivePlayerName
 import top.mccampfire.core.link.LinkOptions
 import top.mccampfire.core.link.LinkRole
 import top.mccampfire.core.link.LinkSession
+import java.util.Locale
+import top.mccampfire.core.link.LinkError
+import top.mccampfire.core.link.LinkStage
 import top.mccampfire.core.link.LinkState
 import top.mccampfire.core.link.LinkTexts
 import top.mccampfire.core.link.PublicNodes
@@ -73,6 +76,7 @@ class LinkController(
     val state: StateFlow<LinkState> = session.state
 
     init {
+        scope.launch { countJoins() }
         if (BuildConfig.DEBUG) {
             scope.launch {
                 while (true) {
@@ -80,6 +84,28 @@ class LinkController(
                     if (state.value.isActive) runtime.rawInfo()?.let { log.info("Network info: " + withoutEvents(it)) }
                 }
             }
+        }
+    }
+
+    /** Counts how joining rooms ends, without anything about the rooms. */
+    private suspend fun countJoins() {
+        var before = state.value
+        state.collect { now ->
+            if (now.role == LinkRole.Guest && now.stage != before.stage) {
+                when (now.stage) {
+                    LinkStage.Working -> telemetry.count("join.start")
+                    LinkStage.Ready -> if (before.stage == LinkStage.Working) {
+                        telemetry.count(if (now.hostPeer?.isDirect == true) "join.direct" else "join.relay")
+                    }
+                    LinkStage.Failed -> if (before.stage == LinkStage.Working) {
+                        telemetry.count("join.fail." + (now.error ?: LinkError.Unexpected).name.lowercase(Locale.ROOT))
+                    }
+                    LinkStage.Idle -> Unit
+                }
+            } else if (now.stage == LinkStage.Idle && before.stage == LinkStage.Working && before.role == LinkRole.Guest) {
+                telemetry.count("join.cancel")
+            }
+            before = now
         }
     }
 

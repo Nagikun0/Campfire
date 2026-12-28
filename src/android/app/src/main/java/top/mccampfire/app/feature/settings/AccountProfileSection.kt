@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeroui.kit.components.*
 import com.zeroui.kit.motion.Reveal
 import com.zeroui.kit.motion.delayedFadeIn
@@ -29,6 +30,12 @@ import top.mccampfire.app.R
 import top.mccampfire.app.data.AccountProfile
 import top.mccampfire.app.data.AccountService
 import top.mccampfire.app.data.LoginDevice
+import top.mccampfire.app.feature.forum.forumError
+import top.mccampfire.app.feature.friends.LoadFailed
+import top.mccampfire.app.feature.friends.appContainer
+import top.mccampfire.app.friends.FollowList
+import top.mccampfire.app.friends.FollowStats
+import top.mccampfire.app.friends.FriendsStage
 import top.mccampfire.app.ui.StatusRow
 import top.mccampfire.app.ui.motion.RevealRows
 
@@ -139,6 +146,7 @@ internal fun ProfileSection(account: AccountProfile, onSignedOut: () -> Unit) {
                 onClick = { perform("delete_cancel", done = R.string.account_delete_cancelled) })
         }
     }
+    key(account.id) { FollowPrivacySection(account.id, enabled = !working) }
     SectionTitle(stringResource(R.string.account_manage))
     ListCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
         ArrowPreference(title = stringResource(R.string.account_change_password), enabled = !working,
@@ -181,6 +189,56 @@ internal fun ProfileSection(account: AccountProfile, onSignedOut: () -> Unit) {
         onDismiss = { confirmAll = false },
         onConfirm = { confirmAll = false; perform("logout_all") },
     )
+}
+
+@Composable
+private fun FollowPrivacySection(user: String, enabled: Boolean) {
+    val friends = appContainer().friends
+    val ui by friends.state.collectAsStateWithLifecycle()
+    if (ui.myId != user || ui.communityVersion == 0) return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val online = ui.stage == FriendsStage.Online
+    var stats by remember { mutableStateOf<FollowStats?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var retry by remember { mutableIntStateOf(0) }
+    LaunchedEffect(online, retry) {
+        error = null
+        stats = null
+        if (online) {
+            error = friends.profile(user) { stats = it.social }
+            if (error == null && stats == null) error = "unavailable"
+        }
+    }
+    val current = stats
+    SectionTitle(stringResource(R.string.follow_privacy))
+    ListCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+        when {
+            !online || error != null -> LoadFailed(error ?: "network") { friends.retry(); retry++ }
+            current == null -> ListRow(summary = stringResource(R.string.loading))
+            else -> FollowList.entries.forEach { kind ->
+                val followers = kind == FollowList.Followers
+                SwitchPreference(
+                    title = stringResource(if (followers) R.string.show_followers else R.string.show_following),
+                    checked = if (followers) current.showFollowers else current.showFollowing,
+                    enabled = enabled && !saving,
+                    onCheckedChange = { allow ->
+                        saving = true
+                        scope.launch {
+                            try {
+                                friends.showList(kind, allow) { stats = it }?.let {
+                                    Toast.makeText(context, forumError(it), Toast.LENGTH_SHORT).show()
+                                }
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
 }
 
 @Composable

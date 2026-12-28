@@ -30,18 +30,24 @@ import kotlinx.coroutines.launch
 import top.mccampfire.app.feature.forum.ForumDraftsPage
 import top.mccampfire.app.feature.forum.ForumNewPage
 import top.mccampfire.app.feature.forum.ForumPostPage
+import top.mccampfire.app.feature.forum.UserProfilePage
 import top.mccampfire.app.feature.forum.ForumSavedPage
 import top.mccampfire.app.feature.forum.ForumStaffPage
 import top.mccampfire.app.feature.friends.ChatPage
 import top.mccampfire.app.feature.friends.FriendAddPage
+import top.mccampfire.app.feature.friends.FriendOptionPage
 import top.mccampfire.app.feature.friends.FriendOptionsPage
 import top.mccampfire.app.feature.friends.FriendRequestsPage
 import top.mccampfire.app.feature.friends.GroupInfoPage
 import top.mccampfire.app.feature.friends.GroupInvitePage
+import top.mccampfire.app.feature.friends.GroupManagePage
+import top.mccampfire.app.feature.friends.GroupMembersPage
+import top.mccampfire.app.feature.friends.title
 import top.mccampfire.app.feature.linksettings.AllowlistPage
 import top.mccampfire.app.feature.linksettings.DiagnosticsPage
 import top.mccampfire.app.feature.linksettings.GameFoldersPage
 import top.mccampfire.app.feature.linksettings.LinkLogPage
+import top.mccampfire.app.feature.linksettings.LinkOptionsPage
 import top.mccampfire.app.feature.linksettings.NodesPage
 import top.mccampfire.app.feature.lobby.LobbyPublishPage
 import top.mccampfire.app.feature.lobby.LobbyRoomPage
@@ -51,7 +57,7 @@ import top.mccampfire.app.feature.room.JoinPage
 import top.mccampfire.app.feature.room.RoomPage
 import top.mccampfire.app.feature.room.RoomSettingsPage
 import top.mccampfire.app.feature.settings.AboutPage
-import top.mccampfire.app.feature.settings.AccountOverlayHost
+import top.mccampfire.app.ui.glass.PageSheetHost
 import top.mccampfire.app.feature.settings.AccountPage
 import top.mccampfire.app.feature.settings.AppSettingsPage
 import top.mccampfire.app.feature.settings.ContributorsPage
@@ -99,7 +105,7 @@ fun AppRoot(welcomeCompleted: Boolean, lookChosen: Boolean, pageTransition: Page
         when (stage) {
             RootStage.Welcome -> WelcomeScreen()
             RootStage.Look -> AppearanceSetup(onDone = LocalAppController.current::finishSetup)
-            RootStage.Main -> AccountOverlayHost { AppNavGraph(pageTransition) }
+            RootStage.Main -> PageSheetHost { AppNavGraph(pageTransition) }
         }
     }
 }
@@ -118,10 +124,21 @@ private fun AppNavGraph(pageTransition: PageTransition) {
     val swap = rememberPageSwap(controller)
     val friends = (LocalContext.current.applicationContext as CampfireApp).container.friends
     val target by friends.target.collectAsStateWithLifecycle()
-    LaunchedEffect(target) {
+    val stage by remember(friends) { friends.state.map { it.stage }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(remember(friends) { friends.state.value.stage })
+    LaunchedEffect(target, stage) {
         val wanted = target ?: return@LaunchedEffect
+        if (wanted.startsWith("interaction/")) {
+            if (stage != top.mccampfire.app.friends.FriendsStage.Online) return@LaunchedEffect
+            friends.openTarget(null)
+            val message = friends.notificationTarget(wanted) ?: return@LaunchedEffect
+            if (message.post > 0) controller.pushUnique(AppRoute.ForumPost(message.post, comment = message.comment))
+            else controller.pushUnique(AppRoute.Interactions)
+            return@LaunchedEffect
+        }
         friends.openTarget(null)
         when (wanted) {
+            FriendNotifier.TargetInteractions -> controller.pushUnique(AppRoute.Interactions)
             FriendNotifier.TargetRequests -> controller.pushUnique(AppRoute.FriendRequests)
             FriendNotifier.TargetFriends -> Unit
             else -> {
@@ -231,6 +248,7 @@ private fun AppNavGraph(pageTransition: PageTransition) {
                 peer = route.id,
                 onBack = { controller.pop() },
                 onInfo = { controller.pushUnique(AppRoute.GroupInfo(route.id)) },
+                onNavigate = { target -> if (target is AppRoute.FriendChat) controller.openChat(target.id) else controller.pushUnique(target) },
                 onRoom = { controller.pushUnique(AppRoute.Room) },
             )
         }
@@ -248,6 +266,9 @@ private fun AppNavGraph(pageTransition: PageTransition) {
                 })
             }
         }
+        page<AppRoute.GroupNotice>(controller) { route ->
+            top.mccampfire.app.feature.friends.GroupNoticePage(route.id) { controller.pop() }
+        }
         page<AppRoute.GroupInfo>(controller) { route ->
             val snackbar = remember { SnackbarHostState() }
             val scope = rememberCoroutineScope()
@@ -256,28 +277,73 @@ private fun AppNavGraph(pageTransition: PageTransition) {
                     pad = padding,
                     id = route.id,
                     onInvite = { controller.pushUnique(AppRoute.GroupInvite(route.id)) },
-                    onChat = { peer -> controller.openChat(peer) },
+                    onNavigate = { target -> if (target is AppRoute.FriendChat) controller.openChat(target.id) else controller.pushUnique(target) },
                     toast = { message -> scope.launch { snackbar.showSnackbar(message) } },
                 )
             }
         }
+        page<AppRoute.GroupMembers>(controller) { route ->
+            val context = LocalContext.current
+            GroupMembersPage(
+                id = route.id,
+                onBack = { controller.pop() },
+                onInvite = { controller.pushUnique(AppRoute.GroupInvite(route.id)) },
+                onNavigate = { target -> if (target is AppRoute.FriendChat) controller.openChat(target.id) else controller.pushUnique(target) },
+                toast = { message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() },
+            )
+        }
+        page<AppRoute.GroupManage>(controller) { route ->
+            SettingsPage(controller, R.string.group_manage) { padding -> GroupManagePage(padding, route.id, onBack = { controller.pop() }) }
+        }
         page<AppRoute.FriendAdd>(controller) {
-            SettingsPage(controller, R.string.friends_add) { padding ->
-                FriendAddPage(padding, onChat = { peer -> swap.replaceTop(AppRoute.FriendChat(peer)) })
-            }
+            FriendAddPage(onBack = { controller.pop() }, onChat = { peer -> swap.replaceTop(AppRoute.FriendChat(peer)) })
         }
         page<AppRoute.FriendRequests>(controller) {
             SettingsPage(controller, R.string.groups_pending) { padding -> FriendRequestsPage(padding) }
         }
         page<AppRoute.FriendOptions>(controller) {
-            SettingsPage(controller, R.string.friends_options) { padding -> FriendOptionsPage(padding) }
+            SettingsPage(controller, R.string.friends_options) { padding -> FriendOptionsPage(padding, onNavigate = { controller.pushUnique(it) }) }
         }
-        page<AppRoute.ForumPost>(controller) { route -> ForumPostPage(route.id, onBack = { controller.pop() }, onOpenGroup = { controller.openChat(it) }) }
+        page<AppRoute.FriendOption>(controller) { route ->
+            SettingsPage(controller, route.section.title) { padding -> FriendOptionPage(padding, route.section) }
+        }
+        page<AppRoute.Interactions>(controller) {
+            top.mccampfire.app.feature.forum.InteractionPageScreen({ controller.pop() }, { controller.pushUnique(it) })
+        }
+        page<AppRoute.ForumPost>(controller) { route ->
+            ForumPostPage(
+                id = route.id,
+                targetId = route.comment,
+                answering = route.reply,
+                onBack = { controller.pop() },
+                onOpenChat = { controller.openChat(it) },
+                onOpenPost = { id -> controller.pushUnique(AppRoute.ForumPost(id, route.depth + 1)) },
+                onOpenProfile = { user -> controller.pushUnique(AppRoute.UserProfile(user, route.depth)) },
+                onEdit = { controller.pushUnique(AppRoute.ForumEdit(route.id)) },
+            )
+        }
+        page<AppRoute.UserProfile>(controller) { route ->
+            UserProfilePage(
+                user = route.user,
+                onProfile = { controller.pushUnique(AppRoute.UserProfile(it, route.depth + 1)) },
+                onBack = { controller.pop() },
+                onChat = { controller.openChat(it) },
+                onPost = { controller.pushUnique(AppRoute.ForumPost(it, route.depth + 1)) },
+                onMine = { controller.pushUnique(AppRoute.ForumMine) },
+                onAccount = { controller.pushUnique(AppRoute.Account) },
+            )
+        }
         page<AppRoute.ForumDrafts>(controller) {
             ForumDraftsPage(onBack = { controller.pop() }, onOpen = { controller.pushUnique(AppRoute.ForumNew(it)) })
         }
         page<AppRoute.ForumSaved>(controller) {
             ForumSavedPage(onBack = { controller.pop() }, onOpen = { controller.pushUnique(AppRoute.ForumPost(it)) })
+        }
+        page<AppRoute.ForumMine>(controller) {
+            ForumSavedPage(mine = true, onBack = { controller.pop() }, onOpen = { controller.pushUnique(AppRoute.ForumPost(it)) })
+        }
+        page<AppRoute.ForumEdit>(controller) { route ->
+            ForumNewPage(id = "", editing = route.post, onBack = { controller.pop() }, onDone = { controller.pop() })
         }
         page<AppRoute.ForumStaff>(controller) {
             ForumStaffPage(onBack = { controller.pop() }, onOpen = { controller.pushUnique(AppRoute.ForumPost(it)) })
@@ -295,6 +361,7 @@ private fun AppNavGraph(pageTransition: PageTransition) {
             val scope = rememberCoroutineScope()
             SettingsPage(controller, R.string.lobby_room_title, snackbar) { padding ->
                 LobbyRoomPage(
+                    onHidden = { controller.pop() },
                     pad = padding,
                     roomId = route.id,
                     onJoin = { code ->
@@ -313,7 +380,15 @@ private fun AppNavGraph(pageTransition: PageTransition) {
         }
         page<AppRoute.Account>(controller) {
             SettingsPage(controller, R.string.account_page) { padding ->
-                AccountPage(padding, onSignedOut = { controller.pop() })
+                AccountPage(padding, onSignedOut = {
+                    controller.pop()
+                    if (controller.backStack.lastOrNull() is AppRoute.UserProfile) controller.pop()
+                })
+            }
+        }
+        page<AppRoute.LinkOptions>(controller) {
+            SettingsPage(controller, R.string.link_options) { padding ->
+                LinkOptionsPage(padding, onNavigate = { controller.pushUnique(it) })
             }
         }
         page<AppRoute.AppSettings>(controller) {

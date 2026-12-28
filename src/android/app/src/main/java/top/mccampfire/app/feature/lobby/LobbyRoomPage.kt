@@ -39,13 +39,13 @@ import com.zeroui.kit.components.ConfirmDialog
 import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.ListRow
 import com.zeroui.kit.components.Text
-import com.zeroui.kit.components.TextField
 import com.zeroui.kit.motion.ZeroMotion
 import com.zeroui.kit.motion.rememberLastNonNull
 import com.zeroui.kit.theme.ZeroTheme
 import kotlinx.coroutines.launch
 import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
+import top.mccampfire.app.ui.glass.InputField
 import top.mccampfire.app.ui.motion.FadingButton
 import top.mccampfire.app.ui.motion.RevealBanner
 import top.mccampfire.app.ui.motion.change
@@ -57,12 +57,13 @@ import top.mccampfire.core.lobby.LobbyRoom
 
 /** Details of one lobby room with the join and report actions. */
 @Composable
-fun LobbyRoomPage(pad: PaddingValues, roomId: String, onJoin: (RoomCode) -> Unit, toast: (String) -> Unit) {
+fun LobbyRoomPage(onHidden: () -> Unit, pad: PaddingValues, roomId: String, onJoin: (RoomCode) -> Unit, toast: (String) -> Unit) {
     val context = LocalContext.current
     val repository = (context.applicationContext as CampfireApp).container.lobby
     val state by repository.state.collectAsStateWithLifecycle()
     val room = state.list?.rooms?.firstOrNull { it.id == roomId }
     val known = rememberLastNonNull(room)
+    var confirmBlock by remember(roomId) { mutableStateOf(false) }
     var confirmReport by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val transform = change(ZeroMotion::fadeThrough)
@@ -77,13 +78,26 @@ fun LobbyRoomPage(pad: PaddingValues, roomId: String, onJoin: (RoomCode) -> Unit
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (listed && known != null) {
-                RoomDetails(known, join = { password -> onJoin(repository.join(known.id, password)) }, onReport = { confirmReport = true })
+                RoomDetails(known, onBlock = { confirmBlock = true }, join = { password -> onJoin(repository.join(known.id, password)) }, onReport = { confirmReport = true })
             } else {
                 AccentBanner(text = stringResource(R.string.lobby_gone))
             }
         }
     }
 
+    if (confirmBlock && room != null) {
+        ConfirmDialog(
+            title = stringResource(R.string.lobby_block_rooms),
+            message = stringResource(R.string.lobby_block_rooms_note),
+            confirmText = stringResource(R.string.ok),
+            onDismiss = { confirmBlock = false },
+            onConfirm = {
+                confirmBlock = false
+                repository.setHidden(room.creator, room.host.ifBlank { room.title })
+                onHidden()
+            },
+        )
+    }
     if (confirmReport && room != null) {
         val reported = stringResource(R.string.lobby_reported)
         val failed = stringResource(R.string.lobby_error)
@@ -112,7 +126,7 @@ fun LobbyRoomPage(pad: PaddingValues, roomId: String, onJoin: (RoomCode) -> Unit
 
 /** What is known about a [room], with the actions; [join] gets the typed password. */
 @Composable
-private fun RoomDetails(room: LobbyRoom, join: suspend (String?) -> Unit, onReport: () -> Unit) {
+private fun RoomDetails(room: LobbyRoom, onBlock: () -> Unit, join: suspend (String?) -> Unit, onReport: () -> Unit) {
     val scope = rememberCoroutineScope()
     var password by rememberSaveable { mutableStateOf("") }
     var joining by remember { mutableStateOf(false) }
@@ -141,7 +155,7 @@ private fun RoomDetails(room: LobbyRoom, join: suspend (String?) -> Unit, onRepo
     }
     if (room.locked) {
         Card(contentPadding = PaddingValues(16.dp)) {
-            TextField(
+            InputField(
                 value = password,
                 onValueChange = { if (it.length <= 64) password = it },
                 label = stringResource(R.string.lobby_password_hint),
@@ -194,6 +208,7 @@ private fun RoomDetails(room: LobbyRoom, join: suspend (String?) -> Unit, onRepo
         )
     }
     ListCard {
+        if (room.creator.isNotBlank()) ArrowPreference(title = stringResource(R.string.lobby_block_rooms), onClick = onBlock)
         ArrowPreference(title = stringResource(R.string.lobby_report), onClick = onReport)
     }
 }

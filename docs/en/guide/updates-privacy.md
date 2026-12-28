@@ -39,6 +39,7 @@ At most once a day per computer, and only:
 - a statistics ID, generated randomly on first send, unrelated to the multiplayer device identity and resettable at any time;
 - the program version, Windows version and architecture, .NET Framework version and display language;
 - how often features such as creating a room, joining a room and repairing a launcher were used;
+- how joining a room ended: success, cancellation or the kind of failure, without room information;
 - the rough country and province, inferred by the server from the network origin.
 
 **View what is sent** shows the complete content of the next report.

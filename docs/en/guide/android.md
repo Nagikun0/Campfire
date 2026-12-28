@@ -26,7 +26,7 @@ While the game is in the foreground, Campfire keeps the room connected in the ba
 | Multiplayer | Create a room, join a room, the current room and the multiplayer steps; cards can be reordered with a long press or removed from the page |
 | Lobby | Browse the rooms listed in the lobby |
 | Friends | See the status of friends and what they are playing, add friends, chat and create groups |
-| Me | Your account, drafts, saved posts and the multiplayer settings: player, network, privacy, game folders, room and diagnostics |
+| Me | Profile, check-in, drafts, saved posts and the multiplayer settings: player, network, privacy, game folders, room and diagnostics |
 
 The button in the top right corner of the **Multiplayer** tab opens **App settings**, with the theme, language, updates and notices, Support the project and About.
 
@@ -109,7 +109,7 @@ The host opens **List in the lobby** from the **Tools** card on the room page, a
 
 Once you sign in to a Campfire account, the **Friends** tab lists your friends, your groups and the latest messages. A new message appears as a notification that opens the chat. For adding friends and the privacy options, see [Friends and chat](./friends).
 
-After you leave the app, Campfire checks for new messages from time to time and shows a notification only when there is one. It may arrive 10 minutes late or more. For instant delivery, turn on **Instant messages** in the friend settings. A permanent notification is then shown. Select **Hide the permanent notification** to turn it off in the system settings; messages still arrive.
+After you leave the app, Campfire checks for new messages from time to time and shows a notification only when there is one. It may arrive 10 minutes late or more. For instant delivery, turn on **Instant messages** under **Friend Settings** › **Notifications**. A permanent notification is then shown. Select **Hide the permanent notification** to turn it off in the system settings; messages still arrive.
 
 <div class="phones">
   <figure>
@@ -134,7 +134,9 @@ See [Voice Chat](./voice) for the full description.
 
 ## Me
 
-The **Me** tab shows your account, with two cards below it:
+After signing in, tap anywhere in the account row at the top of **Me** to open your profile. Tap the gear in the upper right to manage your [account](./account), or open **My posts** to check the review status of your posts.
+
+Tap the green bottle beside the experience bar to check in. An empty bottle with a check mark means you have checked in today. Below the bar you’ll find two shortcuts.
 
 - **Drafts**: posts you have not published. They are kept when you leave the editor, only on this device, and are never uploaded.
 - **Saved**: the posts you saved. They belong to your account, so you also see them on other devices.
@@ -163,7 +165,7 @@ The rest of the tab holds the multiplayer settings:
 - **Notices**: fetched at startup; turn off **Receive notices** in **App settings**.
 - **Usage statistics**: the first time you reach the main screen, Campfire asks whether to send anonymous usage statistics; nothing is sent by default. Once allowed, a report goes out at most once a day; **App settings** can turn it off, show the next report or reset the statistics ID.
 - **Skin faces**: when premium players are in the room, the player list shows their skin faces; turn off **Show skin faces** in **Me**.
-- **Check for updates**: off by default. Once turned on in **App settings**, Campfire looks for a new version at startup; when one is found, **Update** opens the download address in your browser. The app itself downloads and installs no programs.
+- **Check for updates**: on by default, and can be turned off in **App settings**. While it is on, Campfire looks for a new version at startup; when one is found, **Update** opens the download address in your browser. The app itself downloads and installs no programs.
 - All network activity of the Android app is listed in [Network Security](./security#android).
 
 ## FAQ

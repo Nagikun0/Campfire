@@ -275,6 +275,22 @@ namespace Campfire.Link
 
         // ======================== Lobby ========================
 
+        public static Dictionary<string, string> HiddenHosts
+        {
+            get
+            {
+                var hosts = new Dictionary<string, string>();
+                foreach (string entry in (AppSettings.Get("lobby.hidden") ?? "").Split(','))
+                {
+                    int index = entry.IndexOf(':');
+                    if (index > 0)
+                        hosts[entry.Substring(0, index)] = Uri.UnescapeDataString(entry.Substring(index + 1));
+                }
+                return hosts;
+            }
+            set => AppSettings.Set("lobby.hidden", string.Join(",", value.Select(item => item.Key + ":" + Uri.EscapeDataString(item.Value))));
+        }
+
         /// <summary>The room name last used in the lobby, offered again next time.</summary>
         public static string LobbyTitle
         {

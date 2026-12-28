@@ -49,6 +49,9 @@ namespace Campfire.Pages
             RepeatPassword.PasswordChanged += EditChanged;
             Shelves.Visibility = Show(FriendService.IsAvailable);
             FriendService.Changed += ShowShelves;
+            FriendService.PointsChanged += (earned, next) => ShowLevel();
+            Text.LanguageChanged += (sender, e) => ShowLevel();
+            _midnight.Tick += (sender, e) => { _midnight.Stop(); _pointsAsked = false; ShowShelves(); };
             FriendService.SavedPostsChanged += ShowShelves;
             ForumDrafts.Changed += ShowShelves;
             Render();
@@ -60,7 +63,28 @@ namespace Campfire.Pages
         /// <summary>Shows how many drafts and saved posts the account has.</summary>
         private void ShowShelves()
         {
+            int? unread = FriendService.InteractionCount;
+            InteractionShelf.Visibility = Show(unread.HasValue);
+            InteractionBadge.Content = unread > 0 ? FriendsPage.Badge(unread.Value) : null;
             var state = FriendService.State;
+            bool available = state == FriendsState.Online && FriendService.Community;
+            RefreshFollowPrivacy();
+            LevelCard.Visibility = Show(available);
+            ProfileBlock.Visibility = Show(available);
+            if (!available || !IsVisible)
+            {
+                _pointsAsked = false;
+                _midnight.Stop();
+            }
+            else if (!_pointsAsked)
+            {
+                _pointsAsked = true;
+                var now = DateTime.UtcNow.AddHours(8);
+                _midnight.Interval = now.Date.AddDays(1).AddSeconds(1) - now;
+                _midnight.Start();
+                ShowLevel();
+                _ = RequestLevelAsync(false);
+            }
             bool member = state == FriendsState.Online || state == FriendsState.Connecting;
             Motion.ChangeText(DraftsCount, member ? ForumDrafts.All?.Count.ToString() ?? "" : "");
             Motion.ChangeText(SavedCount, member ? FriendService.SavedPosts?.ToString() ?? "" : "");
@@ -73,6 +97,98 @@ namespace Campfire.Pages
             }
         }
 
+        private string _privacyUser;
+        private int _privacyRequest;
+
+        private async void RefreshFollowPrivacy()
+        {
+            var user = IsVisible && _mode == "login" && FriendService.State == FriendsState.Online &&
+                FriendService.Community && FriendService.Me?.Id == _account.UserId ? _account.UserId : null;
+            if (_privacyUser == user) return;
+            _privacyUser = user;
+            int request = ++_privacyRequest;
+            FollowPrivacy.Visibility = Visibility.Collapsed;
+            if (user == null) return;
+            var (error, profile) = await FriendService.ProfileAsync(user);
+            if (request != _privacyRequest) return;
+            var stats = profile?.Social;
+            if (stats == null && error == null) return;
+            FollowPrivacy.Visibility = Visibility.Visible;
+            FollowPrivacy.IsEnabled = true;
+            RetryPrivacy.Visibility = Show(stats == null);
+            ShowFollowers.Visibility = ShowFollowing.Visibility = Show(stats != null);
+            ShowFollowers.IsChecked = stats?.ShowFollowers;
+            ShowFollowing.IsChecked = stats?.ShowFollowing;
+        }
+
+        private void RetryPrivacy_Click(object sender, RoutedEventArgs e)
+        {
+            _privacyUser = null;
+            RefreshFollowPrivacy();
+        }
+
+        private async void FollowPrivacy_Click(object sender, RoutedEventArgs e)
+        {
+            if (_privacyUser == null || _privacyUser != FriendService.Me?.Id) return;
+            int request = ++_privacyRequest;
+            var toggle = (CheckBox)sender;
+            bool allow = toggle.IsChecked == true;
+            FollowPrivacy.IsEnabled = false;
+            var (error, stats) = await FriendService.ShowListAsync(toggle == ShowFollowers, allow);
+            if (request != _privacyRequest) return;
+            FollowPrivacy.IsEnabled = true;
+            if (error != null)
+            {
+                toggle.IsChecked = !allow;
+                ShowState(ForumPage.Problem(error));
+                return;
+            }
+            ShowFollowers.IsChecked = stats.ShowFollowers;
+            ShowFollowing.IsChecked = stats.ShowFollowing;
+        }
+
+        private readonly DispatcherTimer _midnight = new DispatcherTimer();
+        private bool _pointsAsked, _loadingLevel;
+        private void Profile_Click(object sender, RoutedEventArgs e) => ((MainWindow)Window.GetWindow(this)).Drawer.Open(FriendService.Me);
+        private async void CheckIn_Click(object sender, RoutedEventArgs e) => await RequestLevelAsync(true);
+
+        private async Task RequestLevelAsync(bool claim)
+        {
+            if (_loadingLevel) return;
+            _loadingLevel = true;
+            CheckIn.IsEnabled = false;
+            string error = await FriendService.CheckInAsync(claim);
+            _loadingLevel = false;
+            ShowLevel();
+            if (error != null)
+            {
+                Streak.Text = ForumPage.Problem(error);
+                CheckIn.IsEnabled = true;
+            }
+        }
+
+        private void ShowLevel()
+        {
+            var data = FriendService.Progress;
+            bool done = data?.Checked == true;
+            string label = Text.Get(done ? "Community.Done" : "Community.Check");
+            CheckIn.ToolTip = label;
+            ToolTipService.SetShowOnDisabled(CheckIn, true);
+            System.Windows.Automation.AutomationProperties.SetName(CheckIn, label);
+            string bottle = done ? "checkin_empty" : "checkin_experience";
+            CheckIcon.Source = new BitmapImage(new Uri("pack://application:,,,/Campfire;component/Assets/Levels/" + bottle + ".png"));
+            CheckDone.Visibility = Show(done);
+            CheckIn.IsEnabled = !_loadingLevel && !done && data != null;
+            Level.Content = data == null ? null : LevelMark.Label(data.Level, 13);
+            ProfileBlock.Content = data == null ? null : LevelMark.Block(data.Level, 20);
+            Points.Text = data == null ? Text.Get("Forum.Loading") : "";
+            Experience.Value = data == null ? 0 : data.Next <= data.Start ? 1 : (data.Points - data.Start) / (double)(data.Next - data.Start);
+            Experience.Amount = data == null ? "" : data.Next == 0 ? data.Points.ToString() : data.Points + "/" + data.Next;
+            System.Windows.Automation.AutomationProperties.SetName(Experience, data == null ? "" : data.Next == 0
+                ? Text.Format("Community.Max", data.Points) : Text.Format("Community.Progress", data.Points, data.Next));
+            Streak.Text = data == null ? "" : Text.Format("Community.Streak", data.Streak);
+        }
+
         private void Shelf_Click(object sender, RoutedEventArgs e)
         {
             var state = FriendService.State;
@@ -80,6 +196,8 @@ namespace Campfire.Pages
                 ForumRequested?.Invoke(this, (string)((Button)sender).Tag);
             else if (Identifier.IsVisible)
                 Identifier.Focus();
+            else if (Handle.IsVisible)
+                Handle.Focus();
         }
 
         private static string Label(string key) => Text.Get("Account." + key);
@@ -91,6 +209,12 @@ namespace Campfire.Pages
             ShowShelves();
             if (IsVisible)
             {
+                if (!_busy && _mode == "login" && FirstForm != "login")
+                    Turn(() =>
+                    {
+                        _mode = FirstForm;
+                        Draw();
+                    });
                 if (!_busy) await RunAsync("me");
             }
             else
@@ -169,9 +293,12 @@ namespace Campfire.Pages
                 Motion.ChangeText(label, text);
         }
 
+        /// <summary>The form shown first: registration until an account has been used on this computer.</summary>
+        private string FirstForm => _account.HasSession || AppSettings.Get("account.used") == "1" ? "login" : "register";
+
         private void ClearForm()
         {
-            _mode = "login";
+            _mode = FirstForm;
             ResetEmail.Clear();
             ResetCode.Clear();
             NewEmail.Clear();
@@ -201,6 +328,7 @@ namespace Campfire.Pages
             Guest.Visibility = Show(!_account.HasSession);
             bool profile = login && _account.UserId != null;
             Member.Visibility = Show(profile);
+            RefreshFollowPrivacy();
             Session.Visibility = Show(login && _account.HasSession);
             Toggle(Retry, !profile || message == "network" || message == "unavailable");
             EditPassword.Visibility = EditEmail.Visibility = Show(profile);
@@ -246,7 +374,7 @@ namespace Campfire.Pages
             Devices.Visibility = Show(_mode == "sessions");
             Identifier.Visibility = Register.Visibility = Forgot.Visibility = Show(login);
             Back.Visibility = Show(!login);
-            Back.Content = Label("back");
+            Back.Content = Label(_mode == "register" ? "have_account" : "back");
             Repeat.Visibility = Show(!login);
             Recovery.Visibility = Show(_mode == "reset");
             Registration.Visibility = Show(_mode == "register");
@@ -322,10 +450,12 @@ namespace Campfire.Pages
             if (_busy) return;
             var target = (string)((Button)sender).Tag;
             StopConfirm();
+            string typed = _mode == "login" ? Identifier.Text.Trim() : "";
             Turn(() =>
             {
                 ClearForm();
                 _mode = target;
+                if (target == "register" && Regex.IsMatch(typed, "^[a-zA-Z][a-zA-Z0-9_]{3,19}$")) Handle.Text = typed;
                 if (target == "rename") Nickname.Text = _account.Nickname;
                 if (target == "handle") NewHandle.Text = _account.Handle;
                 Draw();
@@ -599,6 +729,10 @@ namespace Campfire.Pages
         /// <summary>Shows the result of a request.</summary>
         private void Finish(string action, string message, bool hadSession)
         {
+            if (_account.HasSession && AppSettings.Get("account.used") != "1")
+                AppSettings.Set("account.used", "1");
+            if (action == "login" && (message == "credentials" || message == "password"))
+                message = FirstForm == "login" ? "credentials" : "credentials_new";
             if (message == "credentials" && (action == "password" || action == "handle" || action == "email_remove" || action == "delete"))
             {
                 CurrentPassword.Clear();

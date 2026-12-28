@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -25,13 +26,20 @@ namespace Campfire.Online
                 return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-", "");
         }
 
+        /// <summary>由带有网关的网络接口得出的网络标识；没有这类接口时为空。</summary>
         internal static string Network()
         {
             try
             {
-                return Hash(string.Join(",", NetworkInterface.GetAllNetworkInterfaces()
+                var parts = NetworkInterface.GetAllNetworkInterfaces()
                     .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-                    .SelectMany(n => n.GetIPProperties().UnicastAddresses.Select(u => n.Id + u.Address)).OrderBy(x => x)));
+                    .Select(n => new { n.Id, Properties = n.GetIPProperties() })
+                    .Where(n => n.Properties.GatewayAddresses.Count > 0)
+                    .SelectMany(n => n.Properties.UnicastAddresses.Where(u => u.Address.AddressFamily == AddressFamily.InterNetwork)
+                        .Select(u => n.Id + u.Address)
+                        .Concat(n.Properties.GatewayAddresses.Select(g => n.Id + g.Address)))
+                    .Distinct().OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                return parts.Length == 0 ? "" : Hash(string.Join(",", parts));
             }
             catch { return ""; }
         }

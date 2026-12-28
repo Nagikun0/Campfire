@@ -9,7 +9,7 @@ class NavLayoutTest {
     fun forumComesFirstAndMultiplayerSecond() {
         val layout = AppSettings().navLayout(online = true)
 
-        assertEquals(listOf(MainTab.Forum, MainTab.Home, MainTab.Lobby, MainTab.Friends, MainTab.Settings), layout.order)
+        assertEquals(listOf(MainTab.Forum, MainTab.Home, MainTab.Search, MainTab.Friends, MainTab.Settings), layout.order)
         assertEquals(emptyList<MainTab>(), layout.hidden)
     }
 
@@ -17,15 +17,22 @@ class NavLayoutTest {
     fun newTabsJoinASavedOrderAtTheirDefaultPlace() {
         val layout = AppSettings(navOrder = "Lobby,Home,Settings").navLayout(online = true)
 
-        assertEquals(listOf(MainTab.Forum, MainTab.Lobby, MainTab.Home, MainTab.Friends, MainTab.Settings), layout.order)
+        assertEquals(listOf(MainTab.Forum, MainTab.Search, MainTab.Home, MainTab.Friends, MainTab.Settings), layout.order)
     }
 
     @Test
     fun hiddenTabsStayHidden() {
         val layout = AppSettings(navOrder = "Home,Lobby,Settings", navHidden = "Forum,Friends").navLayout(online = true)
 
-        assertEquals(listOf(MainTab.Home, MainTab.Lobby, MainTab.Settings), layout.order)
+        assertEquals(listOf(MainTab.Home, MainTab.Search, MainTab.Settings), layout.order)
         assertEquals(listOf(MainTab.Forum, MainTab.Friends), layout.hidden)
+    }
+
+    @Test
+    fun hiddenLobbyMigratesToSearchWithoutDuplicates() {
+        val layout = AppSettings(navOrder = "Forum,Home,Lobby,Search,Friends,Settings", navHidden = "Lobby,Search").navLayout(online = true)
+        assertEquals(listOf(MainTab.Search), layout.hidden)
+        assertEquals(listOf(MainTab.Forum, MainTab.Home, MainTab.Friends, MainTab.Settings), layout.order)
     }
 
     @Test
@@ -42,6 +49,6 @@ class NavLayoutTest {
 
         assertEquals(MainTab.Home, startTab(tabs, signedIn = false))
         assertEquals(MainTab.Forum, startTab(tabs, signedIn = true))
-        assertEquals(MainTab.Lobby, startTab(listOf(MainTab.Lobby, MainTab.Forum, MainTab.Home), signedIn = false))
+        assertEquals(MainTab.Search, startTab(listOf(MainTab.Search, MainTab.Forum, MainTab.Home), signedIn = false))
     }
 }

@@ -10,10 +10,13 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -30,12 +33,15 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -43,8 +49,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,8 +70,12 @@ import com.zeroui.kit.motion.LocalReducedMotion
 import com.zeroui.kit.motion.Reveal
 import com.zeroui.kit.motion.ZeroMotion
 import com.zeroui.kit.motion.rememberLastNonNull
+import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
 
 private val RowSize = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntSize.VisibilityThreshold)
 private val RowMove = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
@@ -74,15 +86,41 @@ private const val StaggerRows = 7
 /** Part of a [FadeOver] that each of its two values takes. */
 private const val FadePart = 0.6f
 
+/** Whether the page around an element is on screen; animations that never end stand still while it is not. */
+internal val LocalPageVisible = compositionLocalOf { true }
+
+/** Longest time a page may take to move in. */
+private const val EntranceMillis = 900L
+
+/** Part of the way at which a page that moves in counts as arrived. */
+private const val EntranceRest = 0.02f
+
+/** Returns [value] as it was when the page was opened until the page has moved in, and the current one from then on. */
+@Composable
+internal fun <T> afterEntrance(value: T): T {
+    val entrance = LocalNavTransitionScope.current
+    val first = remember { value }
+    var arrived by remember { mutableStateOf(false) }
+    LaunchedEffect(entrance) {
+        repeat(2) { withFrameNanos { } }
+        withTimeoutOrNull(EntranceMillis) {
+            snapshotFlow { !entrance.isRunning || abs(entrance.relativeDepth) < EntranceRest }.first { it }
+        }
+        arrived = true
+    }
+    return if (arrived) value else first
+}
+
 /** Lets a list row fade out when removed and, with [slides], glide to its new place. */
 @Composable
 internal fun LazyItemScope.movingRow(slides: Boolean = true): Modifier =
     if (LocalReducedMotion.current) Modifier else Modifier.animateItem(fadeInSpec = null, placementSpec = RowMove.takeIf { slides }, fadeOutSpec = tween(140))
 
-/** True for a moment after [rows] change; false while rows only change their height. */
+/** True for a moment after [rows] change; false while rows only change their height and when the first ones come in. */
 @Composable
 internal fun rememberSliding(rows: List<Any>): Boolean {
-    var sliding by remember(rows) { mutableStateOf(true) }
+    val before = remember { arrayOf(emptyList<Any>()) }
+    var sliding by remember(rows) { mutableStateOf(before[0].isNotEmpty().also { before[0] = rows }) }
     LaunchedEffect(rows) {
         delay(500)
         sliding = false
@@ -110,18 +148,38 @@ internal class Arrivals(private val list: LazyListState, first: Collection<Any> 
 @Composable
 internal fun Modifier.arriving(arrivals: Arrivals, key: Any): Modifier {
     val reduced = LocalReducedMotion.current
-    val wait = remember(key) { arrivals.delayOf(key) }
-    val progress = remember(key) { Animatable(if (wait == null || reduced) 1f else 0f) }
+    val wait = remember(key) { arrivals.delayOf(key).takeUnless { reduced } } ?: return this
+    val progress = remember(key) { Animatable(0f) }
     LaunchedEffect(key) {
-        if (progress.value < 1f) {
-            delay(wait ?: 0)
-            progress.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
-        }
+        delay(wait)
+        progress.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
     }
     return graphicsLayer {
         alpha = progress.value
         translationY = (1f - progress.value) * 18.dp.toPx()
     }
+}
+
+/** Whether an element that comes and goes is shown, or null while there is nothing to draw. */
+@Composable
+private fun rememberPresence(visible: Boolean): MutableTransitionState<Boolean>? {
+    val state = remember { MutableTransitionState(visible) }
+    state.targetState = visible
+    return state.takeIf { visible || it.currentState || !it.isIdle }
+}
+
+/** Shows [content] while [visible], like [Reveal]; costs nothing while hidden. */
+@Composable
+internal fun Unfold(visible: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val presence = rememberPresence(visible) ?: return
+    val reduced = LocalReducedMotion.current
+    AnimatedVisibility(
+        visibleState = presence,
+        modifier = modifier,
+        enter = if (reduced) EnterTransition.None else expandVertically(RowSize, Alignment.Top) + fadeIn(tween(220, delayMillis = 60, easing = LinearOutSlowInEasing)),
+        exit = if (reduced) ExitTransition.None else fadeOut(tween(120)) + shrinkVertically(RowSize, Alignment.Top),
+        label = "unfold",
+    ) { Column(content = content) }
 }
 
 private class RevealRow<T>(item: T, shown: Boolean) {
@@ -246,9 +304,10 @@ internal fun Modifier.popping(on: Boolean): Modifier {
 /** Shows [content] while [visible]: it pops in from a point and shrinks away. */
 @Composable
 internal fun Pop(visible: Boolean, modifier: Modifier = Modifier, origin: TransformOrigin = TransformOrigin.Center, content: @Composable () -> Unit) {
+    val presence = rememberPresence(visible) ?: return
     val reduced = LocalReducedMotion.current
     AnimatedVisibility(
-        visible = visible,
+        visibleState = presence,
         modifier = modifier,
         enter = if (reduced) EnterTransition.None else fadeIn(tween(120)) + scaleIn(PopSpring, 0.3f, origin),
         exit = if (reduced) ExitTransition.None else fadeOut(tween(120)) + scaleOut(tween(150), 0.3f, origin),
@@ -259,9 +318,10 @@ internal fun Pop(visible: Boolean, modifier: Modifier = Modifier, origin: Transf
 /** Like [Pop], and the row around it makes room for the content and closes up after it. */
 @Composable
 internal fun RowScope.PopIn(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val presence = rememberPresence(visible) ?: return
     val reduced = LocalReducedMotion.current
     AnimatedVisibility(
-        visible = visible,
+        visibleState = presence,
         modifier = modifier,
         enter = if (reduced) EnterTransition.None else expandHorizontally(RowSize, clip = false) + fadeIn(tween(160, 40)) + scaleIn(PopSpring, 0.4f),
         exit = if (reduced) ExitTransition.None else fadeOut(tween(110)) + scaleOut(tween(150), 0.4f) + shrinkHorizontally(RowSize, clip = false),
@@ -269,28 +329,46 @@ internal fun RowScope.PopIn(visible: Boolean, modifier: Modifier = Modifier, con
     ) { content() }
 }
 
+/** Shows [value] as it is until it first changes, then lets [change] animate from the first value to the current one. */
+@Composable
+internal fun <S> UntilChanged(
+    value: S,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.TopStart,
+    content: @Composable (S) -> Unit,
+    change: @Composable (Transition<S>) -> Unit,
+) {
+    val state = remember { MutableTransitionState(value) }
+    var changed by remember { mutableStateOf(false) }
+    if (value != state.targetState) {
+        state.targetState = value
+        changed = true
+    }
+    if (changed) change(rememberTransition(state, "change")) else Box(modifier, alignment, propagateMinConstraints = true) { content(value) }
+}
+
 /** Rolls to a new [text], upwards for a larger number and downwards for a smaller one. */
 @Composable
 internal fun RollingText(text: String, modifier: Modifier = Modifier, alignment: Alignment = Alignment.CenterStart, content: @Composable (String) -> Unit) {
     val reduced = LocalReducedMotion.current
-    AnimatedContent(
-        targetState = text,
-        modifier = modifier,
-        transitionSpec = {
-            if (reduced) {
-                ContentTransform(EnterTransition.None, ExitTransition.None)
-            } else {
-                val way = if ((targetState.leadingNumber() ?: 0) < (initialState.leadingNumber() ?: 0)) -1 else 1
-                ContentTransform(
-                    fadeIn(tween(200, 50)) + slideInVertically(tween(260, 30)) { way * it / 2 },
-                    fadeOut(tween(120)) + slideOutVertically(tween(220)) { -way * it / 2 },
-                    sizeTransform = SizeTransform(clip = false),
-                )
-            }
-        },
-        contentAlignment = alignment,
-        label = "rolling",
-    ) { content(it) }
+    UntilChanged(text, modifier, alignment, content) { change ->
+        change.AnimatedContent(
+            modifier = modifier,
+            transitionSpec = {
+                if (reduced) {
+                    ContentTransform(EnterTransition.None, ExitTransition.None)
+                } else {
+                    val way = if ((targetState.leadingNumber() ?: 0) < (initialState.leadingNumber() ?: 0)) -1 else 1
+                    ContentTransform(
+                        fadeIn(tween(200, 50)) + slideInVertically(tween(260, 30)) { way * it / 2 },
+                        fadeOut(tween(120)) + slideOutVertically(tween(220)) { -way * it / 2 },
+                        sizeTransform = SizeTransform(clip = false),
+                    )
+                }
+            },
+            contentAlignment = alignment,
+        ) { content(it) }
+    }
 }
 
 private fun String.leadingNumber(): Int? = takeWhile(Char::isDigit).toIntOrNull()
@@ -299,7 +377,9 @@ private fun String.leadingNumber(): Int? = takeWhile(Char::isDigit).toIntOrNull(
 @Composable
 internal fun FadingText(text: String, modifier: Modifier = Modifier, alignment: Alignment = Alignment.TopStart, content: @Composable (String) -> Unit) {
     val transform = change(ZeroMotion::crossFade)
-    AnimatedContent(text, modifier, transitionSpec = { transform }, contentAlignment = alignment, label = "text") { content(it) }
+    UntilChanged(text, modifier, alignment, content) { change ->
+        change.AnimatedContent(modifier, transitionSpec = { transform }, contentAlignment = alignment) { content(it) }
+    }
 }
 
 /** Banner that cross-fades when its text or tone changes, and follows the height of the new text. */
@@ -347,13 +427,13 @@ internal fun <T> FadeOver(value: T, modifier: Modifier = Modifier, keyOf: (T) ->
     val latest by rememberUpdatedState(value)
     val settled = keyOf(under) == key
     if (settled && under != value) under = value
-    LaunchedEffect(key) {
-        if (!settled && !reduced) {
+    if (settled && rising != key) rising = key
+    if (!settled) LaunchedEffect(key) {
+        if (!reduced) {
             level.snapTo(0f)
             rising = key
             level.animateTo(1f, tween(280, easing = LinearEasing))
         }
-        rising = key
         under = latest
     }
     val moving = !settled && !reduced
@@ -362,12 +442,8 @@ internal fun <T> FadeOver(value: T, modifier: Modifier = Modifier, keyOf: (T) ->
             val below = Modifier.graphicsLayer { alpha = if (rising == key) ((1f - level.value) / FadePart).coerceAtMost(1f) else 1f }
             Box(below, propagateMinConstraints = true) { content(under) }
         }
-        val above = Modifier.graphicsLayer {
-            alpha = when {
-                !moving -> 1f
-                rising == key -> (level.value / FadePart).coerceAtMost(1f)
-                else -> 0f
-            }
+        val above = if (!moving) Modifier else Modifier.graphicsLayer {
+            alpha = if (rising == key) (level.value / FadePart).coerceAtMost(1f) else 0f
         }
         Box(above, propagateMinConstraints = true) { content(value) }
     }
@@ -392,8 +468,10 @@ internal fun FadingButton(
 @Composable
 internal fun Modifier.fadingIn(active: Boolean): Modifier {
     val reduced = LocalReducedMotion.current
-    val level = remember { Animatable(if (active && !reduced) 0f else 1f) }
-    LaunchedEffect(level) { if (level.value < 1f) level.animateTo(1f, tween(180)) }
+    val fades = remember { active && !reduced }
+    if (!fades) return this
+    val level = remember { Animatable(0f) }
+    LaunchedEffect(level) { level.animateTo(1f, tween(180)) }
     return graphicsLayer { alpha = level.value }
 }
 

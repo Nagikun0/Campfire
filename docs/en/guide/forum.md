@@ -25,13 +25,31 @@ Open the **Forum** tab and choose a board: **Find players**, **Help**, **Maps** 
   </figure>
 </div>
 
+## Interactions
+
+Select the bell in **Forum** or open **Interactions** from your account page to see likes, comments, replies and review results. Select a message to return to the original content if it is still available. You can turn notifications for likes and for comments and replies on or off separately in settings.
+
+## Profiles and check-in
+
+Select a name or avatar in a post or comment to open the user card. Select **View profile** to browse that person’s public posts. On your own profile, **My posts** also lists posts under review and removed posts.
+
+Select the experience bottle under **Me** on Android or **Settings › Account** on Windows to check in. Check-ins and community activity can earn experience (EXP). Your level is for display only.
+
 ## Posting and commenting
+
+Type **@** in a comment to pick the author of the post, someone who commented on it or a friend. They are notified under **Interactions**. Select a highlighted name in a comment to open that user card. A comment can mention up to 5 people.
 
 1. Click **New post**, choose a board and enter a title and text.
 2. Use the toolbar for headings, bold, color, lists, quotes and code blocks where needed.
 3. Click **Publish**.
 
 A post can carry one group, which readers can ask to join. Unpublished posts are kept under **Drafts**, on the current device only.
+
+## Editing a post
+
+Open your post and select **Edit post** from the menu. You can change the title, text, formatting and attached group. The board stays the same. Once you save, the post shows an **Edited** label and may go through review again.
+
+You cannot edit comments or posts that are locked or removed. Editing a published post leaves your drafts untouched.
 
 You can delete your own posts and comments at any time; deleting a post also deletes the comments under it.
 

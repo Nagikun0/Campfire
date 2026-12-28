@@ -18,6 +18,8 @@ import top.mccampfire.app.data.AppSettings
 import top.mccampfire.app.data.AppearanceCode
 import top.mccampfire.app.data.LinkPrefs
 
+private const val SearchHistoryLimit = 20
+
 /** Read and write access to [AppSettings] for the settings pages. */
 @Stable
 class AppController(
@@ -34,6 +36,7 @@ class AppController(
     val glassIntensity: Int get() = settings.glassIntensity
     val predictiveBackMode: PredictiveBackMode get() = settings.predictiveBack
     val iconStyle: SettingIconStyle get() = settings.iconStyle
+    val showsItemIcons: Boolean get() = settings.showsItemIcons
     val monet: Boolean get() = settings.monet
     val monetKeyColor: Int get() = settings.monetKeyColor
     val monetPaletteStyle: PaletteStyle get() = settings.monetPaletteStyle
@@ -49,7 +52,8 @@ class AppController(
     fun setGlassMode(value: GlassMode) = update { it.copy(glassMode = value) }
     fun setGlassIntensity(value: Int) = update { it.copy(glassIntensity = value) }
     fun setPredictiveBackMode(value: PredictiveBackMode) = update { it.copy(predictiveBack = value) }
-    fun setIconStyle(value: SettingIconStyle) = update { it.copy(iconStyle = value) }
+    fun setIconStyle(value: SettingIconStyle) = update { it.copy(iconStyle = value, itemIcons = false) }
+    fun setItemIcons() = update { it.copy(iconStyle = SettingIconStyle.Filled, itemIcons = true) }
     fun setMonet(value: Boolean) = update { it.copy(monet = value) }
     fun setMonetKeyColor(value: Int) = update { it.copy(monetKeyColor = value) }
     fun setMonetPaletteStyle(value: PaletteStyle) = update { it.copy(monetPaletteStyle = value) }
@@ -66,9 +70,22 @@ class AppController(
     fun setLastUpdateCheck(value: Long) = update { it.copy(lastUpdateCheck = value) }
     fun setReceiveNotices(value: Boolean) = update { it.copy(receiveNotices = value) }
     fun setFriendNotices(value: Boolean) = update { it.copy(friendNotices = value) }
+    fun setInteractionsMuted(value: Boolean) = update {
+        it.copy(
+            interactionsMuted = value,
+            interactionAlertsAfter = if (it.interactionsMuted && !value) System.currentTimeMillis() else it.interactionAlertsAfter,
+        )
+    }
+    fun setCommentNotices(value: Boolean) = update { it.copy(commentNotices = value) }
+    fun setLikeNotices(value: Boolean) = update { it.copy(likeNotices = value) }
+    fun setFollowNotices(value: Boolean) = update { it.copy(followNotices = value) }
     fun setFriendRealtime(value: Boolean) = update { it.copy(friendRealtime = value) }
     fun setChatSendButton(value: Boolean) = update { it.copy(chatSendButton = value) }
     fun setNavLayout(order: String, hidden: String) = update { it.copy(navOrder = order, navHidden = hidden) }
+    fun addSearchHistory(query: String) = update {
+        it.copy(searchHistory = (listOf(query) + it.searchHistory.filterNot { old -> old == query }).take(SearchHistoryLimit))
+    }
+    fun clearSearchHistory() = update { it.copy(searchHistory = emptyList()) }
     fun setHomeLayout(order: String, hidden: String) = update { it.copy(homeOrder = order, homeHidden = hidden) }
     fun setLink(transform: (LinkPrefs) -> LinkPrefs) = update { it.copy(link = transform(it.link)) }
 

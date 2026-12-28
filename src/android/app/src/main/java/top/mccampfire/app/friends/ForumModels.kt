@@ -29,6 +29,9 @@ sealed interface ForumItem {
 
 /** A post; [body] is only its beginning in a [ForumFeed]. */
 @Immutable
+data class ForumPhoto(val id: String, val state: Int)
+
+@Immutable
 data class ForumPost(
     override val id: Long,
     override val author: Person?,
@@ -52,6 +55,8 @@ data class ForumPost(
     val pinned: Boolean = false,
     /** Whether only moderators can comment. */
     val locked: Boolean = false,
+    val editedAt: Long = 0,
+    val photos: List<ForumPhoto> = emptyList(),
 ) : ForumItem {
     override val kind: String get() = "post"
 
@@ -79,6 +84,8 @@ data class ForumComment(
     val replyId: Long = 0,
     /** Who wrote the comment this one replies to; null when that comment is gone. */
     val replyTo: Person? = null,
+    /** The accounts the text mentions. */
+    val mentions: List<Person> = emptyList(),
 ) : ForumItem {
     override val kind: String get() = "comment"
 
@@ -87,13 +94,13 @@ data class ForumComment(
     }
 }
 
-/** The boards users post to, in display order. */
-val ForumBoards = listOf("link", "help", "maps", "chat")
+internal fun ForumPost.matchesPreview(query: String): Boolean =
+    isPublic && (title.contains(query, ignoreCase = true) || body.contains(query, ignoreCase = true))
 
 /** The posts of one board, newest first, or the saved posts, the one saved last first. */
 @Immutable
 data class ForumFeed(
-    /** One of [ForumBoards], [All], [Mine] or [Saved]. */
+    /** A board key or a built-in feed. */
     val board: String = All,
     /** Null until the first page arrives. */
     val posts: List<ForumPost>? = null,
@@ -102,8 +109,10 @@ data class ForumFeed(
     val loading: Boolean = false,
     /** Why the last request failed. */
     val error: String? = null,
-    /** Number of all posts of the list; only known for [Saved]. */
+    /** Number of all posts of the list; known for [Saved] and [Mine]. */
     val total: Int? = null,
+    val query: String = "",
+    val locallyFiltered: Boolean = false,
 ) {
     /** Adds the next page. */
     fun with(page: List<ForumPost>, next: Long): ForumFeed =
@@ -132,8 +141,9 @@ data class ForumFeed(
 
     companion object {
         const val All = ""
-        const val Mine = "mine"
-        const val Saved = "saved"
+        const val Hot = ":hot"
+        const val Mine = ":mine"
+        const val Saved = ":saved"
     }
 }
 
@@ -313,7 +323,7 @@ fun FriendsUi.canManage(author: Person?): Boolean = role == 2 || role == 1 && (a
 /** A post being written. */
 @Immutable
 data class ForumDraft(
-    val board: String = ForumBoards.first(),
+    val board: String = initialBoards.first().key,
     val title: String = "",
     val body: RichText = RichText.Empty,
     /** Number of the attached group, or empty. */
@@ -321,9 +331,10 @@ data class ForumDraft(
     val id: String = "",
     /** When the draft was last kept, in Unix milliseconds. */
     val at: Long = 0,
+    val photos: List<String> = emptyList(),
 ) {
     /** Whether nothing is written yet. */
-    val isEmpty: Boolean get() = title.isBlank() && body.text.isBlank()
+    val isEmpty: Boolean get() = title.isBlank() && body.text.isBlank() && photos.isEmpty()
 
     /** What is wrong with the draft, or null. */
     val problem: String?
@@ -344,4 +355,4 @@ fun String.limited(limit: Int): String = when {
 }
 
 /** What came of a post or a comment: its number, or the [error] with the [blocked] parts of the text. */
-data class Published(val error: String? = null, val blocked: List<String> = emptyList(), val id: Long = 0)
+data class Published(val error: String? = null, val blocked: List<String> = emptyList(), val id: Long = 0, val held: Boolean = false)

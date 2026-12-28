@@ -56,7 +56,9 @@ namespace Campfire.Pages
         private ListRow GroupRow(Group group)
         {
             var chat = FriendService.ChatWith(group.Id);
-            string detail = chat.Last == null ? group.Former ? GroupLabel("Former") : Text.Format("Groups.Size", group.Size) : FriendService.Preview(chat.Last, chat.Mentioned);
+            string detail = chat.Last != null ? FriendService.Preview(chat.Last, chat.Mentioned)
+                : group.Former ? GroupLabel("Former")
+                : group.CanViewMembers ? Text.Format("Groups.Size", group.Size) : "";
             string peer = group.Id;
             var row = Row(peer, () => new AvatarView(group, 36), new RowLook
             {
@@ -67,7 +69,7 @@ namespace Campfire.Pages
                 Unread = chat.Unread,
                 Selected = _peer == peer && (_pane == PanChat || _pane == PanGroup),
                 Quiet = group.Silent && !chat.Mentioned,
-                Suffix = group.Official || group.Former ? null : "(" + group.Size + ")",
+                Suffix = group.CanViewMembers ? "(" + group.Size + ")" : null,
                 Official = group.Official,
                 Pinned = group.Pinned,
                 Tip = NameWithSize(group),
@@ -88,7 +90,7 @@ namespace Campfire.Pages
         }
 
         /// <summary>The name of a group followed by its number of members.</summary>
-        private static string NameWithSize(Group group) => group.Former ? group.Name : group.Name + " (" + group.Size + ")";
+        private static string NameWithSize(Group group) => group.CanViewMembers ? group.Name + " (" + group.Size + ")" : group.Name;
 
         /// <summary>The menu of a group the user is no longer in.</summary>
         private void ShowFormerMenu(FrameworkElement target, PlacementMode placement, Group group) =>
@@ -100,6 +102,47 @@ namespace Campfire.Pages
                         FriendService.DeleteFormerGroup(group.Id);
                 }),
             });
+
+        private readonly System.Windows.Threading.DispatcherTimer _onlineTimer =
+            new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        private string _onlineGroup;
+        private int _onlineRequest;
+
+        private async void RefreshOnline(bool force = false, bool open = false)
+        {
+            var id = _peer != null && IsViewing(_peer) && FriendService.State == FriendsState.Online
+                ? FriendService.JoinedGroup(_peer)?.Id : null;
+            if (_onlineGroup != id)
+            {
+                _onlineRequest++;
+                _onlineGroup = id;
+                _onlineTimer.Stop();
+                PopOnline.IsOpen = false;
+                OnlineNames.Text = "";
+                BtnOnline.Visibility = Visibility.Collapsed;
+                if (id == null) return;
+                _onlineTimer.Start();
+            }
+            else if (!force || id == null) return;
+            int request = ++_onlineRequest;
+            var data = await FriendService.OnlineMembersAsync(id, open || PopOnline.IsOpen);
+            if (request != _onlineRequest) return;
+            if (data == null || !IsViewing(id))
+            {
+                BtnOnline.Visibility = Visibility.Collapsed;
+                PopOnline.IsOpen = false;
+                OnlineNames.Text = "";
+                return;
+            }
+            var (count, people) = data.Value;
+            LabOnline.Text = Text.Format("Groups.OnlineCount", count);
+            OnlineDot.Fill = count > 0 ? Brushes.DodgerBlue : Brushes.Gray;
+            BtnOnline.Visibility = Visibility.Visible;
+            OnlineNames.Text = count == 0 ? LabOnline.Text : string.Join(Environment.NewLine, people.Select(person => person.Nickname));
+            if (open) PopOnline.IsOpen = true;
+        }
+
+        private void BtnOnline_Click(object sender, RoutedEventArgs e) => RefreshOnline(true, true);
 
         private void RenderGroupHeader(Group group)
         {
@@ -131,7 +174,7 @@ namespace Campfire.Pages
         private Person SenderOf(string by, string name)
         {
             if (by == null)
-                return FriendService.Find(_peer);
+                return FriendService.Contact(_peer);
             return FriendService.MembersOf(_peer).FirstOrDefault(m => m.Person.Id == by)?.Person ?? FriendService.Find(by) ?? new Person(by, name);
         }
 
@@ -195,7 +238,7 @@ namespace Campfire.Pages
 
         private void Mention(string nickname)
         {
-            if (!TxtMessage.IsEnabled)
+            if (!TxtMessage.IsEnabled || _peer == null || FriendService.FindGroup(_peer)?.CanViewMembers != true)
                 return;
             Insert(new[] { ("@" + nickname + " ", (string)null) });
             TxtMessage.Focus();
@@ -207,7 +250,7 @@ namespace Campfire.Pages
         /// <summary>Shows the members that fit what was typed after an @ sign.</summary>
         private void UpdateMentions()
         {
-            var match = _peer == null || FriendService.FindGroup(_peer) == null ? Match.Empty : TypedMention();
+            var match = _peer != null && FriendService.FindGroup(_peer)?.CanViewMembers == true ? TypedMention() : Match.Empty;
             var rows = new List<FrameworkElement>();
             if (match.Success)
             {
@@ -411,13 +454,14 @@ namespace Campfire.Pages
             var group = _peer == null ? null : FriendService.FindGroup(_peer);
             if (group == null || (_pane != PanGroup && !opening))
                 return;
-            _ = FriendService.LoadMembersAsync(group.Id);
-            var members = FriendService.MembersOf(group.Id);
+            if (group.CanViewMembers)
+                _ = FriendService.LoadMembersAsync(group.Id);
+            var members = group.CanViewMembers ? FriendService.MembersOf(group.Id) : Array.Empty<GroupMember>();
 
             // The rows are built again only when something in them changed.
             string shown = string.Join("\n", members.Select(m => m.Person.Id + m.Person.Nickname + m.Role + m.IsMuted + FriendService.Avatar(m.Person)?.GetHashCode()
                                + (FriendService.Find(m.Person.Id) != null)))
-                           + group.Id + group.Name + group.Size + group.Role + group.Silent + group.Pinned + group.AllMuted + group.Approval + FriendService.Avatar(group.Id, group.AvatarTag)?.GetHashCode();
+                           + group.Id + group.Alias + group.AnnouncementVersion + group.Name + group.Size + group.Role + group.Silent + group.Pinned + group.AllMuted + group.Approval + group.Searchable + FriendService.Community + FriendService.Avatar(group.Id, group.AvatarTag)?.GetHashCode();
             if (shown == _infoShown)
                 return;
             _infoShown = shown;
@@ -427,8 +471,13 @@ namespace Campfire.Pages
                 GroupAvatar.Content = new AvatarView(group, 48);
             else
                 picture.Update(group);
+            AliasSetting.Visibility = ShownWhen(!group.Official);
+            GroupAlias.Text = group.Alias.Length == 0 ? Text.Get("Social.unset") : group.Alias;
+            GroupNotice.Text = FirstLine(group.Announcement);
             SetText(LabGroupName, group.Name);
-            SetText(LabGroupSize, Text.Format("Groups.Size", group.Size));
+            LabGroupSize.Visibility = ShownWhen(group.CanViewMembers);
+            SetText(LabGroupSize, group.CanViewMembers ? Text.Format("Groups.Size", group.Size) : "");
+            PanMemberHeading.Visibility = BoxMembers.Visibility = ShownWhen(group.CanViewMembers);
             LabGroupNumber.Text = Text.Format("Groups.Number", group.Number);
             FriendsMotion.ChangeContent(BtnCopyNumber, Label("Copy"), !_instant);
             Unfold(PanGroupNumber, group.Number > 0);
@@ -442,10 +491,18 @@ namespace Campfire.Pages
             Unfold(PanMuteAll, admin && !group.Official);
             ChkMuteAll.IsChecked = group.AllMuted;
             ChkApproval.IsChecked = group.Approval;
+            ChkSearchable.Visibility = ShownWhen(FriendService.Community && group.Role == GroupRole.Owner && !group.Official);
+            ChkSearchable.IsChecked = group.Searchable;
             FriendsMotion.Spread(BtnReport, group.Role != GroupRole.Owner && !group.Official, !_instant);
             BtnLeave.Visibility = ShownWhen(!group.Official);
             FriendsMotion.ChangeContent(BtnLeave, GroupLabel(group.Role == GroupRole.Owner ? "Disband" : "Leave"), !_instant);
-            ShowMembers(group, members);
+            if (group.CanViewMembers)
+                ShowMembers(group, members);
+            else
+            {
+                _memberRows.Clear();
+                ListMembers.Children.Clear();
+            }
         }
 
         /// <summary>Fills the member list. The row of a member who stays is used again.</summary>
@@ -469,6 +526,8 @@ namespace Campfire.Pages
                             ShowMenu(more, PlacementMode.Bottom, MemberActions(current, person));
                     };
                     _memberRows[key] = row = (PersonRow(member.Person, detail, more), more);
+                    ((DockPanel)row.View.Row).Background = Brushes.Transparent;
+                    BindMember(row.View.Row, group.Id, member.Person);
                     ListMotion.SetKey(row.View.Row, key);
                 }
                 row.More.Visibility = ShownWhen(user != FriendService.Me?.Id);
@@ -480,6 +539,16 @@ namespace Campfire.Pages
                 FriendsMotion.Reorder(ListMembers, rows, false);
             else
                 BoxMembers.Change(() => FriendsMotion.Reorder(ListMembers, rows, true, false));
+        }
+
+        private void BindMember(FrameworkElement target, string groupId, Person user)
+        {
+            CommunityDrawer.Bind(target, user, () =>
+            {
+                var group = FriendService.FindGroup(groupId);
+                var member = FriendService.MembersOf(groupId).FirstOrDefault(m => m.Person.Id == user.Id);
+                return group == null || member == null || _peer != groupId ? null : MemberActions(group, member).Skip(1);
+            });
         }
 
         private System.Windows.Shapes.Path MoreGlyph() => new System.Windows.Shapes.Path
@@ -625,6 +694,14 @@ namespace Campfire.Pages
             RenderGroupInfo();
         }
 
+        private async void ChkSearchable_Click(object sender, RoutedEventArgs e)
+        {
+            ChkSearchable.IsEnabled = false;
+            await ActOnGroupAsync("searchable", "on", ChkSearchable.IsChecked == true);
+            ChkSearchable.IsEnabled = true;
+            ChkSearchable.IsChecked = FriendService.FindGroup(_peer)?.Searchable == true;
+        }
+
         private async void ChkApproval_Click(object sender, RoutedEventArgs e)
         {
             await ActOnGroupAsync("approval", "needed", ChkApproval.IsChecked == true);
@@ -645,15 +722,17 @@ namespace Campfire.Pages
                 await ActOnGroupAsync("clear");
         }
 
-        private async void BtnReport_Click(object sender, RoutedEventArgs e)
+        private void BtnReport_Click(object sender, RoutedEventArgs e) => ReportContent(null);
+
+        private async void ReportContent(ChatMessage message)
         {
-            var group = FriendService.FindGroup(_peer);
-            if (group == null)
-                return;
+            var peer = _peer;
+            var group = FriendService.FindGroup(peer);
+            if (group == null && message == null) return;
             var request = new DialogRequest
             {
-                Title = GroupLabel("Report"),
-                Message = Text.Format("Groups.Report.Message", group.Name),
+                Title = GroupLabel(message == null ? "Report" : "MessageReport"),
+                Message = message == null ? Text.Format("Groups.Report.Message", group.Name) : GroupLabel("MessageEvidence"),
                 Options = ReportReasons.Select(reason => GroupLabel("Report." + reason)).ToArray(),
                 InputHint = GroupLabel("Report.Note"),
                 InputMaxLength = 200,
@@ -662,8 +741,14 @@ namespace Campfire.Pages
             };
             if (await Dialogs.Of(this).ShowDialogAsync(request) != DialogChoice.Primary)
                 return;
-            string error = await FriendService.ReportGroupAsync(group.Id, ReportReasons[Math.Max(0, request.SelectedOption)], (request.InputText ?? "").Trim());
-            if (group.Id == _peer)
+            string reason = ReportReasons[Math.Max(0, request.SelectedOption)];
+            string note = (request.InputText ?? "").Trim();
+            string error = message == null
+                ? await FriendService.ReportGroupAsync(peer, reason, note)
+                : await FriendService.ReportMessageAsync(peer, group != null, message.Id, reason, note);
+            if (peer == _peer && message != null)
+                Note(LabProblem, error == null ? GroupLabel("Reported") : Problem(error), error == null ? "BrushGreen" : "BrushRed");
+            else if (peer == _peer)
                 ShowGroupProblem(error == null ? GroupLabel("Reported") : Problem(error), error != null);
         }
 

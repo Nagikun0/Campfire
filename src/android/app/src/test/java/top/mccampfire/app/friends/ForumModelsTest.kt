@@ -5,8 +5,63 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import top.mccampfire.app.feature.forum.stripPhotoMetadata
 
 class ForumModelsTest {
+    @Test
+    fun stripOnlyJpegHeadersAndPreserveEscapedScanBytes() {
+        val soi = byteArrayOf(-1, -40)
+        val table = byteArrayOf(-1, -37, 0, 3, 1)
+        val scan = byteArrayOf(-1, -38, 0, 8, 1, 1, 0, 0, 63, 0, -1, 0, -31, -1, -39)
+        val metadata = byteArrayOf(-1, -32, 0, 3, 1, -1, -31, 0, 3, 2, -1, -30, 0, 3, 3)
+        val comment = byteArrayOf(-1, -2, 0, 3, 4)
+        val result = stripPhotoMetadata(soi + metadata + table + comment + scan)
+        assertTrue((soi + table + scan).contentEquals(result))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectTruncatedJpegSegment() {
+        stripPhotoMetadata(byteArrayOf(-1, -40, -1, -30, 0, 8, 1))
+    }
+
+    @Test
+    fun photoReferencesSurviveDraftRoundTripInOrder() {
+        val draft = ForumDraft(id = "local", photos = listOf("second", "first"))
+        assertFalse(draft.isEmpty)
+        assertEquals(draft.photos, draftOf(draft.encoded())?.photos)
+        assertTrue(draftOf("""{"id":"old","at":0,"board":"chat"}""")!!.photos.isEmpty())
+    }
+
+    @Test
+    fun configuredBoardsFollowLanguageOrderAndAccountRole() {
+        val board = ForumBoard("mine", "chip", zh = "硬件开发", short = "硬件", en = "Hardware", yue = "硬件開發")
+        assertEquals("Hardware", board.title(java.util.Locale.ENGLISH, true))
+        assertEquals("硬件开发", board.title(java.util.Locale.TAIWAN, false))
+        assertEquals("硬件開發", board.title(java.util.Locale.forLanguageTag("yue-Hant-HK"), false))
+        assertEquals("硬件", board.title(java.util.Locale.CHINA, true))
+        val boards = listOf(board.copy(key = "notice", adminOnly = true), board)
+        assertEquals(listOf(board), boards.writable(false))
+        assertEquals(boards, boards.writable(true))
+        assertTrue(board.key != ForumFeed.Mine)
+        assertTrue(emptyList<ForumBoard>().writable(true).isEmpty())
+        assertEquals(listOf("link", "help", "maps", "chat"), initialBoards.map { it.key })
+    }
+
+    @Test
+    fun boardFolderUsesServerMembershipAfterPermissionFiltering() {
+        val boards = listOf(
+            ForumBoard("server", "server"),
+            ForumBoard("build2", "map", adminOnly = true, inMc = true),
+            ForumBoard("mc", "tools"),
+        )
+        val browsing = BoardGrid(boards, includeAll = true)
+        assertEquals(listOf("", McFolder, "server", "mc"), browsing.outer)
+        assertEquals(listOf("build2"), browsing.mc)
+        assertEquals(listOf("server", "mc"), BoardGrid(boards.writable(false), false).outer)
+        assertEquals(listOf(McFolder, "server", "mc"), BoardGrid(boards.writable(true), false).outer)
+        assertEquals(listOf("link", "help", "maps", "chat"), BoardGrid(initialBoards, true).mc)
+    }
+
     @Test
     fun removedFloorLeavesWithItsLastReply() {
         val floor = ForumComment(id = 1, author = null, body = "", replies = 1, gone = true)
@@ -42,6 +97,30 @@ class ForumModelsTest {
     private fun post(id: Long, author: Person? = ann) = ForumPost(id, author, "chat", "Title", "Start")
 
     private fun comment(id: Long, held: Boolean = false) = ForumComment(id, ben, "Text $id", held = held)
+
+    @Test
+    fun editingKeepsTheOriginalAndUsesNoDraftId() {
+        val source = post(9).copy(style = "b0,3", group = Group("g", "Group"), editedAt = 1712345678)
+        val edit = ForumCenter.Revision(source)
+        val initial = edit.content.value
+        assertTrue(initial.id.isEmpty())
+        assertEquals(source.board, initial.board)
+        assertEquals(source.style, initial.body.style)
+        assertEquals("g", initial.group)
+        edit.content.value = initial.copy(title = "New title", group = "")
+        assertEquals("Title", edit.original.title)
+        assertEquals("g", edit.original.group)
+        assertEquals(1712345678L, edit.post.editedAt)
+    }
+
+    @Test
+    fun personalShelfCountsHeldAndRemovedPostsAcrossPages() {
+        val first = ForumFeed(ForumFeed.Mine, total = 3).with(listOf(post(9), post(8).copy(held = true)), 8)
+        val all = first.with(listOf(post(7).copy(removed = true)), 0)
+        assertEquals(3, all.total)
+        assertEquals(listOf(true, false, false), all.posts?.map { it.isPublic })
+        assertEquals(2, all.dropped(8).dropped(8).total)
+    }
 
     @Test
     fun aPageThatOverlapsAddsOnlyNewPosts() {

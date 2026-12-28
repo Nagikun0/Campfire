@@ -27,13 +27,13 @@ import com.zeroui.kit.components.DropdownPreference
 import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.SectionTitle
 import com.zeroui.kit.components.Text
-import com.zeroui.kit.components.TextField
 import com.zeroui.kit.theme.ZeroTheme
 import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
 import top.mccampfire.app.data.LinkPrefs
 import top.mccampfire.app.feature.settings.LocalAppController
 import top.mccampfire.app.feature.settings.observe
+import top.mccampfire.app.ui.glass.InputField
 import top.mccampfire.app.ui.motion.FadingBanner
 import top.mccampfire.app.ui.motion.FadingButton
 import top.mccampfire.core.link.GameEdition
@@ -65,23 +65,23 @@ fun RoomSettingsPage(pad: PaddingValues, toast: (String) -> Unit) {
             Card(modifier = CardModifier, contentPadding = PaddingValues(16.dp)) {
                 Column {
                     FieldTitle(stringResource(R.string.room_settings_name))
-                    TextField(
+                    InputField(
                         value = name,
                         onValueChange = { if (it.length <= RoomInfo.MaxName) name = it },
                         label = link.defaultRoomName(),
-                        useLabelAsPlaceholder = true,
+                        placeholder = true,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(18.dp))
                     FieldTitle(stringResource(R.string.room_settings_notice))
-                    TextField(
+                    InputField(
                         value = notice,
                         onValueChange = { if (it.length <= RoomInfo.MaxNotice) notice = it },
                         label = stringResource(
                             if (hosting && state.edition == GameEdition.Bedrock) R.string.room_settings_notice_hint_bedrock else R.string.room_settings_notice_hint,
                         ),
-                        useLabelAsPlaceholder = true,
+                        placeholder = true,
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth(),
                     )

@@ -74,6 +74,7 @@ import top.mccampfire.app.ui.motion.popping
 import top.mccampfire.app.ui.wavyUnderline
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.Photos
 
 /** Cursor and chosen format of an editor. */
 @Stable
@@ -204,6 +205,8 @@ internal fun RichDock(
     enabled: Boolean,
     attached: Boolean,
     onAttach: (() -> Unit)?,
+    onPhoto: () -> Unit,
+    canAddPhoto: Boolean,
     onChange: (RichText) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -249,6 +252,14 @@ internal fun RichDock(
         format("list", R.drawable.ic_rich_list, stringResource(R.string.forum_rich_list), block == RichBlock.List, enabled) { apply(RichBlock.List) }
         format("quote", R.drawable.ic_rich_quote, stringResource(R.string.forum_rich_quote), block == RichBlock.Quote, enabled) { apply(RichBlock.Quote) }
         format("code", R.drawable.ic_rich_code, stringResource(R.string.forum_rich_code), block == RichBlock.Code, enabled) { apply(RichBlock.Code) }
+        add(
+            DockTool("photo", stringResource(R.string.social_pictures), visible = true, enabled = enabled && canAddPhoto, role = Role.Button, onClick = {
+                picking = false
+                onPhoto()
+            }) {
+                Icon(MiuixIcons.Symbol.Photos.vector(), contentDescription = null, tint = ZeroTheme.colors.content, modifier = Modifier.size(24.dp))
+            },
+        )
         if (onAttach != null) {
             add(
                 DockTool("group", stringResource(R.string.forum_group), !picking, enabled, attached, Role.Button, onClick = onAttach) {
@@ -273,7 +284,7 @@ internal fun RichDock(
     }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         CountHint(body.text.length, ForumPost.BodyLimit, Modifier.padding(bottom = 6.dp))
-        ToolDock(tools, slots = if (onAttach == null) 7 else 8, panel = panel, page = page)
+        ToolDock(tools, slots = if (onAttach == null) 8 else 9, panel = panel, page = page)
     }
 }
 

@@ -18,16 +18,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import top.mccampfire.app.R
-import com.zeroui.kit.components.PreferenceIcon
 import com.zeroui.kit.components.SettingIcons
 import com.zeroui.kit.components.ArrowPreference
 import com.zeroui.kit.components.Slider
-import com.zeroui.kit.components.TextField
 import com.zeroui.kit.components.Text
+import top.mccampfire.app.ui.glass.InputField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 import com.zeroui.kit.components.ManagedDialog
 import com.zeroui.kit.components.DialogButtons
+import top.mccampfire.app.ui.ItemIcon
 
 @Composable
 internal fun UiScalePreference() {
@@ -43,7 +43,7 @@ internal fun UiScalePreference() {
 
     ArrowPreference(
         title = stringResource(R.string.ui_scale),
-        startAction = { PreferenceIcon(SettingIcons.uiScale) },
+        startAction = { ItemIcon(SettingIcons.uiScale) },
         summary = stringResource(R.string.ui_scale_sub),
         endActions = {
             Text(
@@ -87,10 +87,10 @@ private fun UiScaleInputDialog(initial: Int, onDismiss: () -> Unit, onConfirm: (
     val input = rememberTextFieldState(initial.toString())
     val text = input.text.toString()
     ManagedDialog(onDismiss = onDismiss, title = stringResource(R.string.ui_scale)) {
-        TextField(
+        InputField(
             state = input,
             label = stringResource(R.string.ui_scale_input_hint, UiScaleRange.first, UiScaleRange.last),
-            useLabelAsPlaceholder = true,
+            placeholder = true,
             inputTransformation = ScaleInput,
             lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

@@ -1,8 +1,7 @@
 package top.mccampfire.app.feature.friends
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
+import top.mccampfire.app.feature.forum.UserSheet
+import top.mccampfire.app.navigation.AppRoute
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,11 +16,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -35,54 +32,38 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeroui.kit.components.ArrowPreference
-import com.zeroui.kit.components.Badge
 import com.zeroui.kit.components.ButtonVariant
-import com.zeroui.kit.components.Card
 import com.zeroui.kit.components.CardSlice
 import com.zeroui.kit.components.Checkbox
 import com.zeroui.kit.components.ConfirmDialog
 import com.zeroui.kit.components.DialogButtons
-import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.ManagedBottomSheet
 import com.zeroui.kit.components.ManagedDialog
 import com.zeroui.kit.components.SectionTitle
 import com.zeroui.kit.components.SlicePosition
-import com.zeroui.kit.components.SwitchPreference
 import com.zeroui.kit.components.Text
-import com.zeroui.kit.components.TextField
-import com.zeroui.kit.motion.Reveal
-import com.zeroui.kit.motion.rememberLastNonNull
 import com.zeroui.kit.theme.ZeroTheme
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import top.mccampfire.app.R
-import top.mccampfire.app.feature.settings.encodeAvatar
 import top.mccampfire.app.friends.CreateResult
 import top.mccampfire.app.friends.FriendsStage
 import top.mccampfire.app.friends.Group
 import top.mccampfire.app.friends.GroupMember
 import top.mccampfire.app.friends.GroupRole
 import top.mccampfire.app.friends.Person
-import top.mccampfire.app.ui.motion.Arrivals
+import top.mccampfire.app.ui.glass.InputField
 import top.mccampfire.app.ui.motion.FadingButton
-import top.mccampfire.app.ui.motion.FadingText
-import top.mccampfire.app.ui.motion.PopIn
 import top.mccampfire.app.ui.motion.RevealBanner
-import top.mccampfire.app.ui.motion.RollingText
-import top.mccampfire.app.ui.motion.arriving
 import top.mccampfire.app.ui.motion.movingRow
 
 private val BlockModifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -144,10 +125,11 @@ fun GroupInvitePage(pad: PaddingValues, group: String?, onDone: (String) -> Unit
             item(key = "error") { RevealBanner(error?.let { stringResource(friendError(it)) }, BlockModifier.fillMaxWidth()) }
             if (group == null) {
                 item {
-                    TextField(
+                    InputField(
                         value = name,
                         onValueChange = { name = it.take(NameLimit) },
                         label = stringResource(R.string.groups_namehint),
+                        placeholder = true,
                         singleLine = true,
                         modifier = BlockModifier.fillMaxWidth(),
                     )
@@ -183,7 +165,7 @@ fun GroupInvitePage(pad: PaddingValues, group: String?, onDone: (String) -> Unit
     }
 }
 
-private enum class GroupConfirm(val title: Int, val message: Int, val button: Int) {
+internal enum class GroupConfirm(val title: Int, val message: Int, val button: Int) {
     Clear(R.string.friends_clear, R.string.groups_confirm_clear, R.string.friends_clear_button),
     Leave(R.string.groups_leave, R.string.groups_confirm_leave, R.string.groups_leave_button),
     Disband(R.string.groups_disband, R.string.groups_confirm_disband, R.string.groups_disband_button),
@@ -191,183 +173,35 @@ private enum class GroupConfirm(val title: Int, val message: Int, val button: In
     Kick(R.string.groups_kick, R.string.groups_confirm_kick, R.string.groups_kick_button),
 }
 
-/** Name, avatar, notifications and members of a group. */
 @Composable
-fun GroupInfoPage(pad: PaddingValues, id: String, onInvite: () -> Unit, onChat: (String) -> Unit, toast: (String) -> Unit) {
+internal fun GroupDialogs(
+    group: Group,
+    selected: Person?,
+    dismiss: () -> Unit,
+    onNavigate: (AppRoute) -> Unit,
+    toast: (String) -> Unit,
+    run: (suspend () -> String?) -> Unit,
+    confirmation: Pair<GroupConfirm, Person?>? = null,
+    clearConfirmation: () -> Unit = {},
+) {
+    val id = group.id
     val friends = appContainer().friends
-    val context = LocalContext.current
-    val resources = LocalResources.current
     val ui by friends.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var renaming by remember { mutableStateOf(false) }
-    var member by remember { mutableStateOf<GroupMember?>(null) }
-    var muting by remember { mutableStateOf<Person?>(null) }
-    var reporting by remember { mutableStateOf(false) }
-    var asking by remember { mutableStateOf<Pair<GroupConfirm, Person?>?>(null) }
-    var known by remember(id) { mutableStateOf(ui.group(id)) }
-    ui.group(id)?.let { if (it != known) known = it }
-    val group = known ?: return
-    val members = ui.members[id].orEmpty()
-    LaunchedEffect(id, ui.stage) { friends.loadMembers(id) }
-
-    fun run(action: suspend () -> String?) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            error = action()
-            busy = false
-        }
-    }
-
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) run {
-            val encoded = withContext(Dispatchers.IO) { runCatching { encodeAvatar(context, uri) }.getOrNull() }
-            if (encoded == null) "avatar" else friends.groupAct("avatar", id, "avatar" to encoded)
-        }
-    }
-    val admin = group.role != GroupRole.Member
-
-    val list = rememberLazyListState()
-    val arrivals = remember(list) { Arrivals(list, first = members.map { it.person.id }) }
-    LazyColumn(modifier = Modifier.fillMaxSize(), state = list, contentPadding = pad) {
-        item(key = "error") { RevealBanner(error?.let { stringResource(friendError(it)) }, BlockModifier.fillMaxWidth()) }
-        item {
-            Card(modifier = BlockModifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    GroupAvatar(group.id, group.avatarTag, 56.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            FadingText(group.name, Modifier.weight(1f, fill = false)) { Text(text = it, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = ZeroTheme.colors.content) }
-                            if (group.official) Badge(stringResource(R.string.groups_official), Modifier.padding(start = 8.dp))
-                        }
-                        RollingText(stringResource(R.string.groups_size, group.size.toString())) { Text(text = it, fontSize = 13.sp, color = ZeroTheme.colors.contentMuted) }
-                    }
-                }
-            }
-        }
-        item {
-            ListCard(BlockModifier) {
-                if (group.number > 0) {
-                    ArrowPreference(
-                        title = stringResource(R.string.groups_number),
-                        summary = group.number.toString(),
-                        onClick = { copyText(context, group.number.toString()) },
-                    )
-                }
-                Reveal(admin) {
-                    ArrowPreference(title = stringResource(R.string.groups_rename), enabled = !busy, onClick = { renaming = true })
-                    ArrowPreference(
-                        title = stringResource(R.string.groups_avatar),
-                        enabled = !busy,
-                        onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    )
-                    Reveal(group.avatarTag.isNotEmpty()) {
-                        ArrowPreference(
-                            title = stringResource(R.string.groups_avatardefault),
-                            enabled = !busy,
-                            onClick = { run { friends.groupAct("avatar", id, "avatar" to "") } },
-                        )
-                    }
-                }
-                Reveal(admin && !group.official) {
-                    SwitchPreference(
-                        title = stringResource(R.string.groups_muteall),
-                        summary = stringResource(R.string.groups_muteallnote),
-                        checked = group.allMuted,
-                        enabled = !busy,
-                        onCheckedChange = { on -> run { friends.groupAct("muteall", id, "muted" to on) } },
-                    )
-                    SwitchPreference(
-                        title = stringResource(R.string.groups_approval),
-                        summary = stringResource(R.string.groups_approvalnote),
-                        checked = group.approval,
-                        enabled = !busy,
-                        onCheckedChange = { on -> run { friends.groupAct("approval", id, "needed" to on) } },
-                    )
-                }
-                SwitchPreference(
-                    title = stringResource(R.string.friends_pin),
-                    checked = group.pinned,
-                    enabled = !busy,
-                    onCheckedChange = { on -> run { friends.pinChat(id, on) } },
-                )
-                SwitchPreference(
-                    title = stringResource(R.string.groups_silent),
-                    summary = stringResource(R.string.groups_silentnote),
-                    checked = group.silent,
-                    enabled = !busy,
-                    onCheckedChange = { on -> run { friends.groupAct("silent", id, "silent" to on) } },
-                )
-            }
-        }
-        item { SectionTitle(stringResource(R.string.groups_members)) }
-        if (!group.official) {
-            item {
-                ListCard(BlockModifier) { ArrowPreference(title = stringResource(R.string.groups_choose), onClick = onInvite) }
-            }
-            item { Spacer(Modifier.height(6.dp)) }
-        }
-        itemsIndexed(members, key = { _, row -> row.person.id }) { index, row ->
-            CardSlice(
-                position = SlicePosition.of(index, members.size),
-                modifier = movingRow().arriving(arrivals, row.person.id).then(SliceModifier),
-                onClick = if (row.person.id == ui.myId) null else ({ member = row }),
-            ) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PersonLine(row.person, null, Modifier.weight(1f))
-                    PopIn(row.muted) { Badge(stringResource(R.string.groups_mutedmark), Modifier.padding(start = 8.dp), accent = false) }
-                    val rank = rememberLastNonNull(row.role.takeIf { it != GroupRole.Member })
-                    PopIn(row.role != GroupRole.Member) {
-                        FadingText(stringResource(if (rank == GroupRole.Owner) R.string.groups_owner else R.string.groups_admin), Modifier.padding(start = 8.dp)) { Badge(it) }
-                    }
-                }
-            }
-        }
-        item { Spacer(Modifier.height(6.dp)) }
-        item {
-            ListCard(BlockModifier) {
-                ArrowPreference(
-                    title = stringResource(R.string.friends_clear),
-                    enabled = !busy,
-                    onClick = { asking = GroupConfirm.Clear to null },
-                )
-                if (!group.official) {
-                    Reveal(group.role != GroupRole.Owner) {
-                        ArrowPreference(title = stringResource(R.string.groups_report), enabled = !busy, onClick = { reporting = true })
-                    }
-                    val leave = if (group.role == GroupRole.Owner) GroupConfirm.Disband else GroupConfirm.Leave
-                    ArrowPreference(title = stringResource(leave.title), enabled = !busy, onClick = { asking = leave to null })
-                }
-            }
-        }
-    }
-
-    if (renaming) {
-        RenameDialog(group.name, onDismiss = { renaming = false }) { name -> run { friends.groupAct("rename", id, "name" to name) } }
-    }
-    if (reporting) {
-        ReportDialog(
-            title = stringResource(R.string.groups_report),
-            message = stringResource(R.string.groups_report_message, group.name),
-            onDismiss = { reporting = false },
-        ) { reason, note ->
-            run {
-                val problem = friends.reportGroup(id, reason, note)
-                if (problem == null) toast(resources.getString(R.string.groups_reported))
-                problem
-            }
-        }
-    }
-    member?.let { row ->
+    val resources = LocalResources.current
+    var muting by remember(id) { mutableStateOf<Person?>(null) }
+    var pending by remember(id) { mutableStateOf<Pair<GroupConfirm, Person?>?>(null) }
+    selected?.let { person ->
+        val known = ui.members[id]?.firstOrNull { it.person.id == person.id }
+        val row = known ?: GroupMember(person)
         MemberSheet(
+            profiles = ui.communityVersion > 0,
+            manage = known != null && person.id != ui.myId && !group.former &&
+                (group.role == GroupRole.Owner || group.role > row.role && !group.official),
+            onNavigate = onNavigate,
             group = group,
             member = row,
             isFriend = ui.friends.any { it.id == row.person.id },
-            onDismiss = { member = null },
-            onChat = { onChat(row.person.id) },
+            onDismiss = dismiss,
             onAdd = {
                 run {
                     val result = friends.add(row.person.id, "")
@@ -383,7 +217,7 @@ fun GroupInfoPage(pad: PaddingValues, id: String, onInvite: () -> Unit, onChat: 
             onRole = { on -> run { friends.groupAct("role", id, "user" to row.person.id, "admin" to on) } },
             onMute = { muting = row.person },
             onUnmute = { run { friends.groupAct("mute", id, "user" to row.person.id, "minutes" to 0) } },
-            onConfirm = { asking = it to row.person },
+            onConfirm = { pending = it to row.person },
         )
     }
     muting?.let { person ->
@@ -409,14 +243,15 @@ fun GroupInfoPage(pad: PaddingValues, id: String, onInvite: () -> Unit, onChat: 
             }
         }
     }
-    asking?.let { (action, person) ->
+    (pending ?: confirmation)?.let { (action, person) ->
         ConfirmDialog(
             title = stringResource(action.title),
             message = stringResource(action.message, person?.nickname ?: group.name),
             confirmText = stringResource(action.button),
-            onDismiss = { asking = null },
+            onDismiss = { pending = null; clearConfirmation() },
             onConfirm = {
-                asking = null
+                pending = null
+                clearConfirmation()
                 run {
                     when (action) {
                         GroupConfirm.Clear -> friends.clearChat(id)
@@ -432,21 +267,21 @@ fun GroupInfoPage(pad: PaddingValues, id: String, onInvite: () -> Unit, onChat: 
 }
 
 @Composable
-private fun RenameDialog(name: String, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+internal fun RenameDialog(name: String, onDismiss: () -> Unit, alias: Boolean = false, onRename: (String) -> Unit) {
     var value by remember { mutableStateOf(name) }
-    ManagedDialog(onDismiss = onDismiss, title = stringResource(R.string.groups_rename)) {
+    ManagedDialog(onDismiss = onDismiss, title = stringResource(if (alias) R.string.social_alias else R.string.groups_rename)) {
         Column {
-            TextField(
+            InputField(
                 value = value,
                 onValueChange = { value = it.take(NameLimit) },
-                label = stringResource(R.string.groups_namehint),
+                label = stringResource(if (alias) R.string.social_nickname_hint else R.string.groups_namehint),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))
             DialogButtons(
                 confirmText = stringResource(R.string.account_save),
-                confirmEnabled = value.isNotBlank() && value.trim() != name,
+                confirmEnabled = (alias || value.isNotBlank()) && value.trim() != name,
                 onConfirm = {
                     close {
                         onDismiss()
@@ -513,7 +348,7 @@ internal fun ChoiceDialog(
             }
             if (note != null) {
                 Spacer(Modifier.height(8.dp))
-                TextField(
+                InputField(
                     value = details,
                     onValueChange = { details = it.take(ReportNoteLimit) },
                     label = note,
@@ -540,44 +375,53 @@ internal fun ChoiceDialog(
 /** What the user can do with one member. */
 @Composable
 private fun MemberSheet(
+    profiles: Boolean,
+    manage: Boolean,
+    onNavigate: (AppRoute) -> Unit,
     group: Group,
     member: GroupMember,
     isFriend: Boolean,
     onDismiss: () -> Unit,
-    onChat: () -> Unit,
     onAdd: () -> Unit,
     onRole: (Boolean) -> Unit,
     onMute: () -> Unit,
     onUnmute: () -> Unit,
     onConfirm: (GroupConfirm) -> Unit,
 ) {
-    ManagedBottomSheet(onDismiss = onDismiss, title = member.person.nickname) {
-        val closer = this
-
+    val user = member.person.id
+    val chat = { onNavigate(AppRoute.FriendChat(user)) }
+    val controls: @Composable ((() -> Unit) -> Unit) -> Unit = { close ->
         @Composable
-        fun Action(label: Int, action: () -> Unit) = ArrowPreference(
-            title = stringResource(label),
-            onClick = {
-                closer.close {
-                    onDismiss()
-                    action()
-                }
-            },
+        fun Action(label: Int, action: () -> Unit) =
+            ArrowPreference(title = stringResource(label), onClick = { close(action) })
+
+        if (group.role == GroupRole.Owner) {
+            if (member.role == GroupRole.Admin) {
+                Action(R.string.groups_demote) { onRole(false) }
+            } else {
+                Action(R.string.groups_promote) { onRole(true) }
+            }
+            Action(R.string.groups_transfer) { onConfirm(GroupConfirm.Transfer) }
+        }
+        if (group.role > member.role && !group.official) {
+            if (member.muted) Action(R.string.groups_unmute, onUnmute) else Action(R.string.groups_mute, onMute)
+            Action(R.string.groups_kick) { onConfirm(GroupConfirm.Kick) }
+        }
+    }
+    if (profiles) {
+        UserSheet(
+            initial = member.person, onDismiss = onDismiss, onChat = { chat() },
+            onPost = { onNavigate(AppRoute.ForumPost(it)) }, onBlocked = {},
+            onHome = { onNavigate(AppRoute.UserProfile(it, 0)) },
+            management = if (manage) controls else null,
         )
+    } else ManagedBottomSheet(onDismiss = onDismiss, title = member.person.nickname) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
-            if (isFriend) Action(R.string.friends_chat, onChat) else Action(R.string.friends_add, onAdd)
-            if (group.role == GroupRole.Owner) {
-                if (member.role == GroupRole.Admin) {
-                    Action(R.string.groups_demote) { onRole(false) }
-                } else {
-                    Action(R.string.groups_promote) { onRole(true) }
-                }
-                Action(R.string.groups_transfer) { onConfirm(GroupConfirm.Transfer) }
-            }
-            if (group.role > member.role && !group.official) {
-                if (member.muted) Action(R.string.groups_unmute, onUnmute) else Action(R.string.groups_mute, onMute)
-                Action(R.string.groups_kick) { onConfirm(GroupConfirm.Kick) }
-            }
+            ArrowPreference(
+                title = stringResource(if (isFriend) R.string.friends_chat else R.string.friends_add),
+                onClick = { close { onDismiss(); if (isFriend) chat() else onAdd() } },
+            )
+            if (manage) controls { action -> close { onDismiss(); action() } }
         }
     }
 }

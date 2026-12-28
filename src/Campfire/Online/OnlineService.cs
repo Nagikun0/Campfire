@@ -134,11 +134,22 @@ namespace Campfire.Online
             return Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == "https" || uri.IsLoopback) ? url : null;
         }
 
-        /// <summary>Fetches the manifest; returns <c>null</c> when the service cannot be reached.</summary>
-        public static async Task<Manifest> FetchAsync(CancellationToken cancellation = default)
+        /// <summary>Fetches the manifest, or reads the one saved within the last hour when <paramref name="saved"/> is set; returns <c>null</c> when the service cannot be reached.</summary>
+        public static async Task<Manifest> FetchAsync(bool saved = false, CancellationToken cancellation = default)
         {
             if (!IsAvailable)
                 return null;
+            if (saved && PublicData.Read("manifest", out _) is string last)
+            {
+                try
+                {
+                    if (Parse(Json.TryParse(last) as Dictionary<string, object>) is Manifest known)
+                        return known;
+                }
+                catch (FormatException)
+                {
+                }
+            }
             try
             {
                 // Times out after a few seconds; the next check tries again.
@@ -148,7 +159,10 @@ namespace Campfire.Online
                     if (!response.IsSuccessStatusCode)
                         return null;
                     string text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    return Parse(Json.TryParse(text) as Dictionary<string, object>);
+                    var manifest = Parse(Json.TryParse(text) as Dictionary<string, object>);
+                    if (manifest != null)
+                        PublicData.Save("manifest", text, DateTime.UtcNow.AddHours(1));
+                    return manifest;
                 }
             }
             catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException || ex is FormatException)

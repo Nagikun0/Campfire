@@ -21,7 +21,7 @@ namespace Campfire.Pages
     /// </summary>
     public partial class ForumPage : UserControl
     {
-        private const string All = "", Mine = "mine", Saved = "saved", Drafts = "drafts", Staff = "staff";
+        private const string All = "", Hot = ":hot", Mine = ":mine", Saved = ":saved", Drafts = ":drafts", Staff = ":staff";
         private const string HeartShape = "M8,13.5 C8,13.5 2,9.8 2,5.9 C2,4.2 3.3,2.9 5,2.9 C6.3,2.9 7.4,3.6 8,4.7 C8.6,3.6 9.7,2.9 11,2.9 C12.7,2.9 14,4.2 14,5.9 C14,9.8 8,13.5 8,13.5 Z";
         private const string StarShape = "M8,2.57 L9.71,6.15 L13.64,6.67 L10.76,9.39 L11.49,13.3 L8,11.4 L4.51,13.3 L5.24,9.39 L2.36,6.67 L6.29,6.15 Z";
         private const string BubbleShape = "M2.5,3.5 L13.5,3.5 L13.5,10.5 L7,10.5 L4.5,13 L4.5,10.5 L2.5,10.5 Z";
@@ -34,10 +34,14 @@ namespace Campfire.Pages
         private static readonly (string Board, string Shape)[] Entries =
         {
             (All, "M2.5,3 L6.5,3 L6.5,7 L2.5,7 Z M9.5,3 L13.5,3 L13.5,7 L9.5,7 Z M2.5,9.5 L6.5,9.5 L6.5,13.5 L2.5,13.5 Z M9.5,9.5 L13.5,9.5 L13.5,13.5 L9.5,13.5 Z"),
-            ("link", "M2.5,8 L9.5,8 M6.5,5 L9.5,8 L6.5,11 M9.5,2.5 L13.5,2.5 L13.5,13.5 L9.5,13.5"),
+            (Hot, HeartShape),
+            ("game", "M2.5,8 L9.5,8 M6.5,5 L9.5,8 L6.5,11 M9.5,2.5 L13.5,2.5 L13.5,13.5 L9.5,13.5"),
             ("help", "M14.5,8 A6.5,6.5 0 1 1 1.5,8 A6.5,6.5 0 1 1 14.5,8 Z M6.2,6.3 C6.2,5.2 7,4.5 8,4.5 C9,4.5 9.8,5.2 9.8,6.2 C9.8,7.5 8,7.6 8,9 M8,11.4 L8,11.5"),
-            ("maps", "M2,4 L6,2.5 L10,4 L14,2.5 L14,12 L10,13.5 L6,12 L2,13.5 Z M6,2.5 L6,12 M10,4 L10,13.5"),
+            ("map", "M2,4 L6,2.5 L10,4 L14,2.5 L14,12 L10,13.5 L6,12 L2,13.5 Z M6,2.5 L6,12 M10,4 L10,13.5"),
             ("chat", BubbleShape + " M5.5,7 L10.5,7"),
+            ("tools", "M2.5,6 L13.5,6 L13.5,12.5 L2.5,12.5 Z M6,6 L6,3.5 L10,3.5 L10,6 M2.5,9 L13.5,9"),
+            ("bell", "M8,2 C5.6,2 4,4 4,7 Q4,9 2.5,11 L2.5,12 L13.5,12 L13.5,11 Q12,9 12,7 C12,4 10.4,2 8,2 Z M7,14 L9,14"),
+            ("star", StarShape),
             (Mine, "M11,5 A3,3 0 1 1 5,5 A3,3 0 1 1 11,5 M2,14 C2,8 14,8 14,14"),
             (Saved, StarShape),
             (Drafts, "M3,13 L3.7,10.1 L10.6,3.2 A1.55,1.55 0 0 1 12.8,5.4 L5.9,12.3 Z M9.2,4.6 L11.4,6.8"),
@@ -48,6 +52,8 @@ namespace Campfire.Pages
         private readonly List<(AvatarView View, Person Person)> _feedAvatars = new List<(AvatarView, Person)>();
         private readonly List<(AvatarView View, Person Person)> _postAvatars = new List<(AvatarView, Person)>();
         private readonly List<ForumPost> _posts = new List<ForumPost>();
+        /// <summary>The lists of the boards left behind, shown while their newest posts load.</summary>
+        private readonly Dictionary<string, (List<ForumPost> Posts, long Next)> _boardLists = new Dictionary<string, (List<ForumPost>, long)>();
         private readonly List<ForumComment> _comments = new List<ForumComment>();
         private readonly Dictionary<long, ForumReplies> _replies = new Dictionary<long, ForumReplies>();
         private readonly Dictionary<long, FrameworkElement> _commentRows = new Dictionary<long, FrameworkElement>();
@@ -89,7 +95,12 @@ namespace Campfire.Pages
         private Task<bool> _kept;
         /// <summary>Whether the editor was changed since it was opened, and since it was saved.</summary>
         private bool _touched, _unsaved;
-        private Action _showGroup;
+        private Action _showGroup, _dismiss;
+        private readonly Stack<Action> _previous = new Stack<Action>();
+        private ForumPost _editing;
+        /// <summary>Posts published since the list was loaded.</summary>
+        private readonly HashSet<long> _newPosts = new HashSet<long>();
+        private bool _changedPost;
 
         public ForumPage()
         {
@@ -100,12 +111,23 @@ namespace Campfire.Pages
             MakeReadOnly(TxtPostTitle);
             MakeReadOnly(TxtPostBody);
             RichEditor.Prepare(TxtPostBody);
+            TxtBody.BtnPhotos.Click += AddPhoto;
             TxtPostBody.PreviewMouseWheel += PassWheel;
             AddBoards();
+            FriendService.BoardsChanged += () =>
+            {
+                AddBoards();
+                ShowTexts();
+                _feedRows.Clear();
+                ListPosts.Children.Clear();
+                ShowPosts(false);
+                ShowDrafts();
+            };
             ShowTexts();
             _boards[Staff].Visibility = Visibility.Collapsed;
             PanStaff.PostRequested += (sender, id) => _ = OpenPostAsync(id);
             FriendService.Changed += Render;
+            FriendService.ForumMoved += ShowNews;
             ForumDrafts.Changed += DraftsChanged;
             _keeping.Tick += (sender, e) => KeepDraft();
             _keptShown.Tick += (sender, e) =>
@@ -129,6 +151,7 @@ namespace Campfire.Pages
                     _feedTime = default;
                 KeepDraft();
                 Render();
+                Watch();
             };
             Render();
         }
@@ -143,6 +166,8 @@ namespace Campfire.Pages
 
         internal static string Problem(string error)
         {
+            if (error == "photo_limit") return Text.Get("Social.limit");
+            if (error != null && error.StartsWith("photo_", StringComparison.Ordinal)) return Text.Get("Social.photo_error");
             foreach (string prefix in new[] { "Forum.Error.", "Friends.Error." })
             {
                 if (Text.Has(prefix + error))
@@ -162,7 +187,22 @@ namespace Campfire.Pages
 
         private void AddBoards()
         {
-            foreach (var (board, shape) in Entries)
+            _boards.Clear();
+            ListBoards.Children.Clear();
+            FeedModes.Children.Clear();
+            string ShapeOf(string icon)
+            {
+                string key = icon switch
+                {
+                    "box" => All, "palette" => Drafts, "server" => "game", "spark" => "star",
+                    "code" => "tools", "chip" => All, _ => icon
+                };
+                return Entries.FirstOrDefault(e => e.Board == key).Shape ?? BubbleShape;
+            }
+            var choices = Entries.Where(e => e.Board == All || e.Board == Hot)
+                .Concat(FriendService.BoardList.Select(b => (b.Key, ShapeOf(b.Icon))))
+                .Concat(Entries.Where(e => e.Board.StartsWith(":") && e.Board != Hot));
+            foreach (var (board, shape) in choices)
             {
                 if (board == Mine)
                 {
@@ -190,27 +230,44 @@ namespace Campfire.Pages
                 entry.IsChecked = board == _board;
                 entry.Click += (sender, e) => ChooseBoard(board);
                 _boards[board] = entry;
-                ListBoards.Children.Add(entry);
+                (board == All || board == Hot ? FeedModes : ListBoards).Children.Add(entry);
             }
         }
 
-        private static string BoardName(string board) => Label("Board." + (board == All ? "all" : board));
+        private static string BoardName(string board) => board == All ? Label("Board.latest") :
+            board.StartsWith(":") ? Label("Board." + board.Substring(1)) : FriendService.BoardTitle(board);
+
+        private string[] _postBoards = Array.Empty<string>();
+        private bool _staffBoards;
+
+        private void FillBoards(string chosen)
+        {
+            _staffBoards = FriendService.IsForumStaff;
+            _postBoards = _editing != null ? new[] { _editing.Board } :
+                FriendService.BoardList.Where(b => !b.AdminOnly || _staffBoards).Select(b => b.Key).ToArray();
+            bool filling = _filling;
+            _filling = true;
+            CmbBoard.ItemsSource = _postBoards.Select(FriendService.BoardTitle).ToArray();
+            CmbBoard.SelectedIndex = _postBoards.Length == 0 ? -1 : Math.Max(0, Array.IndexOf(_postBoards, chosen));
+            _filling = filling;
+        }
 
         /// <summary>Writes the texts that are set in code.</summary>
         private void ShowTexts()
         {
+            ShowEditorLabels();
             foreach (var entry in _boards)
             {
                 string name = BoardName(entry.Key);
-                ((TextBlock)((StackPanel)entry.Value.Content).Children[1]).Text = name;
+                var label = (TextBlock)((StackPanel)entry.Value.Content).Children[1];
+                label.Text = FriendService.BoardList.FirstOrDefault(b => b.Key == entry.Key)?.Name(true) ?? name;
+                label.TextTrimming = TextTrimming.CharacterEllipsis;
+                label.MaxWidth = 82;
+                entry.Value.ToolTip = name;
                 System.Windows.Automation.AutomationProperties.SetName(entry.Value, name);
             }
             LabBoard.Text = BoardName(_board);
-            int chosen = CmbBoard.SelectedIndex;
-            _filling = true;
-            CmbBoard.ItemsSource = FriendService.Boards.Select(BoardName).ToArray();
-            CmbBoard.SelectedIndex = chosen;
-            _filling = false;
+            FillBoards(ChosenBoard);
             _choices.Clear();
             ShowLength();
             Motion.ShowMessage(LabNewProblem, "");
@@ -220,6 +277,7 @@ namespace Campfire.Pages
 
         private void Render()
         {
+            UpdateInteractions();
             var state = FriendService.State;
             bool away = state == FriendsState.SignedOut || state == FriendsState.Banned || state == FriendsState.Unsupported;
             if (away)
@@ -258,6 +316,7 @@ namespace Campfire.Pages
                 _ = OpenPostAsync(_postId);
             }
             bool staff = FriendService.IsForumStaff;
+            if (staff != _staffBoards) FillBoards(ChosenBoard);
             if (state == FriendsState.Online || staff)
                 Motion.Unfold(_boards[Staff], staff);
             if (_board == Staff && !staff && state == FriendsState.Online)
@@ -266,7 +325,7 @@ namespace Campfire.Pages
                 return;
             }
             ShowFeedState();
-            if (IsVisible && IsHitTestVisible && state == FriendsState.Online && _pane == PanFeed && _board != Drafts && !_feedBusy
+            if (_dismiss == null && IsVisible && IsHitTestVisible && state == FriendsState.Online && _pane == PanFeed && _board != Drafts && !_feedBusy
                 && (_feedError == "network" || _feedTime == default))
                 _ = LoadPostsAsync(false);
         }
@@ -274,7 +333,12 @@ namespace Campfire.Pages
         /// <summary>Forgets everything that belongs to the account used before.</summary>
         private void Reset()
         {
+            ClearInteractions();
+            _interactionLists.Clear();
+            if (_dismiss != null && IsVisible) DismissDetails();
+            EndEdit();
             _posts.Clear();
+            _boardLists.Clear();
             FadeFeed(() => ShowPosts());
             _feedRun++;
             _feedBusy = false;
@@ -313,6 +377,65 @@ namespace Campfire.Pages
             if (previous == PanNew)
                 CloseDraft();
             Motion.SwitchPane(previous, pane, pane == ListPane ? -1 : 1, IsVisible);
+            Watch();
+        }
+
+        // ======================== News ========================
+
+        /// <summary>Says which page is on the screen, to receive what others publish there.</summary>
+        private void Watch()
+        {
+            FriendService.WatchForum(this, !IsVisible ? null : _pane == PanPost && _postId != 0 ? _postId : _pane == PanFeed ? 0 : (long?)null);
+        }
+
+        private void ShowNews(ForumNews news)
+        {
+            if (!IsVisible)
+                return;
+            if (news.Comment != 0)
+            {
+                if (news.Post == _postId && _post != null)
+                    _ = AddNewCommentAsync(news);
+            }
+            else if ((_board == All || _board == news.Board) && _feedTime != default && _posts.All(p => p.Id != news.Post) && _newPosts.Add(news.Post))
+                ShowNewPosts();
+        }
+
+        private void ShowNewPosts()
+        {
+            if (_newPosts.Count > 0)
+                BtnNewPosts.Content = Text.Format("Forum.NewPosts", _newPosts.Count);
+            FoldNewPosts.Set(_newPosts.Count > 0);
+        }
+
+        private void BtnNewPosts_Click(object sender, RoutedEventArgs e)
+        {
+            ScrollFeed.ScrollToTop();
+            _ = LoadPostsAsync(false);
+        }
+
+        /// <summary>Adds a comment of another user to the open post.</summary>
+        private async Task AddNewCommentAsync(ForumNews news)
+        {
+            long id = _postId;
+            bool shown = news.Floor == 0 ? _commentsNext == 0 : RepliesOn(news.Floor).Loaded && RepliesOn(news.Floor).Next == 0;
+            List<ForumComment> added = null;
+            if (shown)
+            {
+                var (error, comments, _) = await FriendService.ForumCommentsAsync(id, news.Floor, news.Comment - 1);
+                if (error != null || id != _postId || _post == null)
+                    return;
+                added = comments.Where(c => c.Id == news.Comment).ToList();
+                var known = news.Floor == 0 ? _comments : RepliesOn(news.Floor).Comments;
+                if (added.Count == 0 || known.Any(c => c.Id == news.Comment))
+                    return;
+                Merge(known, added);
+            }
+            var floor = _comments.Find(c => c.Id == news.Floor);
+            if (floor != null)
+                floor.Replies++;
+            _post.Comments++;
+            ShowComments();
         }
 
         private void BtnSignIn_Click(object sender, RoutedEventArgs e)
@@ -320,14 +443,117 @@ namespace Campfire.Pages
             SignInRequested?.Invoke(this, EventArgs.Empty);
         }
 
-        private void BtnBack_Click(object sender, RoutedEventArgs e)
+        internal void SetDetailMode(Action dismiss)
         {
-            BackToPosts(false);
+            _dismiss = dismiss;
+            BoardsPane.Visibility = Visibility.Collapsed;
+            PanMain.ColumnDefinitions[0].Width = PanMain.ColumnDefinitions[1].Width = new GridLength(0);
+        }
+
+        internal void InvalidateFeed()
+        {
+            _feedTime = default;
+            _opened.Clear();
+        }
+
+        internal void OpenDetail(long id)
+        {
+            if (_postId == id) return;
+            if (_postId != 0)
+            {
+                var previous = _post;
+                long original = _postId, next = _commentsNext;
+                var comments = _comments.ToList();
+                var replies = _replies.ToList();
+                var reply = _reply;
+                string input = TxtComment.Text;
+                double offset = ScrollPost.VerticalOffset;
+                _previous.Push(() =>
+                {
+                    _postId = original;
+                    _post = previous;
+                    _preview = null;
+                    _comments.Clear();
+                    _comments.AddRange(comments);
+                    _commentsNext = next;
+                    _replies.Clear();
+                    foreach (var pair in replies) _replies.Add(pair.Key, pair.Value);
+                    ShowNote(null, false);
+                    ShowPost();
+                    SetReply(reply);
+                    TxtComment.Text = input;
+                    ScrollPost.ScrollToVerticalOffset(offset);
+                    if (previous == null) _ = OpenPostAsync(original);
+                });
+            }
+            _ = OpenPostAsync(id);
+        }
+
+        internal void DismissDetails()
+        {
+            _previous.Clear();
+            _retryPost = false;
+            _postId = 0;
+            _post = _preview = null;
+            _comments.Clear();
+            _replies.Clear();
+            _opened.Clear();
+            _dismiss?.Invoke();
+            ShowPost();
+            TxtComment.Text = "";
+            SetReply(null);
+        }
+
+        private void BtnBack_Click(object sender, RoutedEventArgs e) => Back();
+
+        internal bool HasChanges => _editing != null && _touched;
+
+        internal async Task<bool> ConfirmDiscardAsync()
+        {
+            if (_editing == null) return true;
+            if (!BtnPublish.IsEnabled) return false;
+            if (_touched && !await Dialogs.Of(this).ConfirmAsync(Label("Edit"), Label("Discard"), Label("DiscardButton"))) return false;
+            ShowPane(PanPost);
+            return true;
+        }
+
+        internal async void Back()
+        {
+            if (_pane == PanInteractions)
+            {
+                ShowPane(ListPane);
+                Render();
+                return;
+            }
+            if (_fromInteraction && _pane == PanPost && _editing == null)
+            {
+                _fromInteraction = false;
+                Remember();
+                _postId = 0;
+                _post = null;
+                ShowPane(PanInteractions);
+                _ = LoadInteractionsAsync(false);
+                return;
+            }
+            if (_editing != null)
+            {
+                await ConfirmDiscardAsync();
+                return;
+            }
+            BackToPosts(_changedPost);
         }
 
         /// <summary>Shows the list of posts again, loaded anew when <paramref name="changed"/>.</summary>
         private void BackToPosts(bool changed)
         {
+            _changedPost = false;
+            if (_dismiss != null)
+            {
+                _retryPost = false;
+                if (_previous.Count > 0) _previous.Pop()();
+                else DismissDetails();
+                return;
+            }
             if (_post != null && !changed)
             {
                 int index = _posts.FindIndex(p => p.Id == _post.Id);
@@ -415,18 +641,40 @@ namespace Campfire.Pages
         }
 
         /// <summary>Marks the owner of the community and its moderators; <c>null</c> for everyone else.</summary>
-        private static Border RoleTag(Person person) => person?.Role > 0 ? Badge(Label("Staff.Role." + person.Role), "Brush3") : null;
+        internal static Border RoleTag(Person person)
+        {
+            if (person == null || person.Role <= 0) return null;
+            var tag = Badge(Label("Staff.Role." + person.Role), "Brush3");
+            tag.Height = LevelMark.TagHeight;
+            tag.Padding = new Thickness(6, 0, 6, 0);
+            return tag;
+        }
 
         /// <summary>The name of the author with the time and other details behind it.</summary>
         private static DockPanel AuthorLine(ForumItem item, string detail, string names = null)
         {
             var line = new DockPanel { LastChildFill = false };
-            var name = Line(names ?? NameOf(item.Author), 13, "Brush1");
+            var name = Line(NameOf(item.Author), 13, "Brush1");
             name.MaxWidth = names == null ? 200 : 260;
             line.Children.Add(name);
+            if (item is ForumComment && FriendService.Community)
+                line.Children.Add(LevelMark.Create(item.Author?.Level ?? 0));
             var role = RoleTag(item.Author);
             if (role != null)
                 line.Children.Add(role);
+            if (item is ForumComment comment && FriendService.Community)
+            {
+                CommunityDrawer.Bind(name, item.Author);
+                if (names != null)
+                {
+                    line.Children.Add(Line(" ▸ ", 12, "BrushGray4"));
+                    var target = Line(NameOf(comment.ReplyTo), 13, "Brush1");
+                    target.MaxWidth = 125;
+                    CommunityDrawer.Bind(target, comment.ReplyTo);
+                    line.Children.Add(target);
+                }
+            }
+            else if (names != null) name.Text = names;
             var more = Line(detail, 12, "BrushGray4");
             more.Margin = new Thickness(8, 0, 0, 0);
             line.Children.Add(more);
@@ -438,9 +686,10 @@ namespace Campfire.Pages
             return line;
         }
 
-        private static AvatarView Picture(Person person, double size, List<(AvatarView, Person)> list)
+        private AvatarView Picture(Person person, double size, List<(AvatarView, Person)> list)
         {
             var view = new AvatarView(person, size);
+            if (list == _postAvatars) CommunityDrawer.Bind(view, person);
             if (person != null)
                 list.Add((view, person));
             return view;
@@ -573,18 +822,31 @@ namespace Campfire.Pages
         /// <summary>Shows the posts of a board, the saved posts or the drafts.</summary>
         internal void Open(string board)
         {
+            if (_editing != null) return;
+            if (board == "interactions") { ShowInteractions(); return; }
+            if (board == "saved" || board == "drafts" || board == "mine" || board == "staff") board = ":" + board;
+            if (!_boards.ContainsKey(board)) board = All;
             _boards[board].IsChecked = true;
             ChooseBoard(board);
         }
 
         private void ChooseBoard(string board)
         {
+            _fromInteraction = false;
             bool again = board == _board && _pane == ListPane;
             if (board != _board)
             {
+                if (_posts.Count > 0)
+                    _boardLists[_board] = (_posts.ToList(), _next);
                 _board = board;
                 Motion.ChangeText(LabBoard, BoardName(board));
                 _posts.Clear();
+                _next = 0;
+                if (_boardLists.TryGetValue(board, out var kept))
+                {
+                    _posts.AddRange(kept.Posts);
+                    _next = kept.Next;
+                }
                 FadeFeed(() =>
                 {
                     ScrollFeed.ScrollToTop();
@@ -595,6 +857,8 @@ namespace Campfire.Pages
                 _feedError = null;
                 _feedTime = default;
                 _feedBusy = false;
+                _newPosts.Clear();
+                ShowNewPosts();
             }
             Remember();
             _postId = 0;
@@ -632,16 +896,25 @@ namespace Campfire.Pages
             ShowFeedState();
             long before = more ? _next : 0;
             var (error, posts, next) = _board == Mine ? await FriendService.MyForumPostsAsync(before)
-                : _board == Saved ? await FriendService.SavedForumPostsAsync(before) : await FriendService.ForumPostsAsync(_board, before);
+                : _board == Saved ? await FriendService.SavedForumPostsAsync(before) : await FriendService.ForumPostsAsync(_board, before, _newPosts.Count > 0);
             if (run != _feedRun)
                 return;
             _feedBusy = false;
+            if (!_boards.ContainsKey(_board))
+            {
+                Open(All);
+                return;
+            }
             _feedError = error;
             _feedTime = DateTime.UtcNow;
             if (error == null)
             {
                 if (!more)
+                {
                     _posts.Clear();
+                    _newPosts.Clear();
+                    ShowNewPosts();
+                }
                 _posts.AddRange(posts);
                 if (more)
                     ShowPosts();
@@ -652,6 +925,7 @@ namespace Campfire.Pages
             else if (error == "closed")
             {
                 _posts.Clear();
+                _boardLists.Clear();
                 FadeFeed(() => ShowPosts());
             }
             ShowFeedState();
@@ -679,7 +953,7 @@ namespace Campfire.Pages
             bool busy = drafts ? ForumDrafts.All == null : !online || _feedBusy || _feedTime == default;
             BtnRefresh.IsEnabled = !busy;
             Motion.PopIn(BtnRefresh, !drafts);
-            BtnNew.IsEnabled = _user != null && _feedError != "closed";
+            BtnNew.IsEnabled = _user != null && _feedError != "closed" && _postBoards.Length > 0;
             FoldFeedBusy.Set(busy);
             Motion.ChangeText(LabFeedBusy, online ? Label("Loading") : Text.Get("Friends.Connecting"));
             bool empty = drafts ? ForumDrafts.All?.Count == 0 : _posts.Count == 0 && _next == 0;
@@ -782,6 +1056,12 @@ namespace Campfire.Pages
             body.LineHeight = 19;
             body.MaxHeight = 38;
             text.Children.Add(body);
+            if (post.Photos.Count > 0)
+            {
+                var strip = new WrapPanel();
+                foreach (var photo in post.Photos.Take(3)) strip.Children.Add(PhotoTile(photo.Id, photo.State, 72, 72));
+                text.Children.Add(strip);
+            }
             if (post.Group != null)
             {
                 var card = GroupCard(post.Group, 30, null, out _);
@@ -844,8 +1124,8 @@ namespace Campfire.Pages
                 body.MaxHeight = 38;
                 text.Children.Add(body);
             }
-            string board = FriendService.Boards.Contains(draft.Board) ? draft.Board : FriendService.Boards[0];
-            var detail = Line(BoardName(board) + " · " + FriendsPage.ShortTime(draft.Time), 12, "BrushGray4");
+            string board = draft.Board;
+            var detail = Line(FriendService.BoardTitle(board) + " · " + FriendsPage.ShortTime(draft.Time), 12, "BrushGray4");
             detail.Margin = new Thickness(0, 6, 0, 0);
             text.Children.Add(detail);
 
@@ -887,16 +1167,21 @@ namespace Campfire.Pages
                 _opened.RemoveAt(KeptPosts);
         }
 
-        private void ForgetPost(long post) => _opened.RemoveAll(entry => entry.Post.Id == post);
+        private void ForgetPost(long post)
+        {
+            _opened.RemoveAll(entry => entry.Post.Id == post);
+            foreach (var list in _boardLists.Values)
+                list.Posts.RemoveAll(entry => entry.Id == post);
+        }
 
         /// <summary>Whether two versions of a post or comment look the same.</summary>
         private static bool Same(ForumItem a, ForumItem b) =>
             a.Id == b.Id && a.Body == b.Body && a.Likes == b.Likes && a.Liked == b.Liked && a.Held == b.Held && a.Removed == b.Removed
             && a.Author?.Id == b.Author?.Id && a.Author?.Nickname == b.Author?.Nickname && a.Author?.AvatarTag == b.Author?.AvatarTag
-            && a.Author?.Role == b.Author?.Role;
+            && a.Author?.Role == b.Author?.Role && a.Author?.Level == b.Author?.Level;
 
         private bool Shows(ForumPost post, List<ForumComment> comments, long next) =>
-            _post != null && _commentsNext == next && Same(_post, post) && _post.Title == post.Title && _post.Style == post.Style
+            _post != null && _commentsNext == next && Same(_post, post) && _post.Photos.SequenceEqual(post.Photos) && _post.Title == post.Title && _post.Style == post.Style && _post.EditedAt == post.EditedAt
             && _post.Board == post.Board && _post.Comments == post.Comments && _post.Saved == post.Saved && _post.Pinned == post.Pinned
             && _post.Locked == post.Locked && _post.Group?.Id == post.Group?.Id && _post.Group?.Name == post.Group?.Name
             && _post.Group?.Size == post.Group?.Size && _comments.Count == comments.Count
@@ -910,6 +1195,7 @@ namespace Campfire.Pages
             {
                 Remember();
                 _postId = id;
+                Watch();
                 var kept = _opened.FirstOrDefault(entry => entry.Post.Id == id);
                 _post = kept.Post;
                 _preview = _post == null ? _posts.FirstOrDefault(p => p.Id == id) : null;
@@ -958,6 +1244,7 @@ namespace Campfire.Pages
 
         private void ShowPost()
         {
+            _showGroup = null;
             _postAvatars.Clear();
             ListComments.Children.Clear();
             _floors.Clear();
@@ -983,9 +1270,13 @@ namespace Campfire.Pages
 
             var author = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             var name = new StackPanel { Orientation = Orientation.Horizontal, Children = { Line(NameOf(shown.Author), 14, "Brush1") } };
+            if (FriendService.Community)
+            {
+                name.Children.Add(LevelMark.Create(shown.Author?.Level ?? 0));
+                CommunityDrawer.Bind(name, shown.Author);
+            }
             var role = RoleTag(shown.Author);
-            if (role != null)
-                name.Children.Add(role);
+            if (role != null) name.Children.Add(role);
             author.Children.Add(name);
             var time = Line(shown.Time.ToString("yyyy-MM-dd HH:mm"), 12, "BrushGray4");
             time.Margin = new Thickness(0, 2, 0, 0);
@@ -995,7 +1286,9 @@ namespace Campfire.Pages
             header.Children.Add(author);
             PostHeader.Content = header;
             TxtPostTitle.Text = shown.Title;
+            Edited.Visibility = ShownWhen(shown.EditedAt > 0);
             string body = loaded || shown.Body.Length < ExcerptLength ? shown.Body : shown.Body + "…";
+            ShowPhotos(shown);
             RichPost.Parse(body, shown.Style).Show(TxtPostBody.Document, true);
             LabPostState.Text = loaded ? PostState ?? "" : "";
             LabPostState.Visibility = ShownWhen(loaded && PostState != null);
@@ -1141,7 +1434,8 @@ namespace Campfire.Pages
         private void ShowActions(FloorView view, ForumComment floor, ForumReplies replies, bool animate)
         {
             bool open = replies?.Open == true && replies.Comments.Count > 0;
-            string key = replies?.Loading == true ? "busy" : open ? replies.Next != 0 ? "more" : "hide" : floor.Replies > 0 ? "show" + floor.Replies : null;
+            bool more = open && (replies.Next != 0 || !replies.Loaded && floor.Replies > replies.Comments.Count);
+            string key = replies?.Loading == true ? "busy" : open ? more ? "more" : "hide" : floor.Replies > 0 ? "show" + floor.Replies : null;
             if (key == view.ActionsKey)
                 return;
             view.ActionsKey = key;
@@ -1153,7 +1447,7 @@ namespace Campfire.Pages
                 actions.Children.Add(new Control { Margin = new Thickness(2, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Style = (Style)FindResource("PclSpinner") });
             else if (open)
             {
-                if (replies.Next != 0)
+                if (more)
                     actions.Children.Add(FloorButton(Label("Replies.More"), () => _ = LoadRepliesAsync(floor.Id)));
                 actions.Children.Add(FloorButton(Label("Replies.Hide"), () => ToggleReplies(floor.Id)));
             }
@@ -1205,24 +1499,20 @@ namespace Campfire.Pages
             bool answers = comment.ReplyId != 0 && comment.ReplyId != floor;
             var text = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
             text.Children.Add(AuthorLine(comment, FriendsPage.ShortTime(comment.Time), answers ? NameOf(comment.Author) + " ▸ " + NameOf(comment.ReplyTo) : null));
-            var body = new TextBox { Text = comment.Body, FontSize = 13, Margin = new Thickness(0, 4, 0, 0) };
-            MakeReadOnly(body);
+            Control body;
+            if (comment.Mentions.Count > 0)
+                body = MentionBody(comment);
+            else
+            {
+                body = new TextBox { Text = comment.Body, FontSize = 13, Margin = new Thickness(0, 4, 0, 0) };
+                MakeReadOnly((TextBox)body);
+            }
             text.Children.Add(body);
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-8, 2, 0, 0) };
             if (comment.IsPublic)
             {
                 actions.Children.Add(LikeButton(comment));
-                if (CanComment)
-                {
-                    var reply = SmallButton(Line(Label("Reply"), 12, "BrushGray4"), Label("Reply"));
-                    reply.Click += (sender, e) =>
-                    {
-                        SetReply(comment);
-                        TxtComment.Focus();
-                    };
-                    actions.Children.Add(reply);
-                }
             }
             if (MenuFor(comment).Count > 0)
             {
@@ -1237,6 +1527,22 @@ namespace Campfire.Pages
             var row = new DockPanel();
             row.Children.Add(Picture(comment.Author, comment.Id == floor ? 30 : 24, _postAvatars));
             row.Children.Add(text);
+            if (comment.IsPublic && CanComment)
+            {
+                row.Background = Brushes.Transparent;
+                row.Cursor = Cursors.Hand;
+                row.PreviewMouseLeftButtonUp += (sender, e) =>
+                {
+                    bool selected = body is TextBox plain ? plain.SelectionLength > 0 : !((RichTextBox)body).Selection.IsEmpty;
+                    if (!CanComment || selected && body.IsMouseOver) return;
+                    for (var part = e.OriginalSource as DependencyObject; part != null && part != row;
+                         part = part is Visual ? VisualTreeHelper.GetParent(part) : LogicalTreeHelper.GetParent(part))
+                        if (part is ButtonBase || part is System.Windows.Documents.Hyperlink || part is FrameworkElement item && item.Cursor == Cursors.Hand && item.ReadLocalValue(CursorProperty) != DependencyProperty.UnsetValue)
+                            return;
+                    SetReply(comment);
+                    TxtComment.Focus();
+                };
+            }
             return row;
         }
 
@@ -1428,6 +1734,8 @@ namespace Campfire.Pages
             }
             if (item.IsMine)
             {
+                if (item is ForumPost own && FriendService.Community && !own.Locked && !own.Removed)
+                    actions.Add((Label("Edit"), false, () => Edit(own)));
                 actions.Add((Label("Delete"), true, () => _ = DeleteAsync(item)));
                 return actions;
             }
@@ -1613,6 +1921,11 @@ namespace Campfire.Pages
 
         private void TxtComment_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (MentionKey(e.Key))
+            {
+                e.Handled = true;
+                return;
+            }
             if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.Control)
                 return;
             e.Handled = true;
@@ -1623,6 +1936,7 @@ namespace Campfire.Pages
         {
             if (_blockedComment.Count > 0)
                 MarkComment(_blockedComment);
+            UpdateMentions();
         }
 
         /// <summary>Underlines the refused parts of the comment.</summary>
@@ -1646,7 +1960,7 @@ namespace Campfire.Pages
             long id = _postId, reply = _reply?.Id ?? 0, floor = _reply == null ? 0 : FloorOf(_reply);
             BtnComment.IsEnabled = false;
             Motion.ShowBusy(LabSend, SpinSend, true);
-            var (error, blocked, comment) = await FriendService.PublishForumCommentAsync(KeyFor(id + "/" + reply + "/" + body), id, body, reply);
+            var (error, blocked, comment) = await FriendService.PublishForumCommentAsync(KeyFor(id + "/" + reply + "/" + body), id, body, reply, Mentioned(body));
             BtnComment.IsEnabled = true;
             Motion.ShowBusy(LabSend, SpinSend, false);
             if (error == null)
@@ -1694,14 +2008,45 @@ namespace Campfire.Pages
                 TxtTitle.Focus();
                 return;
             }
-            OpenDraft(new ForumDraft { Board = FriendService.Boards.Contains(_board) ? _board : ChosenBoard });
+            OpenDraft(new ForumDraft { Board = _postBoards.Contains(_board) ? _board : ChosenBoard });
             _postId = 0;
             _post = null;
             ShowPane(PanNew);
             TxtTitle.Focus();
         }
 
-        private string ChosenBoard => FriendService.Boards[Math.Max(0, CmbBoard.SelectedIndex)];
+        private void Edit(ForumPost post)
+        {
+            if (_post != post || _pane != PanPost) return;
+            KeepDraft();
+            _editing = post;
+            CmbBoard.IsEnabled = BoardsPane.IsEnabled = false;
+            OpenDraft(new ForumDraft
+            {
+                Title = post.Title, Body = post.Body, Style = post.Style, Board = post.Board, Group = post.Group?.Id ?? ""
+            });
+            ShowEditorLabels();
+            ShowPane(PanNew);
+            TxtTitle.Focus();
+        }
+
+        private void ShowEditorLabels()
+        {
+            EditorTitle.Text = Label(_editing == null ? "New" : "Edit");
+            LabPublish.Text = _editing == null ? Label("Publish") : Text.Get("Account.save");
+        }
+
+        private void EndEdit()
+        {
+            if (_editing == null) return;
+            _editing = null;
+            FillBoards(ChosenBoard);
+            _unsaved = _touched = false;
+            BoardsPane.IsEnabled = CmbBoard.IsEnabled = true;
+            ShowEditorLabels();
+        }
+
+        private string ChosenBoard => CmbBoard.SelectedIndex >= 0 && CmbBoard.SelectedIndex < _postBoards.Length ? _postBoards[CmbBoard.SelectedIndex] : "";
 
         /// <summary>Puts a draft into the editor.</summary>
         private void OpenDraft(ForumDraft draft)
@@ -1710,16 +2055,17 @@ namespace Campfire.Pages
             _draft = draft;
             _touched = false;
             _filling = true;
-            CmbBoard.SelectedIndex = Math.Max(0, FriendService.Boards.ToList().IndexOf(draft.Board));
+            FillBoards(draft.Board);
             TxtTitle.IsUndoEnabled = false;
             TxtTitle.Text = draft.Title;
             TxtTitle.IsUndoEnabled = true;
             TxtBody.Show(RichPost.Parse(draft.Body, draft.Style));
+            RefreshPhotos();
             _filling = false;
             _group = draft.Group;
             ShowChoices(true);
             MarkPost(null);
-            Motion.ShowMessage(LabNewProblem, "");
+            Motion.ShowMessage(LabNewProblem, ChosenBoard == "" ? Problem("board_denied") : "");
         }
 
         /// <summary>Notes a change of the new post and saves it within a moment.</summary>
@@ -1731,7 +2077,9 @@ namespace Campfire.Pages
                 MarkPost(_blockedPost);
             if (_blockedPost.Count == 0)
                 Motion.ShowMessage(LabNewProblem, "");
-            _touched = _unsaved = true;
+            _touched = true;
+            if (_editing != null) return;
+            _unsaved = true;
             if (!_keeping.IsEnabled)
                 _keeping.Start();
         }
@@ -1750,7 +2098,7 @@ namespace Campfire.Pages
         internal void KeepDraft()
         {
             _keeping.Stop();
-            if (!_unsaved)
+            if (_editing != null || !_unsaved)
                 return;
             _unsaved = false;
             _draft = new ForumDraft
@@ -1762,6 +2110,7 @@ namespace Campfire.Pages
                 Body = TxtBody.Post.Text,
                 Style = TxtBody.Post.Style,
                 Group = _group,
+                Photos = _draft.Photos,
             };
             if (_draft.IsEmpty)
                 ForumDrafts.Delete(_draft.Id);
@@ -1772,6 +2121,7 @@ namespace Campfire.Pages
         /// <summary>Saves the new post when the editor closes and tells where it is.</summary>
         private async void CloseDraft()
         {
+            if (_editing != null) { EndEdit(); return; }
             KeepDraft();
             if (!_touched)
                 return;
@@ -1789,6 +2139,7 @@ namespace Campfire.Pages
         private void ShowChoices(bool choose = false)
         {
             var groups = FriendService.AttachableGroups.ToList();
+            if (_editing?.Group != null && groups.All(g => g.Id != _editing.Group.Id)) groups.Add(_editing.Group);
             FoldGroup.Set(groups.Count > 0);
             if (!choose && CmbGroup.HasItems && groups.Select(ContentOf).SequenceEqual(_choices.Select(ContentOf)))
                 return;
@@ -1849,6 +2200,11 @@ namespace Campfire.Pages
         private async void BtnPublish_Click(object sender, RoutedEventArgs e)
         {
             string board = ChosenBoard, group = _shownGroup, title = TxtTitle.Text.Trim(), body = TxtBody.Post.Text, style = TxtBody.Post.Style;
+            if (_editing == null && !_postBoards.Contains(board))
+            {
+                Motion.ShowMessage(LabNewProblem, Problem("board_denied"));
+                return;
+            }
             int length = body.Trim().Length;
             if (title.Length == 0 || length == 0 || length > ForumPost.BodyLimit)
             {
@@ -1863,9 +2219,14 @@ namespace Campfire.Pages
             KeepDraft();
             var draft = _draft;
             Motion.ShowMessage(LabNewProblem, "");
+            TxtBody.BtnPhotos.IsEnabled = DraftPhotos.IsEnabled = false;
             BtnPublish.IsEnabled = false;
             Motion.ShowBusy(LabPublish, SpinPublish, true);
-            var (error, blocked, id) = await FriendService.PublishForumPostAsync(draft.KeyFor(board + "/" + group + "/" + title + "/" + body + "/" + style), board, title, body, style, group);
+            var editing = _editing;
+            var (error, blocked, id) = editing != null
+                ? await FriendService.EditPostAsync(editing, title, body, style, group)
+                : await FriendService.PublishForumPostAsync(draft.KeyFor(board + "/" + group + "/" + title + "/" + body + "/" + style + "/" + string.Join(",", draft.Photos)), board, title, body, style, group, draft.Photos);
+            TxtBody.BtnPhotos.IsEnabled = DraftPhotos.IsEnabled = true;
             BtnPublish.IsEnabled = true;
             Motion.ShowBusy(LabPublish, SpinPublish, false);
             if (user != _user)
@@ -1877,6 +2238,15 @@ namespace Campfire.Pages
                 return;
             }
             _feedTime = default;
+            if (editing != null)
+            {
+                if (_editing != editing) return;
+                _changedPost = true;
+                ForgetPost(id);
+                ShowPane(PanPost);
+                await OpenPostAsync(id);
+                return;
+            }
             if (_draft.Id == draft.Id)
             {
                 _unsaved = false;

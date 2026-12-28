@@ -131,6 +131,7 @@
                                       StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       StrokeLineJoin="Round" Stretch="None" Width="16" Height="16" VerticalAlignment="Center" />
                                 <TextBlock Margin="5,0,0,0" VerticalAlignment="Center" Text="{loc:Text Tab.Forum}" />
+                                <Ellipse x:Name="ForumDot" Width="7" Height="7" Fill="{DynamicResource BrushRed}" Margin="3,0,0,10" Visibility="Collapsed" />
                             </StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="TabTools" Margin="2,0,0,0" GroupName="Tabs" Style="{StaticResource PclTabButton}"
@@ -226,6 +227,15 @@
                     <controls:RoomBubble x:Name="Bubble" Opened="Bubble_Opened" />
                 </Canvas>
             </Grid>
+
+            <Border x:Name="ProfileLayer" Grid.RowSpan="2" Visibility="Collapsed" Background="{DynamicResource BrushBackground}"
+                    KeyboardNavigation.TabNavigation="Cycle" CornerRadius="6" />
+            <pages:CommunityDrawer x:Name="Drawer" Grid.RowSpan="2" Visibility="Collapsed" />
+            <Border x:Name="Reward" Grid.RowSpan="2" IsHitTestVisible="False" Visibility="Collapsed"
+                    HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,40" CornerRadius="6"
+                    Background="{DynamicResource BrushSurface}" BorderBrush="{DynamicResource Brush6}" BorderThickness="1" Padding="18,9">
+                <TextBlock x:Name="RewardText" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource BrushOrange}" />
+            </Border>
 
             <!-- First-run tour; dialogs stay above it. -->
             <controls:TourOverlay x:Name="Tour" Grid.RowSpan="2" />

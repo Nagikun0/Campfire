@@ -25,7 +25,6 @@ import com.zeroui.kit.components.ArrowPreference
 import com.zeroui.kit.components.Icon
 import com.zeroui.kit.components.IconHue
 import com.zeroui.kit.components.ListCard
-import com.zeroui.kit.components.PreferenceIcon
 import com.zeroui.kit.components.SettingIcon
 import com.zeroui.kit.components.Text
 import com.zeroui.kit.theme.ZeroTheme
@@ -36,6 +35,8 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Favorites
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.MindMap
+import top.mccampfire.app.ui.ItemIcon
+import top.mccampfire.app.ui.ItemRowIcon
 
 /** Sponsorship links shown on the support page. */
 object SupportLinks {
@@ -44,8 +45,14 @@ object SupportLinks {
 }
 
 /** Icon of the support entry and the developer row. */
-val SupportIcon = SettingIcon({ MiuixIcons.Symbol.Favorites.vector() }, { MiuixIcons.Symbol.FavoritesFill.vector() }, IconHue.Pink)
-private val EasyTierIcon = SettingIcon({ MiuixIcons.Symbol.MindMap.vector() }, { MiuixIcons.Symbol.MindMap.vector() }, IconHue.Teal)
+internal val SupportIcon = ItemRowIcon(
+    SettingIcon({ MiuixIcons.Symbol.Favorites.vector() }, { MiuixIcons.Symbol.FavoritesFill.vector() }, IconHue.Pink),
+    R.drawable.item_golden_apple,
+)
+private val EasyTierIcon = ItemRowIcon(
+    SettingIcon({ MiuixIcons.Symbol.MindMap.vector() }, { MiuixIcons.Symbol.MindMap.vector() }, IconHue.Teal),
+    R.drawable.item_ender_eye,
+)
 
 /** Support page with the Campfire and EasyTier sponsorship entries. */
 @Composable
@@ -96,13 +103,13 @@ fun SupportPage(pad: PaddingValues) {
             ListCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                 ArrowPreference(
                     title = stringResource(R.string.support_developer),
-                    startAction = { PreferenceIcon(SupportIcon) },
+                    startAction = { ItemIcon(SupportIcon) },
                     summary = stringResource(R.string.support_developer_sub),
                     onClick = { openDownload(context, SupportLinks.Developer) },
                 )
                 ArrowPreference(
                     title = stringResource(R.string.support_easytier),
-                    startAction = { PreferenceIcon(EasyTierIcon) },
+                    startAction = { ItemIcon(EasyTierIcon) },
                     summary = stringResource(R.string.support_easytier_sub),
                     onClick = { openDownload(context, SupportLinks.EasyTier) },
                 )

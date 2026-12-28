@@ -364,7 +364,7 @@ private fun BarRow(modifier: Modifier, centered: () -> Float, leading: @Composab
     }
 }
 
-/** Glass capsule around the buttons at one end of a top bar; it leaves when [content] becomes null. */
+/** Glass capsule behind the buttons at one end of a top bar; the buttons may reach past its edge. It leaves when [content] becomes null. */
 @Composable
 private fun GlassBarGroup(backdrop: Backdrop, content: (@Composable RowScope.() -> Unit)?) {
     val colors = glassColors()
@@ -377,11 +377,10 @@ private fun GlassBarGroup(backdrop: Backdrop, content: (@Composable RowScope.() 
         exit = if (still) ExitTransition.None else fadeOut(tween(140)) + scaleOut(tween(180), targetScale = 0.6f),
     ) {
         CompositionLocalProvider(LocalGlassBar provides true) {
-            Row(
-                modifier = Modifier.glassSurface(backdrop, shape, colors, LocalLiquidIntensity.current, blurRadius = 6.dp, depth = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) { shown?.invoke(this) }
+            Box {
+                Box(Modifier.matchParentSize().glassSurface(backdrop, shape, colors, LocalLiquidIntensity.current, blurRadius = 6.dp, depth = 8.dp))
+                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { shown?.invoke(this) }
+            }
         }
     }
 }

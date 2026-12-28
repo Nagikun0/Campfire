@@ -119,16 +119,20 @@ class MessageAlarm : BroadcastReceiver() {
     }
 
     companion object {
-        /** Schedules the next check. */
-        fun schedule(context: Context, delayMillis: Long) {
-            val alarm = PendingIntent.getBroadcast(
+        private fun alarm(context: Context) = PendingIntent.getBroadcast(
                 context,
                 0,
                 Intent(context, MessageAlarm::class.java),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+        fun cancel(context: Context) {
+            context.getSystemService(AlarmManager::class.java)?.cancel(alarm(context))
+        }
+
+        /** Schedules the next check. */
+        fun schedule(context: Context, delayMillis: Long) {
             context.getSystemService(AlarmManager::class.java)
-                ?.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + delayMillis, alarm)
+                ?.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + delayMillis, alarm(context))
         }
     }
 }

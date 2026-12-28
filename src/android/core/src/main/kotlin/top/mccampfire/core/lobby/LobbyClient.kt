@@ -32,6 +32,7 @@ data class LobbyRoom(
     val icon: String,
     val description: String,
     val voice: Boolean,
+    val creator: String = "",
 )
 
 /** Versions of Bedrock Edition rooms in the lobby, such as "Bedrock 1.26.71". */
@@ -88,6 +89,21 @@ class LobbyException(val kind: LobbyError, message: String, cause: Throwable? = 
 class LobbyClient(private val baseUrl: String, private val userAgent: String, private val nowMillis: () -> Long = System::currentTimeMillis) {
     /** Rooms listed right now. */
     fun list(): LobbyList = parseList(send("GET", "/v1/lobby", null))
+
+    /** The request for a connection that receives the list whenever it changes. */
+    fun liveRequest(): Request = Request.Builder().url("$baseUrl/v1/lobby/live").header("User-Agent", userAgent).build()
+
+    /** Reads a message of that connection; pictures it leaves out are taken from [known]. Null for other messages. */
+    fun parseLive(text: String, known: LobbyList?): LobbyList? {
+        val json = runCatching { Parser.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
+        if (json.text("event") != "rooms") return null
+        val same = (json["rooms"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .filter { (it["sameIcon"] as? JsonPrimitive)?.booleanOrNull == true }.mapTo(HashSet()) { it.text("id") }
+        val list = parseList(json)
+        return list.copy(rooms = list.rooms.map { room ->
+            if (room.id in same) room.copy(icon = known?.rooms?.firstOrNull { it.id == room.id }?.icon.orEmpty()) else room
+        })
+    }
 
     /** The invite code of a listed room; [password] is needed when the room is locked. */
     fun join(roomId: String, password: String? = null): RoomCode {
@@ -156,6 +172,7 @@ class LobbyClient(private val baseUrl: String, private val userAgent: String, pr
                 id = room.text("id"),
                 title = room.text("title"),
                 host = room.text("host"),
+                creator = room.text("creator"),
                 version = room.text("version"),
                 map = room.text("map"),
                 tags = room.strings("tags"),

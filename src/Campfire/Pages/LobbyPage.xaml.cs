@@ -44,6 +44,37 @@ namespace Campfire.Pages
         private readonly DispatcherTimer _cooldown;
         private DateTime _cooldownUntil = DateTime.MinValue;
         private readonly DispatcherTimer _typing;
+        private readonly DispatcherTimer _watching;
+        private readonly LobbyLive _live = new LobbyLive();
+        private Dictionary<string, string> _hiddenHosts = LinkSettings.HiddenHosts;
+        private IEnumerable<LobbyRoom> VisibleRooms => (_list?.Rooms ?? new LobbyRoom[0])
+            .Where(room => string.IsNullOrEmpty(room.Creator) || !_hiddenHosts.ContainsKey(room.Creator));
+
+        internal void UpdateHiddenHosts()
+        {
+            _hiddenHosts = LinkSettings.HiddenHosts;
+            BtnHidden.Visibility = _hiddenHosts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            FillVersions();
+            RenderRooms();
+        }
+
+        private async void BtnHidden_Click(object sender, RoutedEventArgs e)
+        {
+            var hosts = _hiddenHosts.ToArray();
+            if (hosts.Length == 0) return;
+            var request = new DialogRequest
+            {
+                Title = Text.Get("Lobby.BlockedHosts"),
+                Options = hosts.Select(pair => pair.Value).ToArray(),
+                PrimaryText = Text.Get("Lobby.UnblockRooms"),
+                SecondaryText = Text.Get("Dialog.Cancel")
+            };
+            if (await Dialogs.Of(this).ShowDialogAsync(request) != DialogChoice.Primary || request.SelectedOption < 0) return;
+            _hiddenHosts.Remove(hosts[request.SelectedOption].Key);
+            LinkSettings.HiddenHosts = _hiddenHosts;
+            UpdateHiddenHosts();
+        }
+
         private LobbyList _list;
         private List<string> _versionChoices = new List<string>();
         private DateTime _loadedAt = DateTime.MinValue;
@@ -71,14 +102,33 @@ namespace Campfire.Pages
                 _typing.Stop();
                 RenderRooms();
             };
-            FillVersions();
+            // Updates the ages of the rooms, and loads the list while it is not received live.
+            _watching = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+            _watching.Tick += (sender, e) =>
+            {
+                if (_live.Latest == null)
+                    _ = RefreshAsync(quiet: true);
+                else
+                    RenderRooms();
+            };
+            _live.Received += Show;
+            UpdateHiddenHosts();
             RenderState();
 
             // The warm-up drawing at start does not load the list.
             IsVisibleChanged += (sender, e) =>
             {
                 if (IsVisible && IsHitTestVisible)
+                {
                     LinkMotion.AtOnce(RefreshIfStale);
+                    _live.Start();
+                    _watching.Start();
+                }
+                else
+                {
+                    _live.Stop();
+                    _watching.Stop();
+                }
             };
             Text.LanguageChanged += OnLanguageChanged;
             Unloaded += (sender, e) => Text.LanguageChanged -= OnLanguageChanged;
@@ -104,7 +154,8 @@ namespace Campfire.Pages
                 _ = RefreshAsync();
         }
 
-        private async Task RefreshAsync(bool asked = false)
+        /// <summary>Loads the list; a <paramref name="quiet"/> reload does not show that it runs or fails.</summary>
+        private async Task RefreshAsync(bool asked = false, bool quiet = false)
         {
             if (_loading)
                 return;
@@ -117,19 +168,20 @@ namespace Campfire.Pages
 
             _loading = true;
             UpdateRefreshButton();
-            if (_list == null || _state != ListState.None)
+            if (_list == null || _state != ListState.None && !quiet)
                 SetState(ListState.Loading);
             try
             {
-                _list = await LobbyClient.ListAsync();
-                _refreshInterval = _list.RefreshInterval;
-                _loadedAt = DateTime.UtcNow;
-                bool noticed = !string.IsNullOrWhiteSpace(_list.Notice);
-                if (noticed)
-                    LinkMotion.SetText(LabNotice, _list.Notice);
-                LinkMotion.SetOpen(HintNotice, noticed);
-                FillVersions();
-                RenderRooms();
+                var list = await LobbyClient.ListAsync();
+                // The list received live is the newer one.
+                Show(_live.Latest ?? list);
+            }
+            catch (LobbyException) when (_live.Latest != null)
+            {
+                Show(_live.Latest);
+            }
+            catch (LobbyException) when (quiet && _list != null && _state != ListState.Error)
+            {
             }
             catch (LobbyException ex)
             {
@@ -148,6 +200,19 @@ namespace Campfire.Pages
                 }
                 UpdateRefreshButton();
             }
+        }
+
+        private void Show(LobbyList list)
+        {
+            _list = list;
+            _refreshInterval = list.RefreshInterval;
+            _loadedAt = DateTime.UtcNow;
+            bool noticed = !string.IsNullOrWhiteSpace(list.Notice);
+            if (noticed)
+                LinkMotion.SetText(LabNotice, list.Notice);
+            LinkMotion.SetOpen(HintNotice, noticed);
+            FillVersions();
+            RenderRooms();
         }
 
         private void UpdateRefreshButton()
@@ -182,11 +247,11 @@ namespace Campfire.Pages
 
             string version = CmbVersion.SelectedIndex > 0 ? _versionChoices[CmbVersion.SelectedIndex - 1] : null;
             string query = TxtSearch.Text.Trim();
-            var shown = _list.Rooms
+            var shown = VisibleRooms
                 .Where(r => version == null || string.Equals(r.Version, version, StringComparison.OrdinalIgnoreCase))
                 .Where(r => query.Length == 0 || Contains(r.Title, query) || Contains(r.Host, query) || Contains(r.Map, query))
                 .ToList();
-            ShowRooms(shown, _list.Rooms.Count == 0 ? ListState.Empty : shown.Count == 0 ? ListState.NoMatch : ListState.None);
+            ShowRooms(shown, !VisibleRooms.Any() ? ListState.Empty : shown.Count == 0 ? ListState.NoMatch : ListState.None);
         }
 
         /// <summary>Lists the rooms, keeping the rows of those listed before, and says below them what there is to say.</summary>
@@ -340,7 +405,7 @@ namespace Campfire.Pages
                     BtnRetry.Visibility = retries;
                     PanState.Margin = new Thickness(0, ListRooms.Children.Count > 0 ? 10 : 4, 0, 2);
                 }));
-            int total = _list != null && _list.Enabled ? _list.Rooms.Count : 0;
+            int total = _list != null && _list.Enabled ? VisibleRooms.Count() : 0;
             LinkMotion.SetHeader(CardRooms, total > 0 ? Text.Format("Lobby.HeaderCount", total) : Text.Get("Lobby.Header"));
         }
 
@@ -351,7 +416,7 @@ namespace Campfire.Pages
             try
             {
                 string version = CmbVersion.SelectedIndex > 0 ? _versionChoices[CmbVersion.SelectedIndex - 1] : null;
-                _versionChoices = (_list?.Rooms ?? new LobbyRoom[0])
+                _versionChoices = VisibleRooms
                     .Select(r => r.Version)
                     .Where(v => v.Length > 0)
                     .Concat(version == null ? Enumerable.Empty<string>() : new[] { version })

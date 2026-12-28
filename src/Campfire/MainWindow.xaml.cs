@@ -50,6 +50,13 @@ namespace Campfire
             // The theme colors live in the window resources.
             Themes.ThemeManager.Initialize(Resources);
             InitializeComponent();
+            _rewardTimer.Tick += (sender, e) =>
+            {
+                _rewardTimer.Stop();
+                Motion.PopIn(Reward, false);
+            };
+            FriendService.PointsChanged += ShowReward;
+            Closed += (sender, e) => FriendService.PointsChanged -= ShowReward;
             LoadWindowFrame();
             _shownPage = PageHome;
             _tabPage = PageHome;
@@ -91,6 +98,11 @@ namespace Campfire
             PageLobbyRoom.CurrentRoomRequested += (sender, e) => OpenLinkPage();
             PageLobbyRoom.JoinRequested += PageLobby_JoinRequested;
             PageLobbyRoom.RoomGone += (sender, e) => PageLobby.Invalidate();
+            PageLobbyRoom.HostHidden += (sender, e) =>
+            {
+                PageLobby.UpdateHiddenHosts();
+                CloseSubPage();
+            };
             PageFriends.SignInRequested += (sender, e) => OpenNamedPage("settings");
             PageFriends.IsCurrentRoom = code => PageLink.IsCurrentRoom(code);
             PageFriends.ConfirmSwitch = PageLink.ConfirmSwitchAsync;
@@ -108,8 +120,9 @@ namespace Campfire
                 OpenNamedPage("friends");
                 PageFriends.Open(group);
             };
-            PagePreferences.PageAccount.ForumRequested += (sender, board) =>
+            PagePreferences.PageAccount.ForumRequested += async (sender, board) =>
             {
+                if (!await PageForum.ConfirmDiscardAsync()) return;
                 while (_subPages.Count > 0)
                     CloseSubPage();
                 PageForum.Open(board);
@@ -118,6 +131,18 @@ namespace Campfire
             TabFriends.Visibility = TabForum.Visibility = FriendService.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
             FriendService.Changed += ShowUnread;
             FriendService.Noticed += ShowFriendNotice;
+            FriendService.InteractionReceived += item =>
+            {
+                if (_tray == null || !TrayIcon.ShowIcon || IsActive && PageForum.IsViewing(item.Post)) return;
+                string owner = FriendService.Me?.Id;
+                _tray.ShowNotice(item.Title, item.Summary ?? Text.Get("Interactions.Title"), async () =>
+                {
+                    if (Tour.IsActive || owner != FriendService.Me?.Id || !await PageForum.ConfirmDiscardAsync()) return;
+                    while (_subPages.Count > 0) CloseSubPage();
+                    TabForum.IsChecked = true;
+                    await PageForum.OpenInteractionAsync(item, false);
+                });
+            };
             PageLink.LauncherDirectories = LauncherDirectories;
             PageMods.CheckChanged += (sender, check) => PageLink.SetModCheck(check);
             PageLink.BackupRequested += (sender, e) =>
@@ -443,6 +468,47 @@ namespace Campfire
         }
 
         /// <summary>Opens a page by the name a notice button uses; see <see cref="Online.Notices.Pages"/>.</summary>
+        private readonly DispatcherTimer _rewardTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+
+        private void ShowReward(int earned, int upgrade)
+        {
+            if (earned <= 0) return;
+            RewardText.Text = Text.Format("Community.Earned", earned) + (upgrade > 0 ? "   " + Text.Format("Community.Upgrade", upgrade) : "");
+            Motion.PopIn(Reward, true);
+            _rewardTimer.Stop();
+            _rewardTimer.Start();
+        }
+
+        internal void OpenConversation(string id)
+        {
+            if (ProfileLayer.IsVisible) ((ForumPage)ProfileLayer.Child).DismissDetails();
+            OpenNamedPage("friends");
+            PageFriends.Open(id);
+        }
+
+        private IInputElement _beforeDetail;
+
+        internal void OpenCommunityPost(long id)
+        {
+            if (!(ProfileLayer.Child is ForumPage page))
+            {
+                page = new ForumPage();
+                ProfileLayer.Child = page;
+                page.GroupRequested += (sender, group) => OpenConversation(group);
+                page.SetDetailMode(() =>
+                {
+                    ProfileLayer.Visibility = Visibility.Collapsed;
+                    PageForum.InvalidateFeed();
+                    if (_beforeDetail != null) Keyboard.Focus(_beforeDetail);
+                    _beforeDetail = null;
+                });
+            }
+            if (!ProfileLayer.IsVisible) _beforeDetail = Keyboard.FocusedElement;
+            page.OpenDetail(id);
+            ProfileLayer.Visibility = Visibility.Visible;
+            page.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        }
+
         private void OpenNamedPage(string name)
         {
             if (Tour.IsActive)
@@ -662,6 +728,7 @@ namespace Campfire
         /// <summary>Shows the unread count on the friends tab.</summary>
         private void ShowUnread()
         {
+            Motion.PopIn(ForumDot, FriendService.InteractionCount > 0);
             int unread = FriendService.Unread;
             if (unread == _unread)
                 return;
@@ -851,6 +918,7 @@ namespace Campfire
 
         private void Window_Activated(object sender, EventArgs e)
         {
+            PageForum?.QueueRead();
             CheckClipboardForCode();
         }
 
@@ -1085,7 +1153,11 @@ namespace Campfire
             BtnDialogCancel.Visibility = request.SecondaryText == null ? Visibility.Collapsed : Visibility.Visible;
             BtnDialogLink.Content = request.LinkText;
             BtnDialogLink.Visibility = request.LinkText == null ? Visibility.Collapsed : Visibility.Visible;
-            TxtDialogInput.Text = "";
+            TxtDialogInput.Text = request.InitialInput ?? "";
+            TxtDialogInput.AcceptsReturn = request.Multiline;
+            TxtDialogInput.TextWrapping = request.Multiline ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            TxtDialogInput.Height = request.Multiline ? 154 : double.NaN;
+            TxtDialogInput.VerticalScrollBarVisibility = request.Multiline ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
             TxtDialogInput.Tag = request.InputHint;
             TxtDialogInput.MaxLength = request.InputMaxLength;
             TxtDialogInput.Visibility = request.InputHint == null ? Visibility.Collapsed : Visibility.Visible;
@@ -1186,7 +1258,7 @@ namespace Campfire
 
         private void TxtDialogInput_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Enter && _dialog != null)
+            if (e.Key == Key.Enter && _dialog != null && !TxtDialogInput.AcceptsReturn)
             {
                 CloseDialog(DialogChoice.Primary);
                 e.Handled = true;
@@ -1236,6 +1308,13 @@ namespace Campfire
 
         protected override void OnPreviewKeyDown(KeyEventArgs e)
         {
+            if (e.Key == Key.Escape && _dialog == null && (Drawer.IsVisible || ProfileLayer.IsVisible))
+            {
+                if (Drawer.IsVisible) Drawer.Close();
+                else ((ForumPage)ProfileLayer.Child).Back();
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.F11)
             {
                 ToggleFullScreen();
@@ -1425,6 +1504,16 @@ namespace Campfire
             {
                 e.Cancel = true;
                 HideToTray();
+                return;
+            }
+
+            var detail = ProfileLayer.Child as ForumPage;
+            if (!_closeConfirmed && (PageForum.HasChanges || detail?.HasChanges == true))
+            {
+                e.Cancel = true;
+                await Dispatcher.Yield(DispatcherPriority.Normal);
+                if (detail != null && !await detail.ConfirmDiscardAsync()) return;
+                if (await PageForum.ConfirmDiscardAsync()) Close();
                 return;
             }
 

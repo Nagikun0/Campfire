@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -31,12 +32,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeroui.kit.components.Text
 import com.zeroui.kit.motion.rememberLastNonNull
 import com.zeroui.kit.theme.ZeroTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -44,6 +48,8 @@ import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
 import top.mccampfire.app.core.AppContainer
 import top.mccampfire.app.friends.Activity
+import top.mccampfire.app.friends.FriendCenter
+import top.mccampfire.app.friends.FriendsUi
 import top.mccampfire.app.friends.Person
 import top.mccampfire.app.ui.camp.CampOut
 import top.mccampfire.app.ui.motion.FadeOver
@@ -55,6 +61,13 @@ import top.mccampfire.app.ui.motion.fadingIn
 /** The dependency container of the app. */
 @Composable
 internal fun appContainer(): AppContainer = (LocalContext.current.applicationContext as CampfireApp).container
+
+/** The part of the friend state that [pick] takes; a change of anything else goes unnoticed. */
+@Composable
+internal fun <T> FriendCenter.observe(vararg keys: Any?, pick: (FriendsUi) -> T): State<T> {
+    val part = remember(this, *keys) { state.map(pick).distinctUntilChanged() }
+    return part.collectAsStateWithLifecycle(remember(this, *keys) { pick(state.value) })
+}
 
 /** Text of an unread count. */
 internal fun unreadText(count: Int): String = if (count > 99) "99+" else count.toString()
@@ -93,8 +106,7 @@ internal fun UnreadBadge(count: Int, modifier: Modifier = Modifier) {
 @Composable
 private fun RoundAvatar(id: String, tag: String, size: Dp, placeholder: Int, modifier: Modifier = Modifier) {
     val friends = appContainer().friends
-    val image by remember(friends, id) { friends.avatars.map { it[id] }.distinctUntilChanged() }
-        .collectAsState(remember(friends, id) { friends.avatars.value[id] })
+    val image by remember(friends, id) { derivedStateOf { friends.avatars[id] } }
     FadeOver(image.takeIf { tag.isNotEmpty() }, modifier.size(size).clip(CircleShape)) { picture ->
         if (picture != null) {
             Image(picture, contentDescription = null, modifier = Modifier.fillMaxSize())
@@ -152,10 +164,20 @@ internal fun StickerImage(name: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** Date formats by language, time zone and pattern. Used on the main thread. */
+private object TimeFormats {
+    private val known = HashMap<String, SimpleDateFormat>()
+
+    fun format(locale: Locale, skeleton: String, millis: Long): String =
+        known.getOrPut(locale.toLanguageTag() + TimeZone.getDefault().id + skeleton) {
+            SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+        }.format(Date(millis))
+}
+
 /** Time of a message: the hour today, otherwise the day; [full] adds the hour to the day. */
 internal fun messageTime(context: Context, millis: Long, full: Boolean): String {
     val locale = context.resources.configuration.locales[0]
-    fun format(skeleton: String) = SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(Date(millis))
+    fun format(skeleton: String) = TimeFormats.format(locale, skeleton, millis)
     val time = format(if (DateFormat.is24HourFormat(context)) "Hm" else "hma")
     if (DateUtils.isToday(millis)) return time
     val day = if (DateUtils.isToday(millis + DateUtils.DAY_IN_MILLIS)) {
@@ -196,6 +218,7 @@ internal fun friendError(error: String): Int = when (error) {
     "owner_leave" -> R.string.friends_error_owner_leave
     "muted" -> R.string.friends_error_muted
     "all_muted" -> R.string.friends_error_all_muted
+    "nickname", "nickname_blocked", "name_private" -> R.string.social_invalid_name
     "message_gone" -> R.string.friends_error_message_gone
     "group_busy" -> R.string.friends_error_group_busy
     "group_banned" -> R.string.friends_error_group_banned

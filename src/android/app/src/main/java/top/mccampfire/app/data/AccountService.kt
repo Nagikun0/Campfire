@@ -105,6 +105,11 @@ internal object AccountService {
     /** True when a session is saved on this device. */
     fun hasSession(context: Context): Boolean = CampfireService.baseUrl != null && sessionFile(context).exists()
 
+    private fun usedFile(context: Context) = File(context.noBackupFilesDir, "account.used")
+
+    /** True when an account has been signed in on this device. */
+    fun wasUsed(context: Context): Boolean = hasSession(context) || usedFile(context).exists()
+
     private fun nameFile(context: Context) = AtomicFile(File(context.noBackupFilesDir, "account.name"))
 
     /** Reads the nickname kept on this device. */
@@ -127,6 +132,7 @@ internal object AccountService {
     private fun keep(context: Context, nickname: String?) {
         if (names.value == nickname) return
         names.value = nickname
+        runCatching { usedFile(context).createNewFile() }
         val file = nameFile(context)
         if (nickname == null) {
             file.delete()

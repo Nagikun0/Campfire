@@ -19,6 +19,7 @@ import com.zeroui.kit.components.AccentBanner
 import com.zeroui.kit.components.readablePadding
 import top.mccampfire.app.R
 import top.mccampfire.app.feature.friends.appContainer
+import top.mccampfire.app.feature.friends.observe
 import top.mccampfire.app.friends.FriendsStage
 import top.mccampfire.app.ui.glass.PageFrame
 import top.mccampfire.app.ui.glass.PlainEmpty
@@ -27,12 +28,12 @@ import top.mccampfire.app.ui.motion.Arrivals
 import top.mccampfire.app.ui.motion.arriving
 import top.mccampfire.app.ui.motion.movingRow
 
-/** The posts the user saved, the one saved last first. */
+/** Saved posts or posts by the signed-in account. */
 @Composable
-fun ForumSavedPage(onBack: () -> Unit, onOpen: (Long) -> Unit) {
+fun ForumSavedPage(mine: Boolean = false, onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val container = appContainer()
-    val saved = container.forum.saved
-    val ui by container.friends.state.collectAsStateWithLifecycle()
+    val saved = if (mine) container.forum.mine else container.forum.saved
+    val ui by container.friends.observe { it.account }
     val feed by saved.feed.collectAsStateWithLifecycle()
     val online = ui.stage == FriendsStage.Online
     val plain = isPlainStyle()
@@ -45,7 +46,7 @@ fun ForumSavedPage(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     LaunchedEffect(atEnd, feed.next, feed.loading, feed.error, online) { if (atEnd && online && feed.error == null) saved.loadMore() }
 
     PageFrame(
-        title = stringResource(R.string.forum_saved),
+        title = stringResource(if (mine) R.string.forum_board_mine else R.string.forum_saved),
         list = listState,
         plain = plain,
         onBack = onBack,
@@ -73,9 +74,9 @@ fun ForumSavedPage(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                     posts.isEmpty() -> item(key = "empty") {
                         val place = movingRow().arriving(arrivals, "empty")
                         if (plain) {
-                            PlainEmpty(R.drawable.ic_forum_save, stringResource(R.string.forum_saved_empty), place)
+                            PlainEmpty(R.drawable.ic_forum_save, stringResource(if (mine) R.string.forum_empty else R.string.forum_saved_empty), place)
                         } else {
-                            AccentBanner(stringResource(R.string.forum_saved_empty), place.then(ForumBlock).fillMaxWidth())
+                            AccentBanner(stringResource(if (mine) R.string.forum_empty else R.string.forum_saved_empty), place.then(ForumBlock).fillMaxWidth())
                         }
                     }
                 }

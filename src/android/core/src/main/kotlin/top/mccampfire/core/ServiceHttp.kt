@@ -55,7 +55,9 @@ object ServiceHttp {
     @Volatile private var refreshAt = 0L
     private var measured = 0L
     private var selected = false
-    private var saved: Route? = null
+    @Volatile private var saved: Route? = null
+    @Volatile private var ranked = emptyList<Route>()
+    @Volatile private var candidates = emptyList<Route>()
     private fun now() = System.currentTimeMillis()
     @Volatile private var network = ""
     @Volatile private var foreground = false
@@ -94,6 +96,7 @@ object ServiceHttp {
             try {
                 if (selection !== pending) return@execute
                 saved = null
+                candidates = emptyList()
                 selected = false
                 measured = 0
                 refreshAt = 0
@@ -127,7 +130,7 @@ object ServiceHttp {
                 val enabled = data.getValue("enabled").jsonPrimitive.content.toBooleanStrict()
                 val ticket = data["ticket"]?.jsonPrimitive?.content.orEmpty()
                 val host = data["host"]?.jsonPrimitive?.content.orEmpty()
-                val ttl = if (enabled) data.getValue("expiresIn").jsonPrimitive.content.toLong().coerceAtMost(21600) else 21600L
+                val ttl = if (enabled) data.getValue("expiresIn").jsonPrimitive.content.toLong().coerceAtMost(86400) else 21600L
                 require(ttl >= 60 && (!enabled || (ticket.isNotBlank() && host.isNotBlank() && data.getValue("port").jsonPrimitive.content == "443")))
                 val expires = stored?.first ?: (time + ttl * 1000)
                 synchronized(this) {
@@ -137,29 +140,42 @@ object ServiceHttp {
                 refreshAt = expires
                 if (!enabled || !eligible(mode, ticket)) {
                     saved = null
+                    candidates = emptyList()
                     route = null
                     return
                 }
-                val old = saved?.takeIf { it.host == host }
-                val client = old?.client ?: direct.newBuilder().connectionPool(ConnectionPool())
-                    .proxy(Proxy.NO_PROXY).dns { name ->
-                        require(name == url.host)
-                        InetAddress.getAllByName(host).toList()
-                    }.connectTimeout(5, TimeUnit.SECONDS).build()
-                if (old == null) measured = 0
-                saved = Route(client, ticket, expires, host, data["data"]?.jsonPrimitive?.content)
-            }
-            val candidate = saved ?: return
-            if (mode == 0 && (measured == 0L || time - measured >= Hour)) {
-                selected = runBlocking {
-                    val normal = async(Dispatchers.IO) { latency(url.host, url.host) }
-                    val hk = latency(candidate.host, url.host)
-                    preferRelay(normal.await(), hk)
+                val hosts = listOf(host) + (data["hosts"] as? JsonArray).orEmpty().mapNotNull {
+                    (it as? kotlinx.serialization.json.JsonPrimitive)?.content
                 }
-                measured = time
+                val previous = candidates.associateBy { it.host }
+                candidates = hosts.distinct().filter { it.matches(Regex("[a-zA-Z0-9.-]{1,253}")) }.take(12).map { target ->
+                    val client = previous[target]?.client ?: direct.newBuilder().connectionPool(ConnectionPool())
+                        .proxy(Proxy.NO_PROXY).dns { name ->
+                            require(name == url.host)
+                            InetAddress.getAllByName(target).toList()
+                        }.connectTimeout(5, TimeUnit.SECONDS).build()
+                    Route(client, ticket, expires, target, data["data"]?.jsonPrimitive?.content)
+                }
+                measured = 0
+                saved = candidates.firstOrNull()
+            }
+            if (candidates.isEmpty()) return
+            if (measured == 0L || time - measured >= Hour) {
+                val automatic = mode == 0
+                val (order, normal) = runBlocking {
+                    val baseline = async(Dispatchers.IO) { if (automatic) latency(url.host, url.host) else Long.MAX_VALUE }
+                    rank(candidates) { if (generation == version) latency(it.host, url.host) else Long.MAX_VALUE } to baseline.await()
+                }
+                if (generation != version) return
+                val best = order.firstOrNull()
+                ranked = order.map { it.first }
+                saved = best?.first
+                selected = best != null && (!automatic || preferRelay(normal, best.second))
+                if (best == null) retryAt = time + Cooldown
+                measured = if (best == null) 0 else time
             }
             synchronized(this) {
-                if (generation == version) route = candidate.takeIf { mode == 1 || selected }
+                if (generation == version) route = saved.takeIf { selected }
             }
         } catch (_: Exception) {
             refreshAt = time + Cooldown
@@ -183,6 +199,9 @@ object ServiceHttp {
     internal fun preferRelay(normal: Long, hk: Long) = hk != Long.MAX_VALUE &&
         (normal == Long.MAX_VALUE || !(normal + 30 < hk && normal * 10 < hk * 8))
 
+    internal fun <T> rank(values: List<T>, handshake: (T) -> Long) =
+        values.map { it to handshake(it) }.filter { it.second != Long.MAX_VALUE }.sortedBy { it.second }
+
     private fun latency(host: String, serverName: String): Long = runCatching {
         val start = System.nanoTime()
         Socket().use { tcp ->
@@ -205,6 +224,32 @@ object ServiceHttp {
             url.encodedPath != "/v1/relay" && now() < it.expires && !proxied(url) }
     }
 
+    @Volatile private var retryPhotosAt = 0L
+    val photoCacheHost: String?
+        get() {
+            val api = origin ?: return null
+            return route?.takeIf { now() < it.expires && now() >= retryPhotosAt && !proxied(api) }?.data
+        }
+
+    /** 通过当前线路读取已审核的单张图片。 */
+    fun cachedPhoto(host: String, id: String, thumb: Boolean, ticket: String): ByteArray? {
+        if (host != photoCacheHost || ticket.isEmpty()) return null
+        return try {
+            val url = HttpUrl.Builder().scheme("https").host(host).addPathSegments("v1/photos")
+                .addPathSegment(id).addPathSegment(if (thumb) "thumb" else "full").build()
+            val call = direct.newCall(Request.Builder().url(url).header("X-Photo-Ticket", ticket).build())
+            call.timeout().timeout(6, TimeUnit.SECONDS)
+            call.execute().use { response ->
+                val limit = if (thumb) 49152L else 409600L
+                require(response.code == 200 && response.header("Content-Type") == "image/jpeg")
+                response.peekBody(limit + 1).bytes().also { require(it.size.toLong() in 1..limit) }
+            }
+        } catch (_: Exception) {
+            retryPhotosAt = now() + 60_000L
+            null
+        }
+    }
+
     @Synchronized private fun failed(current: Route?) {
         if (mode == 2 || origin == null || now() < retryAt) return
         if (current?.client != route?.client) return
@@ -213,7 +258,15 @@ object ServiceHttp {
             nextFailureProbe = now() + Cooldown
         }
         version++
-        if (current != null) retryAt = now() + Cooldown
+        if (current != null) {
+            val next = ranked.getOrNull(ranked.indexOf(current) + 1)
+            if (next != null && next.expires > now() && current in ranked) {
+                route = next
+                saved = next
+                return
+            }
+            retryAt = now() + Cooldown
+        }
         route = null
         worker.execute {
             measured = 0
@@ -287,17 +340,22 @@ object ServiceHttp {
                 }
             }
         }
-        val response = try { send(current) } catch (e: IOException) {
-            failed(current)
-            if (current == null || (sending && request.method != "GET")) throw e
-            return send(null)
-        }
-        if (current != null && response.code == 403 && response.peekBody(128).string() == "{\"error\":\"relay\"}") {
+        var via = current
+        val attempted = mutableSetOf<String>()
+        while (via != null && attempted.add(via.host)) {
+            sending = false
+            val response = try { send(via) } catch (e: IOException) {
+                failed(via)
+                if (sending && request.method != "GET") throw e
+                via = choose(request)
+                continue
+            }
+            if (response.code != 403 || response.peekBody(128).string() != "{\"error\":\"relay\"}") return response
             response.close()
-            if (current === route) change(mode, true)
-            return send(null)
+            if (via === route) change(mode, true)
+            break
         }
-        return response
+        return try { send(null) } catch (e: IOException) { failed(null); throw e }
     }
 
     fun checkNews(request: Request): Response = direct.newCall(request).apply {

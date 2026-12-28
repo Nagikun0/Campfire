@@ -18,22 +18,22 @@ import top.yukonga.miuix.kmp.icon.symbol.Search
 enum class MainTab(@StringRes val labelRes: Int, val removable: Boolean) {
     Forum(R.string.tab_forum, true),
     Home(R.string.tab_home, false),
-    Lobby(R.string.tab_lobby, true),
+    Search(R.string.search, true),
     Friends(R.string.tab_friends, true),
     Settings(R.string.tab_settings, false),
 }
 
 /** Tabs that need the online service. */
-private val OnlineTabs = setOf(MainTab.Forum, MainTab.Lobby, MainTab.Friends)
+private val OnlineTabs = setOf(MainTab.Forum, MainTab.Search, MainTab.Friends)
 
 /** Tabs with plain rows in the Liquid Glass layout. */
-internal val PlainTabs = setOf(MainTab.Forum, MainTab.Lobby, MainTab.Friends)
+internal val PlainTabs = setOf(MainTab.Forum, MainTab.Friends)
 
 /** Icon of a tab. */
 fun mainTabIcon(tab: MainTab): ImageVector = when (tab) {
     MainTab.Forum -> MiuixIcons.Symbol.Community.vector()
     MainTab.Home -> GamepadSymbol
-    MainTab.Lobby -> MiuixIcons.Symbol.Search.vector()
+    MainTab.Search -> MiuixIcons.Symbol.Search.vector()
     MainTab.Friends -> MiuixIcons.Symbol.Contacts.vector()
     MainTab.Settings -> PersonSymbol
 }
@@ -43,7 +43,7 @@ fun mainTabIcon(tab: MainTab): ImageVector = when (tab) {
 fun mainTabSolidIcon(tab: MainTab): Int = when (tab) {
     MainTab.Forum -> R.drawable.ic_tab_forum
     MainTab.Home -> R.drawable.ic_tab_link
-    MainTab.Lobby -> R.drawable.ic_tab_lobby
+    MainTab.Search -> R.drawable.ic_tab_lobby
     MainTab.Friends -> R.drawable.ic_tab_friends
     MainTab.Settings -> R.drawable.ic_person
 }
@@ -52,7 +52,9 @@ fun mainTabSolidIcon(tab: MainTab): Int = when (tab) {
 data class NavLayout(val order: List<MainTab>, val hidden: List<MainTab>)
 
 private fun parseTabs(csv: String): List<MainTab> =
-    csv.split(",").mapNotNull { name -> MainTab.entries.firstOrNull { it.name == name } }.distinct()
+    csv.split(",").mapNotNull { name ->
+        if (name == "Lobby") MainTab.Search else MainTab.entries.firstOrNull { it.name == name }
+    }.distinct()
 
 /** Tab the app opens with: the first one, or multiplayer in place of the community while signed out. */
 internal fun startTab(tabs: List<MainTab>, signedIn: Boolean): MainTab =

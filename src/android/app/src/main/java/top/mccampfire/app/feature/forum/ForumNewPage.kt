@@ -1,5 +1,8 @@
 package top.mccampfire.app.feature.forum
 
+import androidx.activity.compose.BackHandler
+import com.zeroui.kit.components.ConfirmDialog
+import kotlinx.coroutines.flow.update
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
@@ -84,7 +87,9 @@ import top.mccampfire.app.core.vector
 import top.mccampfire.app.feature.friends.GroupAvatar
 import top.mccampfire.app.feature.friends.appContainer
 import top.mccampfire.app.friends.BlockedWords
-import top.mccampfire.app.friends.ForumBoards
+import top.mccampfire.app.friends.writable
+import top.mccampfire.app.friends.isForumStaff
+import top.mccampfire.app.friends.ForumFeed
 import top.mccampfire.app.friends.ForumDraft
 import top.mccampfire.app.friends.ForumPost
 import top.mccampfire.app.friends.FriendsStage
@@ -115,19 +120,34 @@ private val LineBreaks = Regex("[\\n\\r\\t]")
 /** Time until the page has moved in and the title takes the cursor. */
 private const val OpenMillis = 420L
 
-/** Page to write the post with the draft [id]; it is kept on this device when the page closes. [onDone] gets the number of the published post. */
+/** Post editor for a local draft or an in-memory revision. */
 @Composable
-fun ForumNewPage(id: String, onBack: () -> Unit, onDone: (Long) -> Unit) {
+fun ForumNewPage(id: String, onBack: () -> Unit, onDone: (Long) -> Unit, editing: Long? = null) {
     val forum = appContainer().forum
-    val opened by forum.draft.collectAsStateWithLifecycle()
+    val revision = remember(editing) { forum.revision?.takeIf { it.post.id == editing } }
+    if (editing != null && revision == null) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    val opened by (revision?.content ?: forum.draft).collectAsStateWithLifecycle()
     val draft = opened.takeIf { it.id == id } ?: ForumDraft(id = id)
+    fun change(transform: (ForumDraft) -> ForumDraft) {
+        if (revision == null) forum.edit(transform) else revision.content.update(transform)
+    }
     val drafts by forum.drafts.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = LocalActivity.current
     val keptText = stringResource(R.string.forum_draft_saved)
     val ui by appContainer().friends.state.collectAsStateWithLifecycle()
+    val boards by forum.boards.collectAsStateWithLifecycle()
+    val choices = boards.writable(ui.isForumStaff)
+    val permitted = revision != null || choices.any { it.key == draft.board }
+    var choosingBoard by remember { mutableStateOf(false) }
+    if (choosingBoard) BoardPicker(choices, draft.board, false, onDismiss = { choosingBoard = false }) { key ->
+        change { it.copy(board = key) }
+    }
     val groups = ui.attachable
-    val chosen = groups.firstOrNull { it.id == draft.group }
+    val chosen = groups.firstOrNull { it.id == draft.group } ?: revision?.post?.group?.takeIf { it.id == draft.group }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val editor = remember { RichEditorState() }
@@ -140,12 +160,64 @@ fun ForumNewPage(id: String, onBack: () -> Unit, onDone: (Long) -> Unit) {
     var dockHeight by remember { mutableIntStateOf(0) }
     var attaching by remember { mutableStateOf(false) }
     var publishing by remember { mutableStateOf(false) }
-    val busy = publishing || opened.id != id
+    var uploading by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    var showPhoto by remember(id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(showPhoto, draft.photos) {
+        if (showPhoto != null && showPhoto == draft.photos.lastOrNull()) {
+            androidx.compose.runtime.withFrameNanos { }
+            scroll.scrollTo(scroll.maxValue)
+            showPhoto = null
+        }
+    }
+    val photosEnabled by forum.photosEnabled.collectAsStateWithLifecycle()
+    val busy = publishing || uploading || opened.id != id
     var error by remember { mutableStateOf<String?>(null) }
+    val appFriends = appContainer().friends
+    val pick = rememberPhotoPicker { uri ->
+        if (draft.photos.size >= 4) { error = "photo_limit"; return@rememberPhotoPicker }
+        uploading = true
+        error = null
+        scope.launch {
+            try {
+                val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { preparePhoto(context, uri) }
+                val response = appFriends.request("forum.photoUpload", "full" to data.first, "thumb" to data.second)
+                error = response.optString("error").ifEmpty { null }
+                if (error == null && forum.draft.value.id == id) {
+                    val photo = response.getString("photo")
+                    change { it.copy(photos = it.photos + photo) }
+                    showPhoto = photo
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                error = "photo_invalid"
+            } finally { uploading = false }
+        }
+    }
     var blocked by remember(id) { mutableStateOf(emptyList<String>()) }
     val marked = remember(blocked, draft.title, draft.body.text) { BlockedWords.find(draft.title + "\n" + draft.body.text, blocked) }
 
+    val modified = revision != null && draft != revision.original
+    var discarding by remember { mutableStateOf(false) }
+    fun leave() {
+        if (publishing) return
+        if (modified) discarding = true else onBack()
+    }
+    BackHandler(enabled = revision != null && !attaching) { leave() }
+    if (discarding) ConfirmDialog(
+        title = stringResource(R.string.forum_discard),
+        message = stringResource(R.string.forum_discard_note),
+        confirmText = stringResource(R.string.forum_discard),
+        onDismiss = { discarding = false },
+        onConfirm = { discarding = false; onBack() },
+    )
+
     fun publish() {
+        if (busy || revision != null && !modified) return
+        if (ui.stage != FriendsStage.Online) {
+            error = "network"
+            return
+        }
         draft.problem?.let {
             error = it
             return
@@ -155,23 +227,29 @@ fun ForumNewPage(id: String, onBack: () -> Unit, onDone: (Long) -> Unit) {
         blocked = emptyList()
         focus.clearFocus()
         scope.launch {
-            val sent = forum.publish()
+            val sent = if (revision == null) forum.publish() else forum.saveRevision(revision)
             publishing = false
             error = sent.error
             blocked = sent.blocked
-            if (sent.error == null) onDone(sent.id)
+            if (sent.error == null) {
+                if (sent.held) Toast.makeText(context, R.string.forum_held_post, Toast.LENGTH_SHORT).show()
+                onDone(sent.id)
+            }
         }
     }
 
     fun write(body: RichText) {
         error = null
-        forum.edit { it.copy(body = body) }
+        change { it.copy(body = body) }
     }
 
-    LaunchedEffect(id, drafts == null) { forum.openDraft(id) }
+    LaunchedEffect(id, drafts == null) { if (revision == null) forum.openDraft(id) }
     DisposableEffect(id) {
         onDispose {
-            if (activity?.isChangingConfigurations != true) forum.closeDraft(id) { Toast.makeText(context, keptText, Toast.LENGTH_SHORT).show() }
+            if (activity?.isChangingConfigurations != true) {
+                if (revision == null) forum.closeDraft(id) { Toast.makeText(context, keptText, Toast.LENGTH_SHORT).show() }
+                else if (forum.revision === revision) forum.revision = null
+            }
         }
     }
     LaunchedEffect(ui.stage) { if (ui.stage == FriendsStage.SignedOut || ui.stage == FriendsStage.Banned) onBack() }
@@ -182,11 +260,11 @@ fun ForumNewPage(id: String, onBack: () -> Unit, onDone: (Long) -> Unit) {
     }
 
     PageFrame(
-        title = stringResource(R.string.forum_new),
-        onBack = onBack,
+        title = stringResource(if (revision == null) R.string.forum_new else R.string.forum_edit),
+        onBack = ::leave,
         closes = true,
         plain = !pictured,
-        actions = { BarAction(stringResource(R.string.forum_publish), onClick = ::publish, ready = draft.problem == null, busy = publishing) },
+        actions = { BarAction(stringResource(if (revision == null) R.string.forum_publish else R.string.account_save), onClick = ::publish, ready = permitted && draft.problem == null && (revision == null || modified), busy = publishing) },
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
             val space = maxHeight
@@ -195,15 +273,26 @@ fun ForumNewPage(id: String, onBack: () -> Unit, onDone: (Long) -> Unit) {
                     .fillMaxSize()
                     .then(if (glass) Modifier.layerBackdrop(layer) else Modifier.panelSource(panel))
                     .background(base)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .padding(top = padding.calculateTopPadding(), bottom = with(LocalDensity.current) { dockHeight.toDp() }),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Column(Modifier.widthIn(max = ReadableContentWidth).fillMaxWidth()) {
-                    val present = if (marked.isNotEmpty()) "text_marked" else error
+                    val present = if (marked.isNotEmpty()) "text_marked" else error ?: if (!permitted) "board_denied" else null
                     val problem = rememberLastNonNull(present)
                     Reveal(present != null) { AccentBanner(problem?.let { stringResource(forumError(it)) }.orEmpty(), ForumBlock.fillMaxWidth(), danger = true) }
-                    BoardChips(draft.board, enabled = !busy) { board -> forum.edit { it.copy(board = board) } }
+                    val grid = choices.size > 6
+                    val keys = when {
+                        revision != null -> listOf(draft.board)
+                        grid -> listOf(if (permitted) draft.board else ForumFeed.All)
+                        else -> choices.map { it.key }
+                    }
+                    if (keys.isNotEmpty()) BoardChips(keys, draft.board, enabled = !busy && revision == null) { board ->
+                        if (grid) {
+                            focus.clearFocus()
+                            choosingBoard = true
+                        } else change { it.copy(board = board) }
+                    }
                     TitleField(
                         text = draft.title,
                         marked = remember(marked) { BlockedWords.within(marked, 0, draft.title.length) },
@@ -211,15 +300,15 @@ fun ForumNewPage(id: String, onBack: () -> Unit, onDone: (Long) -> Unit) {
                         enabled = !busy,
                         onChange = { text ->
                             error = null
-                            forum.edit { it.copy(title = text.replace(LineBreaks, " ").limited(ForumPost.TitleLimit)) }
+                            change { it.copy(title = text.replace(LineBreaks, " ").limited(ForumPost.TitleLimit)) }
                         },
                         onNext = { editor.focus.requestFocus() },
                     )
                     val attached = rememberLastNonNull(chosen)
                     Reveal(chosen != null) {
                         Swap(attached?.id, Modifier.padding(start = PlainMargin, end = PlainMargin, bottom = 14.dp)) { id ->
-                            groups.firstOrNull { it.id == id }?.let { group ->
-                                GroupCard(group, 40.dp) { DetachButton(enabled = !busy) { forum.edit { it.copy(group = "") } } }
+                            attached?.takeIf { it.id == id }?.let { group ->
+                                GroupCard(group, 40.dp) { DetachButton(enabled = !busy) { change { it.copy(group = "") } } }
                             }
                         }
                     }
@@ -233,8 +322,10 @@ fun ForumNewPage(id: String, onBack: () -> Unit, onDone: (Long) -> Unit) {
                         covered = dockHeight,
                         onChange = ::write,
                         marked = remember(marked) { BlockedWords.within(marked, draft.title.length + 1, draft.body.text.length) },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = PlainMargin, vertical = 16.dp).heightIn(min = maxOf(160.dp, space - 340.dp)),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = PlainMargin, vertical = 16.dp)
+                            .heightIn(min = maxOf(160.dp, space - 340.dp - if (draft.photos.isEmpty()) 0.dp else 96.dp)),
                     )
+                    DraftPhotos(draft.photos, !busy) { photo -> change { it.copy(photos = it.photos - photo) } }
                 }
             }
             Column(
@@ -252,6 +343,15 @@ fun ForumNewPage(id: String, onBack: () -> Unit, onDone: (Long) -> Unit) {
                     body = draft.body,
                     enabled = !busy,
                     attached = chosen != null,
+                    canAddPhoto = revision == null,
+                    onPhoto = {
+                        when {
+                            ui.stage != FriendsStage.Online -> error = "network"
+                            photosEnabled == false -> error = "photo_closed"
+                            draft.photos.size >= 4 -> error = "photo_limit"
+                            else -> { focus.clearFocus(); pick() }
+                        }
+                    },
                     onAttach = if (groups.isEmpty()) {
                         null
                     } else {
@@ -268,19 +368,19 @@ fun ForumNewPage(id: String, onBack: () -> Unit, onDone: (Long) -> Unit) {
     }
 
     if (attaching) {
-        GroupSheet(groups, chosen, onDismiss = { attaching = false }) { group -> forum.edit { it.copy(group = group?.id.orEmpty()) } }
+        GroupSheet(groups, chosen, onDismiss = { attaching = false }) { group -> change { it.copy(group = group?.id.orEmpty()) } }
     }
 }
 
 /** Capsules with the boards; the chosen one is filled with its color. */
 @Composable
-private fun BoardChips(board: String, enabled: Boolean, onSelect: (String) -> Unit) {
+private fun BoardChips(keys: List<String>, board: String, enabled: Boolean, onSelect: (String) -> Unit) {
     val colors = ZeroTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PlainMargin, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ForumBoards.forEach { entry ->
+        keys.forEach { entry ->
             val chosen = entry == board
             val tone = boardColor(entry)
             val fill by animatedColor(if (chosen) tone.copy(alpha = 0.16f) else colors.content.copy(alpha = 0.05f))
@@ -297,9 +397,9 @@ private fun BoardChips(board: String, enabled: Boolean, onSelect: (String) -> Un
                     .padding(start = 12.dp, end = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(painterResource(boardIcon(entry)), contentDescription = null, tint = tone, modifier = Modifier.popping(chosen).size(17.dp))
+                BoardIcon(entry, 17.dp, tone, Modifier.popping(chosen))
                 Spacer(Modifier.width(6.dp))
-                Text(text = stringResource(boardShortName(entry)), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 1)
+                Text(text = if (entry.isEmpty()) stringResource(R.string.forum_boards) else boardName(entry, compact = true), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 1)
             }
         }
     }

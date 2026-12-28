@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
+import androidx.core.content.edit
+import java.util.UUID
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -39,9 +41,9 @@ class FriendNotifier(private val context: Context, private val settings: Setting
 
     private fun text(): Context = LocaleHelper.wrap(context, settings.settings.value.language)
 
-    private fun open(target: String): PendingIntent = PendingIntent.getActivity(
+    private fun open(target: String, request: String = target): PendingIntent = PendingIntent.getActivity(
         context,
-        target.hashCode(),
+        request.hashCode(),
         Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(ExtraTarget, target),
@@ -185,11 +187,70 @@ class FriendNotifier(private val context: Context, private val settings: Setting
         if (manager.areNotificationsEnabled()) manager.notify(tag, NotificationId, notification.build())
     }
 
+    private val tapId by lazy {
+        val prefs = context.getSharedPreferences("friends", Context.MODE_PRIVATE)
+        prefs.getString("interactionTap", null) ?: UUID.randomUUID().toString().also { prefs.edit { putString("interactionTap", it) } }
+    }
+
+    internal fun tap(target: String, user: String): List<Long>? {
+        val parts = target.split('/')
+        if (parts.size != 7 || parts[1] != user || parts.last() != tapId) return null
+        return parts.subList(2, 6).map { it.toLongOrNull() ?: return null }
+    }
+
+    internal fun activeInteractions(): Map<String, Long> =
+        context.getSystemService(NotificationManager::class.java).activeNotifications
+            .filter { it.id == NotificationId && it.notification.group == InteractionGroup && it.tag != InteractionGroup }
+            .associate { it.tag to it.notification.extras.getLong("interactionSeq") }
+
+    internal fun trimInteractions(tags: Collection<String>) {
+        tags.forEach { manager.cancel(it, NotificationId) }
+        if (activeInteractions().keys.minus(tags.toSet()).size < 2) manager.cancel(InteractionGroup, NotificationId)
+    }
+
+    internal fun interaction(user: String, row: Interaction, avatar: Bitmap?, silent: Boolean) {
+        val target = "interaction/$user/${row.id}/${row.seq}/${row.post}/${row.comment}/$tapId"
+        val channel = when {
+            row.follow -> FollowsChannel
+            row.like -> LikesChannel
+            else -> CommentsChannel
+        }
+        val localized = text()
+        val notice = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_stat_campfire)
+            .setLargeIcon(avatar)
+            .setContentTitle(row.title(localized))
+            .setContentText(if (row.follow && row.mutual) localized.getString(R.string.mutual_follow) else row.summary)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setContentIntent(open(target, row.tag))
+            .setAutoCancel(true)
+            .setWhen(row.at)
+            .setGroup(InteractionGroup)
+            .setOnlyAlertOnce(row.like)
+            .setPriority(if (row.like) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
+        if (row.like || silent) notice.setSilent(true) else notice.setDefaults(NotificationCompat.DEFAULT_ALL)
+        notice.extras.putLong("interactionSeq", row.seq)
+        show(row.tag, notice)
+    }
+
+    internal fun groupInteractions() {
+        show(InteractionGroup, NotificationCompat.Builder(context, CommentsChannel)
+            .setSmallIcon(R.drawable.ic_stat_campfire)
+            .setContentTitle(text().getString(R.string.interactions))
+            .setContentIntent(open(TargetInteractions)).setAutoCancel(true)
+            .setGroup(InteractionGroup).setGroupSummary(true).setSilent(true))
+    }
+
     companion object {
         /** Extra of the launch intent: the id of a friend or group, [TargetRequests] or [TargetFriends]. */
         const val ExtraTarget = "friends.target"
         const val TargetRequests = "requests"
         const val TargetFriends = "friends"
+        const val TargetInteractions = "interactions"
+        private const val CommentsChannel = "interactions.comments"
+        private const val LikesChannel = "interactions.likes"
+        private const val FollowsChannel = "interactions.follows"
+        private const val InteractionGroup = "community.interactions"
         private const val TagInvites = "invites"
         private const val TagJoins = "joins"
         private const val ChannelId = "messages"
@@ -203,6 +264,13 @@ class FriendNotifier(private val context: Context, private val settings: Setting
             channel.description = context.getString(R.string.friends_channel_sub)
             channel.enableVibration(true)
             context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
+            val comments = NotificationChannel(CommentsChannel, context.getString(R.string.interaction_comments), NotificationManager.IMPORTANCE_HIGH)
+            comments.enableVibration(true)
+            val likes = NotificationChannel(LikesChannel, context.getString(R.string.interaction_likes), NotificationManager.IMPORTANCE_LOW)
+            likes.setSound(null, null)
+            likes.enableVibration(false)
+            val follows = NotificationChannel(FollowsChannel, context.getString(R.string.interaction_follows), NotificationManager.IMPORTANCE_DEFAULT)
+            context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(comments, likes, follows))
         }
     }
 }

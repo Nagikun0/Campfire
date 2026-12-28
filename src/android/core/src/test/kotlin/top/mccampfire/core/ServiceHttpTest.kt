@@ -14,6 +14,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ServiceHttpTest {
+    @Test fun handshakeOrderAndFallback() {
+        val calls = mutableListOf<String>()
+        val result = ServiceHttp.rank(listOf("slow", "offline", "fast")) {
+            calls.add(it)
+            when (it) { "slow" -> 200L; "fast" -> 41L; else -> Long.MAX_VALUE }
+        }
+        assertEquals(listOf("slow", "offline", "fast"), calls)
+        assertEquals(listOf("fast", "slow"), result.map { it.first })
+        assertTrue(ServiceHttp.rank(listOf("offline")) { Long.MAX_VALUE }.isEmpty())
+    }
+
     @Test fun socketRejectionsKeepTheRouteUnlessTheTicketWasRejected() {
         fun check(code: Int, body: String, result: ServiceHttp.SocketFailure, relayed: Boolean = true) {
             Response.Builder().request(Request.Builder().url("https://campfire.test/v1/friends/connect").build())

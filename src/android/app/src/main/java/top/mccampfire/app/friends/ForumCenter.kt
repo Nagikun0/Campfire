@@ -1,5 +1,9 @@
 package top.mccampfire.app.friends
 
+import android.widget.Toast
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import top.mccampfire.app.R
 import android.content.Context
 import android.os.SystemClock
 import java.util.UUID
@@ -13,6 +17,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -23,11 +29,124 @@ import org.json.JSONObject
 /** The community of the signed-in account, reached over the connection of [friends]. Used on the main thread. */
 class ForumCenter(private val context: Context, private val friends: FriendCenter) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val catalog = BoardCatalog(context)
+    internal val boards = catalog.boards
     private val posts = Shelf(ForumFeed.All)
     private val mutableThread = MutableStateFlow<ForumThread?>(null)
 
     /** The posts opened before with their first comments, the one left last at the end. */
     private val kept = LinkedHashMap<Long, ForumThread>()
+    private var profilePreview: Pair<PublicProfile, ForumFeed>? = null
+
+    internal fun passProfile(profile: PublicProfile, feed: ForumFeed) {
+        profilePreview = profile.copy(social = null) to feed.copy(loading = false)
+    }
+
+    internal fun takeProfile(user: String): Pair<PublicProfile, ForumFeed>? {
+        val preview = profilePreview
+        profilePreview = null
+        return preview?.takeIf { it.first.person.id == user }
+    }
+    /** The lists of the boards left behind, shown while their newest posts load. */
+    private val boardFeeds = HashMap<String, ForumFeed>()
+
+    /** The first answer of the interactions page by filter. */
+    private val notices = HashMap<String, JSONObject>()
+
+    /** The profiles opened before with their posts, the one opened last at the end. */
+    private val profiles = LinkedHashMap<String, Pair<PublicProfile, ForumFeed>>()
+
+    internal fun cachedProfile(user: String): Pair<PublicProfile, ForumFeed>? = profiles[user]
+
+    internal fun keepProfile(profile: PublicProfile, feed: ForumFeed) {
+        val id = profile.person.id
+        profiles.remove(id)
+        profiles[id] = profile.copy(social = null) to feed.copy(loading = false, error = null)
+        if (profiles.size > KeptProfiles) profiles.remove(profiles.keys.first())
+    }
+
+    /** The messages of [filter] as last received; a filter not opened yet takes them from the full list. */
+    internal fun cachedNotices(filter: String): List<Interaction> {
+        val own = notices[filter]
+        val row = own ?: notices["all"] ?: return emptyList()
+        val messages = friends.interactionPage(row)?.messages.orEmpty()
+        return when {
+            own != null -> messages
+            filter == "likes" -> messages.filter { it.like }
+            filter == "follows" -> messages.filter { it.follow }
+            else -> messages.filter { it.kind == "comment" || it.kind == "reply" || it.kind == "mention" }
+        }
+    }
+
+    internal fun keepNotices(filter: String, answer: JSONObject) {
+        val row = JSONObject()
+        listOf("messages", "revision", "next").forEach { row.put(it, answer.opt(it)) }
+        notices[filter] = row
+        friends.keepAnswer(StoredNotices + filter, row.toString())
+    }
+
+    /** Marks the kept copies of the messages [ids], or of all messages, as read. */
+    internal fun noticesRead(ids: Collection<Long>?) {
+        notices.forEach { (filter, row) ->
+            val messages = row.optJSONArray("messages") ?: return@forEach
+            var changed = false
+            for (i in 0 until messages.length()) {
+                val message = messages.optJSONObject(i) ?: continue
+                if (message.optBoolean("unread") && (ids == null || message.optLong("id") in ids)) {
+                    message.put("unread", false)
+                    changed = true
+                }
+            }
+            if (changed) friends.keepAnswer(StoredNotices + filter, row.toString())
+        }
+    }
+
+    /** Drops every list kept for the next visit. */
+    internal fun forgetLists() {
+        boardFeeds.clear()
+        notices.clear()
+        profiles.clear()
+        friends.dropAnswers(StoredPrefix)
+    }
+
+    /** Shows the lists this device keeps for [account] until the service answers. */
+    private suspend fun restore(account: String) {
+        val stored = friends.storedAnswers(account, StoredPrefix)
+        val rows = withContext(Dispatchers.Default) { stored.mapValues { (_, body) -> runCatching { JSONObject(body) }.getOrNull() } }
+        if (account != friends.state.value.myId) return
+        for ((name, body) in rows) {
+            try {
+                val row = body ?: throw JSONException(name)
+                if (name.startsWith(StoredNotices)) {
+                    notices.getOrPut(name.removePrefix(StoredNotices)) { row }
+                } else if (name.startsWith(StoredFeed)) {
+                    val total = if (row.has("total")) row.getInt("total") else null
+                    val list = ForumFeed(name.removePrefix(StoredFeed), total = total)
+                    showStored(list.with(row.rows("posts", ::post), row.getLong("next")))
+                }
+            } catch (_: JSONException) {
+                friends.dropAnswers(name)
+            }
+        }
+    }
+
+    /** Puts a stored list where no posts have arrived yet. */
+    private fun showStored(stored: ForumFeed) {
+        fun ForumFeed.filled() = if (posts == null && query.isEmpty() && board == stored.board) {
+            copy(posts = stored.posts, next = stored.next, total = stored.total)
+        } else {
+            this
+        }
+        when (stored.board) {
+            ForumFeed.Mine -> mine.change { it.filled() }
+            ForumFeed.Saved -> saved.change { it.filled() }
+            else -> {
+                boardFeeds.getOrPut(stored.board) { stored }
+                posts.change { it.filled() }
+            }
+        }
+    }
+
     private val mutableCases = MutableStateFlow(ForumCases())
     private var casesTurn = 0
     private val mutableDraft = MutableStateFlow(ForumDraft())
@@ -46,6 +165,31 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
 
     /** The posts the user saved. */
     val saved = Shelf(ForumFeed.Saved)
+    val mine = Shelf(ForumFeed.Mine)
+    internal val ranking = Shelf(ForumFeed.All)
+    internal val search = Shelf(ForumFeed.All)
+
+    internal class Progress(val level: Int, val points: Long, val start: Int, val next: Int?, val checked: Boolean, val streak: Int)
+    private val progress = MutableStateFlow<Progress?>(null)
+    internal val points = progress.asStateFlow()
+
+    internal suspend fun checkIn(claim: Boolean): String? =
+        ask(if (claim) "points.checkin" else "points.status") { reward(it) }
+
+    private fun reward(row: JSONObject) {
+        val level = row.getInt("level")
+        if (row.has("checked") || progress.value != null) {
+            progress.value = Progress(
+                level, row.getLong("points"), row.getInt("start"), row.optInt("next").takeIf { it > 0 },
+                row.optBoolean("checked", progress.value?.checked == true), row.optInt("streak", progress.value?.streak ?: 0),
+            )
+        }
+        val earned = row.optInt("earned")
+        if (earned > 0) {
+            val text = if (row.optBoolean("levelUp")) context.getString(R.string.points_upgrade, earned, level) else context.getString(R.string.points_earned, earned)
+            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     /** The post opened last. */
     val thread: StateFlow<ForumThread?> = mutableThread.asStateFlow()
@@ -62,20 +206,90 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
     /** Whether the posts are old enough to load again. */
     val isStale: Boolean get() = posts.isStale
 
+    val photosEnabled = MutableStateFlow<Boolean?>(null)
+
+    /** The community pages on the screen, the one on top at the end; 0 stands for the list of posts. */
+    private val pages = MutableStateFlow(emptyList<Long>())
+    private val mutableNewPosts = MutableStateFlow(emptySet<Long>())
+
+    /** Posts published since the list was loaded. */
+    val newPosts: StateFlow<Set<Long>> = mutableNewPosts.asStateFlow()
+
     init {
         scope.launch { friends.state.map { it.myId }.distinctUntilChanged().collect(::reset) }
+        scope.launch {
+            combine(pages, friends.state.map { it.stage == FriendsStage.Online }.distinctUntilChanged()) { shown, online -> shown.lastOrNull() to online }
+                .distinctUntilChanged()
+                .collectLatest { (page, online) ->
+                    if (!online) return@collectLatest
+                    if (page == null) friends.request("forum.watch") else friends.request("forum.watch", "post" to page)
+                }
+        }
+        scope.launch { friends.forumNews.collect { news -> launch { receiveNews(news) } } }
+    }
+
+    /** Says that a page is on the screen, to receive what others publish there: a post, or 0 for the list of posts. */
+    fun watch(page: Long) = pages.update { it + page }
+
+    /** Says that a page left the screen. */
+    fun unwatch(page: Long) = pages.update { it - page }
+
+    private suspend fun receiveNews(news: JSONObject) {
+        val state = friends.state.value
+        val author = news.optString("author")
+        if (author == state.myId || state.blocked.any { it.id == author }) return
+        val post = news.optLong("post")
+        val comment = news.optLong("comment")
+        if (comment != 0L) return addComment(post, comment, news.optLong("floor"))
+        val now = feed.value
+        val shown = now.posts ?: return
+        if ((now.board == ForumFeed.All || now.board == news.optString("board")) && shown.none { it.id == post }) mutableNewPosts.update { it + post }
+    }
+
+    /** Adds a comment of another user to the open post. */
+    private suspend fun addComment(post: Long, id: Long, floor: Long) {
+        fun known(thread: ForumThread) = if (floor == 0L) thread.floors else thread.replies[floor]?.comments.orEmpty()
+        val open = mutableThread.value?.takeIf { it.id == post && it.post != null } ?: return
+        val replies = open.replies[floor]
+        if (if (floor == 0L) open.next != 0L else replies?.loaded != true || replies.next != 0L) {
+            changeThread(post) { it.counted(1, floor, 1) }
+            return
+        }
+        var added: ForumComment? = null
+        ask("forum.comments", "post" to post, "floor" to floor, "after" to id - 1) { answer ->
+            added = answer.rows("comments", ::comment).firstOrNull { it.id == id }
+        }
+        val fresh = added ?: return
+        changeThread(post) { thread ->
+            when {
+                known(thread).any { it.id == id } -> thread
+                floor == 0L -> thread.with(listOf(fresh)).counted(1)
+                else -> thread.onFloor(floor) { it.copy(comments = (it.comments + fresh).sortedBy(ForumComment::id)) }.counted(1, floor, 1)
+            }
+        }
     }
 
     /** Leaves the data of the last account and reads the drafts of [account]. */
     private fun reset(account: String) {
+        photosEnabled.value = null
         keep()
         touched = false
         threadTurn++
         sending = null
         posts.reset(ForumFeed.All)
         saved.reset(ForumFeed.Saved)
+        mine.reset(ForumFeed.Mine)
+        ranking.reset(ForumFeed.All)
+        search.reset(ForumFeed.All)
+        progress.value = null
+        revision = null
         mutableThread.value = null
         kept.clear()
+        profilePreview = null
+        boardFeeds.clear()
+        notices.clear()
+        profiles.clear()
+        if (account.isNotEmpty()) scope.launch { restore(account) }
         casesTurn++
         mutableCases.value = ForumCases()
         mutableDraft.value = ForumDraft()
@@ -93,8 +307,11 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
 
     /** Reads an [answer]; returns its error, or null. */
     private fun read(answer: JSONObject, read: (JSONObject) -> Unit): String? {
+        answer.optJSONArray("boardDetails")?.let(catalog::update)
         answer.optString("error").ifEmpty { null }?.let { return it }
+        if (answer.has("boardDetails") || answer.has("photosEnabled")) photosEnabled.value = answer.optBoolean("photosEnabled")
         return try {
+            answer.optJSONObject("reward")?.let(::reward)
             read(answer)
             null
         } catch (_: JSONException) {
@@ -121,6 +338,8 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
         saved = row.optBoolean("saved"),
         pinned = row.optBoolean("pinned"),
         locked = row.optBoolean("locked"),
+        editedAt = row.optLong("edited_at"),
+        photos = if (row.has("photos")) row.rows("photos") { ForumPhoto(it.getString("id"), it.optInt("state", 1)) } else emptyList(),
     )
 
     private fun comment(row: JSONObject): ForumComment {
@@ -138,6 +357,7 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
             gone = row.optBoolean("gone"),
             replyId = reply?.getLong("id") ?: 0,
             replyTo = reply?.let(::author),
+            mentions = row.optJSONArray("at_users")?.let { users -> (0 until users.length()).map { friends.person(users.getJSONObject(it)) } }.orEmpty(),
         )
     }
 
@@ -150,8 +370,10 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
 
     /** Shows the posts of [board]. */
     fun select(board: String) {
-        if (board == feed.value.board) return
-        posts.reset(board)
+        val now = feed.value
+        if (board == now.board) return
+        if (now.posts != null && now.query.isEmpty()) boardFeeds[now.board] = now.copy(loading = false, error = null)
+        posts.reset(board, boardFeeds[board])
         refresh()
     }
 
@@ -172,11 +394,19 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
         /** Whether the posts are old enough to load again. */
         val isStale: Boolean get() = loadedAt == 0L || SystemClock.elapsedRealtime() - loadedAt > FeedMillis
 
-        /** Empties the list and turns it to [board]. */
-        internal fun reset(board: String) {
+        /** Turns the list to [board], empty or showing [known]. */
+        internal fun reset(board: String, known: ForumFeed? = null) {
+            turn++
+            if (board == ForumFeed.All || this === posts) mutableNewPosts.value = emptySet()
+            loadedAt = 0
+            mutableFeed.value = known ?: ForumFeed(board)
+        }
+
+        internal fun find(query: String) {
             turn++
             loadedAt = 0
-            mutableFeed.value = ForumFeed(board)
+            mutableFeed.value = ForumFeed(query = query)
+            if (query.isNotEmpty()) refresh()
         }
 
         internal fun change(change: (ForumFeed) -> ForumFeed) = mutableFeed.update(change)
@@ -199,54 +429,117 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
                 var page = emptyList<ForumPost>()
                 var next = 0L
                 var total: Int? = null
+                var local = false
+                var answer: JSONObject? = null
                 val read: (JSONObject) -> Unit = {
+                    answer = it
                     page = it.rows("posts", ::post)
+                    local = now.query.isNotEmpty() && !it.optBoolean("searched")
+                    if (local) page = page.filter { post -> post.matchesPreview(now.query) }
                     next = it.getLong("next")
                     if (it.has("total")) total = it.getInt("total")
                 }
                 val error = when (now.board) {
+                    ForumFeed.Hot -> ask("forum.feed", "sort" to "hot", "before" to before, read = read)
                     ForumFeed.Mine -> ask("forum.mine", "before" to before, read = read)
                     ForumFeed.Saved -> ask("forum.saved", "before" to before, read = read)
-                    else -> ask("forum.feed", "board" to now.board, "before" to before, read = read)
+                    else -> if (now.query.isEmpty()) {
+                        ask("forum.feed", "board" to now.board, "before" to before, "fresh" to newPosts.value.isNotEmpty(), read = read)
+                    } else {
+                        ask("forum.feed", "query" to now.query, "before" to before, read = read)
+                    }
                 }
                 if (started != turn) return@launch
-                if (error == null && first) loadedAt = SystemClock.elapsedRealtime()
+                if (error == "invalid" && this@Shelf === posts && now.board.isNotEmpty() && boards.value.none { it.key == now.board }) {
+                    select(ForumFeed.All)
+                    return@launch
+                }
+                if (error == null && first) {
+                    loadedAt = SystemClock.elapsedRealtime()
+                    if (this@Shelf === posts) mutableNewPosts.value = emptySet()
+                    val own = this@Shelf === posts || this@Shelf === mine || this@Shelf === saved
+                    if (own && now.query.isEmpty()) answer?.let { keepFeed(now.board, it) }
+                }
+                if (error == "closed") forgetLists()
                 mutableFeed.update {
                     when {
-                        error == "closed" -> ForumFeed(it.board, error = error)
+                        error == "closed" -> ForumFeed(it.board, error = error, query = now.query)
                         error != null -> it.copy(loading = false, error = error)
-                        first -> ForumFeed(it.board, total = total).with(page, next)
-                        else -> it.with(page, next)
+                        first -> ForumFeed(it.board, total = total, query = now.query, locallyFiltered = local).with(page, next)
+                        else -> it.copy(locallyFiltered = local).with(page, next)
                     }
                 }
             }
         }
     }
 
+    /** Writes the first page of a list to this device. */
+    private fun keepFeed(board: String, answer: JSONObject) {
+        val row = JSONObject()
+        listOf("posts", "next", "total").forEach { name -> answer.opt(name)?.let { row.put(name, it) } }
+        friends.keepAnswer(StoredFeed + board) { row.toString() }
+    }
+
     private fun changeLists(change: (ForumFeed) -> ForumFeed) {
+        boardFeeds.entries.forEach { it.setValue(change(it.value)) }
         posts.change(change)
         saved.change(change)
+        mine.change(change)
+        ranking.change(change)
+        search.change(change)
     }
 
     // ======================== One post ========================
 
+    /** Loads one page of public posts without changing the main feed. */
+    internal suspend fun authorPosts(user: String, feed: ForumFeed): ForumFeed {
+        var page = feed
+        val error = ask("forum.author", "user" to user, "before" to feed.next) {
+            page = feed.with(it.rows("posts", ::post).filter { post -> post.isPublic && post.author?.id == user }, it.getLong("next"))
+        }
+        return page.copy(loading = false, error = error)
+    }
+
+    /** Keeps the full list and open replies while another post is on top. */
+    internal fun keepPosition(id: Long) {
+        val thread = mutableThread.value?.takeIf { it.id == id && it.post != null } ?: return
+        kept.remove(id)
+        kept[id] = thread.copy(loading = false, replies = thread.replies.mapValues { it.value.copy(loading = false) })
+        if (kept.size > KeptPosts) kept.remove(kept.keys.first())
+    }
+
+    internal fun previousThread(id: Long): ForumThread? = kept[id]
+
     /** Loads a post with its first comments. */
-    fun open(id: Long) {
+    fun open(id: Long, target: Long = 0) {
         val turn = ++threadTurn
-        mutableThread.value?.takeIf { it.id != id }?.let(::remember)
+        mutableThread.value?.takeIf { it.id != id && it.id !in kept }?.let(::remember)
         val current = mutableThread.value?.takeIf { it.id == id }
-        val earlier = if (current == null) kept[id] else null
+        val earlier = kept.remove(id)
         val known = current ?: earlier ?: ForumThread(id, preview = listed(id))
         mutableThread.value = known.copy(loading = true, error = null)
         scope.launch {
             var fresh = ForumThread(id)
+            val locating = if (target > 0) async { friends.request("forum.locate", "post" to id, "comment" to target) } else null
             val error = ask("forum.open", "post" to id, "floor" to 0) {
                 fresh = ForumThread(id, post(it.getJSONObject("post")), it.rows("comments", ::comment), next = it.getLong("next"))
+            }
+            if (locating != null && error == null && turn == threadTurn) {
+                val problem = read(locating.await()) { page ->
+                    val floor = page.getLong("floor")
+                    fresh = fresh.with(page.rows("comments", ::comment))
+                    page.optJSONObject("replies")?.let { replies ->
+                        fresh = fresh.withReplies(floor, replies.rows("comments", ::comment))
+                    }
+                }
+                if (problem != null) fresh = fresh.copy(error = problem)
             }
             if (turn != threadTurn) return@launch
             val shown = mutableThread.value?.takeIf { it.id == id } ?: known
             mutableThread.value = when (error) {
-                null -> if (earlier != null) fresh.copy(replies = shown.replies) else fresh
+                null -> if (target > 0) fresh else if (earlier != null && fresh.next != 0L && shown.floors.lastOrNull()?.id?.let { it > fresh.next } == true) {
+                    fresh.with(shown.floors.filter { it.id > fresh.next }).copy(next = shown.next, replies = shown.replies)
+                } else if (earlier != null) fresh.copy(replies = shown.replies) else fresh
                 "post_gone", "closed" -> ForumThread(id, error = error)
                 else -> shown.copy(loading = false, error = error)
             }
@@ -271,9 +564,11 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
     }
 
     /** The post with [id] as a list shows it, its text cut short. */
-    private fun listed(id: Long): ForumPost? {
+    internal fun listed(id: Long): ForumPost? {
         val post = posts.feed.value.posts?.firstOrNull { it.id == id }
+            ?: mine.feed.value.posts?.firstOrNull { it.id == id }
             ?: saved.feed.value.posts?.firstOrNull { it.id == id }
+            ?: boardFeeds.values.firstNotNullOfOrNull { list -> list.posts?.firstOrNull { it.id == id } }
             ?: return null
         return if (post.body.length < ExcerptLength) post else post.copy(body = "${post.body}…")
     }
@@ -345,7 +640,9 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
         touched = false
         val now = mutableDraft.value
         val id = now.id.takeIf { it.isNotEmpty() && now.isEmpty } ?: UUID.randomUUID().toString()
-        mutableDraft.value = ForumDraft(board ?: now.board, id = id)
+        val choices = boards.value.writable(friends.state.value.isForumStaff)
+        val selected = choices.find { it.key == (board ?: now.board) } ?: choices.firstOrNull()
+        mutableDraft.value = ForumDraft(selected?.key.orEmpty(), id = id)
         return id
     }
 
@@ -408,10 +705,11 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
     /** Publishes the open draft and takes it out of the drafts. */
     suspend fun publish(): Published {
         val post = mutableDraft.value.let { it.copy(title = it.title.trim()) }
+        if (boards.value.writable(friends.state.value.isForumStaff).none { it.key == post.board }) return Published("board_denied")
         post.problem?.let { return Published(it) }
         var id = 0L
         val group = post.group.takeIf { id -> friends.state.value.attachable.any { it.id == id } }.orEmpty()
-        val key = UUID.nameUUIDFromBytes("${post.id}/${post.board}/$group/${post.title}/${post.body.text}/${post.body.style}".toByteArray()).toString()
+        val key = UUID.nameUUIDFromBytes("${post.id}/${post.board}/$group/${post.title}/${post.body.text}/${post.body.style}/${post.photos.joinToString()}".toByteArray()).toString()
         val answer = friends.request(
             "forum.publish",
             "key" to key,
@@ -419,27 +717,63 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
             "title" to post.title,
             "body" to post.body.text,
             "style" to post.body.style,
+            "photos" to org.json.JSONArray(post.photos),
             "group" to group,
         )
         val error = read(answer) { id = it.getLong("post") }
+        if (error == "board_denied" || error == "invalid") refresh()
         if (error == null) {
             touched = false
             deleteDraft(post.id)
             refresh()
+            if (mine.feed.value.posts != null) mine.refresh()
         }
         return Published(error, BlockedWords.read(answer.optJSONArray("words")), id)
+    }
+
+    internal class Revision(val post: ForumPost) {
+        val original = ForumDraft(post.board, post.title, RichText.of(post.body, post.style), post.group?.id.orEmpty())
+        val content = MutableStateFlow(original)
+    }
+
+    internal var revision: Revision? = null
+
+    internal suspend fun saveRevision(edit: Revision): Published {
+        val post = edit.post
+        val content = edit.content.value
+        content.problem?.let { return Published(it) }
+        val answer = friends.request(
+            "forum.edit", "post" to post.id, "edited_at" to post.editedAt,
+            "title" to content.title.trim(), "body" to content.body.text, "style" to content.body.style, "group" to content.group,
+        )
+        val error = read(answer) {
+            val held = it.getBoolean("held")
+            val edited = post.copy(
+                title = content.title.trim(), body = content.body.text, style = content.body.style, held = held,
+                editedAt = it.getLong("edited_at"),
+                group = friends.state.value.attachable.firstOrNull { group -> group.id == content.group }
+                    ?: post.group?.takeIf { group -> group.id == content.group },
+            )
+            kept.remove(post.id)
+            changeThread(post.id) { thread -> thread.copy(post = edited) }
+            changeLists { feed ->
+                if (held && feed.board != ForumFeed.Mine) feed.dropped(post.id)
+                else feed.copy(posts = feed.posts?.map { old -> if (old.id == edited.id) edited else old })
+            }
+        }
+        return Published(error, BlockedWords.read(answer.optJSONArray("words")), post.id, answer.optBoolean("held"))
     }
 
     /** Joins the group attached to [post]; returns the error, or null. */
     suspend fun join(post: ForumPost): String? = post.group?.let { friends.groupAct("join", it.id, "post" to post.id) }
 
     /** Publishes a comment under [post] that answers [target], if any. */
-    suspend fun comment(post: Long, text: String, target: ForumComment?): Published {
+    suspend fun comment(post: Long, text: String, target: ForumComment?, mentions: List<String> = emptyList()): Published {
         val reply = target?.id ?: 0
         val body = text.trim()
         if (body.isEmpty()) return Published("empty")
         var id = 0L
-        val answer = friends.request("forum.comment", "key" to keyFor("$post/$reply/$body"), "post" to post, "body" to body, "reply" to reply)
+        val answer = friends.request("forum.comment", "key" to keyFor("$post/$reply/$body"), "post" to post, "body" to body, "reply" to reply, "at" to JSONArray(mentions))
         read(answer) { id = it.getLong("comment") }?.let { return Published(it, BlockedWords.read(answer.optJSONArray("words"))) }
         sending = null
         val floor = target?.let { mutableThread.value?.floorOf(it) } ?: 0
@@ -664,6 +998,12 @@ class ForumCenter(private val context: Context, private val friends: FriendCente
 
     private companion object {
         const val FeedMillis = 60_000L
+
+        /** Names under which the lists are kept on this device. */
+        const val StoredPrefix = "forum:"
+        const val StoredFeed = "forum:feed:"
+        const val StoredNotices = "forum:notices:"
+        const val KeptProfiles = 20
         const val KeptPosts = 20
         const val KeptComments = 30
 

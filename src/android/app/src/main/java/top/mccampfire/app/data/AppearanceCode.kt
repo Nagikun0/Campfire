@@ -30,6 +30,7 @@ object AppearanceCode {
         val iconStyle: com.zeroui.kit.components.SettingIconStyle,
         val extras: AppearanceExtras,
         val colorSpec: com.zeroui.kit.theme.ColorSpecMode = com.zeroui.kit.theme.ColorSpecMode.Auto,
+        val itemIcons: Boolean? = null,
     )
 
     /** Encodes the shareable part of [settings]. */
@@ -48,6 +49,7 @@ object AppearanceCode {
             iconStyle = settings.iconStyle,
             extras = settings.extras,
             colorSpec = settings.colorSpec,
+            itemIcons = settings.itemIcons,
         )
         val bytes = json.encodeToString(Payload.serializer(), payload).toByteArray()
         return Prefix + Base64.encodeToString(bytes, Flags)
@@ -76,6 +78,7 @@ object AppearanceCode {
             glassIntensity = payload.glassIntensity,
             predictiveBack = payload.predictiveBack,
             iconStyle = payload.iconStyle,
+            itemIcons = payload.itemIcons,
             extras = payload.extras.copy(
                 bgBlur = current.extras.bgBlur,
                 bgCards = current.extras.bgCards,

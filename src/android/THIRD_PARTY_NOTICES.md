@@ -25,7 +25,7 @@ ZeroUI 在构建时按 `zeroui-commit.txt` 中的提交克隆到 `zeroui` 目录
 
 ## 资源
 
-`app/src/main/res/drawable-nodpi/campfire_frames.png` 及由其制作的应用图标中的篝火图案，以及 `app/src/main/res/drawable-nodpi/ic_shield.webp` 中的盾牌图案，均来自 Minecraft，版权归 Mojang Studios 所有。正版玩家的皮肤头像经 Mojang 的公开服务获取。
+`app/src/main/res/drawable-nodpi/campfire_frames.png` 中的篝火图案，以及 `app/src/main/res/drawable-nodpi/ic_shield.webp` 中的盾牌图案，均来自 Minecraft，版权归 Mojang Studios 所有。同目录下的 `level_1.png` 至 `level_12.png`、`checkin_empty.png`、`checkin_experience.png`、`experience_bar_background.png`、`experience_bar_progress.png` 经验条上的数字字形以及设置图标使用的 `item_*.png` 物品图像同样来自 Minecraft，Windows 版使用的同名图像亦然。正版玩家的皮肤头像经 Mojang 的公开服务获取。
 
 `app/src/main/assets/stickers` 中的聊天表情来自 Augenstern-O 整理的 Stickers 合集中的抖音表情，合集以 CC BY 4.0 许可发布，图片经过缩放与格式转换，版权归各自的权利人所有。合集地址：https://github.com/Augenstern-O/Stickers
 

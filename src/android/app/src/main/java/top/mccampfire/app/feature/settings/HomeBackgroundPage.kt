@@ -53,7 +53,6 @@ import com.zeroui.kit.components.ConfirmDialog
 import com.zeroui.kit.components.DropdownPreference
 import com.zeroui.kit.components.HorizontalDivider
 import com.zeroui.kit.components.Icon
-import com.zeroui.kit.components.PreferenceIcon
 import com.zeroui.kit.components.SettingIcons
 import com.zeroui.kit.components.Text
 import com.zeroui.kit.glass.isLiquidGlassSupported
@@ -80,6 +79,7 @@ import top.mccampfire.app.ui.motion.fadingIn
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.mccampfire.app.ui.ItemIcon
 
 private val DimLevels = listOf(0, 20, 40, 60)
 private val DimLabels = listOf(
@@ -147,7 +147,7 @@ internal fun HomeBackgroundPage(pad: PaddingValues, toast: (String) -> Unit) {
                 StatusRow(
                     opens = true,
                     title = stringResource(R.string.home_bg_pick),
-                    startAction = { PreferenceIcon(SettingIcons.homeBackground) },
+                    startAction = { ItemIcon(SettingIcons.homeBackground) },
                     summary = stringResource(if (importing) R.string.home_bg_importing else R.string.home_bg_pick_sub),
                     onClick = {
                         if (!importing) {
@@ -160,7 +160,7 @@ internal fun HomeBackgroundPage(pad: PaddingValues, toast: (String) -> Unit) {
                         val dimIndex = DimLevels.indices.minBy { abs(DimLevels[it] - controller.homeBackgroundDim) }
                         DropdownPreference(
                             title = stringResource(R.string.home_bg_dim),
-                            startAction = { PreferenceIcon(SettingIcons.tune) },
+                            startAction = { ItemIcon(SettingIcons.tune) },
                             summary = stringResource(R.string.home_bg_dim_sub),
                             items = DimLabels.map { stringResource(it) },
                             selectedIndex = dimIndex,
@@ -169,7 +169,7 @@ internal fun HomeBackgroundPage(pad: PaddingValues, toast: (String) -> Unit) {
                         val extras = controller.extras
                         DropdownPreference(
                             title = stringResource(R.string.home_bg_blur),
-                            startAction = { PreferenceIcon(SettingIcons.material) },
+                            startAction = { ItemIcon(SettingIcons.material) },
                             summary = stringResource(R.string.home_bg_blur_sub),
                             items = BlurLabels.map { stringResource(it) },
                             selectedIndex = extras.bgBlur,
@@ -185,7 +185,7 @@ internal fun HomeBackgroundPage(pad: PaddingValues, toast: (String) -> Unit) {
                         }
                         DropdownPreference(
                             title = stringResource(R.string.home_bg_cards),
-                            startAction = { PreferenceIcon(SettingIcons.layers) },
+                            startAction = { ItemIcon(SettingIcons.layers) },
                             summary = stringResource(
                                 if (isMaterial()) R.string.home_bg_cards_sub_material else R.string.home_bg_cards_sub
                             ),
@@ -195,7 +195,7 @@ internal fun HomeBackgroundPage(pad: PaddingValues, toast: (String) -> Unit) {
                         )
                         DropdownPreference(
                             title = stringResource(R.string.home_bg_scope),
-                            startAction = { PreferenceIcon(SettingIcons.apps) },
+                            startAction = { ItemIcon(SettingIcons.apps) },
                             summary = stringResource(R.string.home_bg_scope_sub),
                             items = BackgroundScope.entries.map { stringResource(it.labelRes) },
                             selectedIndex = extras.bgScope.ordinal,
@@ -203,7 +203,7 @@ internal fun HomeBackgroundPage(pad: PaddingValues, toast: (String) -> Unit) {
                         )
                         ArrowPreference(
                             title = stringResource(R.string.home_bg_remove),
-                            startAction = { PreferenceIcon(SettingIcons.reset) },
+                            startAction = { ItemIcon(SettingIcons.reset) },
                             summary = stringResource(R.string.home_bg_remove_sub),
                             onClick = { controller.setHomeBackground("") }
                         )

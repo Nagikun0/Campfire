@@ -2,12 +2,24 @@ package top.mccampfire.app.feature.main
 
 import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -42,18 +54,23 @@ import androidx.compose.material3.Text as MaterialText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -73,6 +90,7 @@ import com.zeroui.kit.components.DialogButtons
 import com.zeroui.kit.components.Icon
 import com.zeroui.kit.components.ManagedDialog
 import com.zeroui.kit.components.NavBarItem
+import com.zeroui.kit.components.TabRow
 import com.zeroui.kit.components.Text
 import com.zeroui.kit.glass.HyperNavigationBar
 import com.zeroui.kit.glass.HyperNavigationRail
@@ -95,9 +113,11 @@ import com.zeroui.kit.theme.GlassMode
 import com.zeroui.kit.theme.LocalGlassMode
 import com.zeroui.kit.theme.ZeroTheme
 import com.zeroui.kit.theme.isMaterial
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import top.mccampfire.app.BuildConfig
@@ -113,11 +133,12 @@ import top.mccampfire.app.feature.friends.UnreadBadge
 import top.mccampfire.app.feature.friends.unreadText
 import top.mccampfire.app.feature.home.HomeScreen
 import top.mccampfire.app.feature.home.rememberPageBackground
-import top.mccampfire.app.feature.linksettings.LinkSettingsScreen
 import top.mccampfire.app.feature.lobby.LobbyScreen
+import top.mccampfire.app.feature.mine.MineScreen
 import top.mccampfire.app.feature.notice.NoticeDialog
 import top.mccampfire.app.feature.notice.noticeLanguage
 import top.mccampfire.app.feature.room.ClipboardPrompt
+import top.mccampfire.app.feature.search.SearchScreen
 import top.mccampfire.app.feature.settings.BackgroundScope
 import top.mccampfire.app.feature.settings.LocalAppController
 import top.mccampfire.app.feature.settings.LocalAppearanceExtras
@@ -132,6 +153,8 @@ import top.mccampfire.app.ui.glass.GlassTabBarHeight
 import top.mccampfire.app.ui.glass.glassColors
 import top.mccampfire.app.ui.glass.isPlainStyle
 import top.mccampfire.app.ui.glass.rememberPageBackdrop
+import top.mccampfire.app.ui.keepsSidewaysDrags
+import top.mccampfire.app.ui.motion.LocalPageVisible
 import top.mccampfire.app.ui.motion.Pop
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -153,6 +176,10 @@ private val HyperNavHorizontalPadding = 24.dp
 private const val AutoCheckIntervalMs = 6 * 60 * 60 * 1000L
 private const val NoticeIntervalMs = 6 * 60 * 60 * 1000L
 private const val NavRetreatSpan = 0.6f
+private const val PageWarmupMillis = 700L
+private const val SectionFadeMillis = 220
+private const val SectionFadeOutMillis = 90
+private const val SectionSlideMillis = 320
 
 /** Navigation bar placement, used to pick the retreat direction. */
 private enum class NavEdge { Bottom, Start }
@@ -212,10 +239,17 @@ fun MainScreen(
         val index = visibleTabs.indexOf(activeTab).let { if (it >= 0) it else 0 }
         if (index != pagerState.currentPage) pagerState.scrollToPage(index)
     }
-    var neighborsReady by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    // Pages next to the current one that are kept ready; the others follow one by one while nothing moves.
+    var readyPages by remember { mutableIntStateOf(0) }
+    val shown by rememberUpdatedState(isActive)
+    LaunchedEffect(visibleTabs.size) {
         withFrameNanos { }
-        neighborsReady = true
+        readyPages = maxOf(readyPages, 1)
+        while (readyPages < visibleTabs.size - 1) {
+            delay(PageWarmupMillis)
+            snapshotFlow { shown && !pagerState.isScrollInProgress }.first { it }
+            readyPages++
+        }
     }
     val goToTab: (Int) -> Unit = { index ->
         if (index != pagerState.targetPage) pagerScope.launch { pagerState.springAnimateToPage(index) }
@@ -246,14 +280,20 @@ fun MainScreen(
         }
     }
     val noticeDialogs by noticeCenter.dialogs.collectAsStateWithLifecycle()
+    var showLobby by rememberSaveable { mutableStateOf(false) }
+    val openHome: (Boolean) -> Unit = { lobby ->
+        showLobby = lobby && CampfireService.baseUrl != null
+        goToTab(visibleTabs.indexOf(MainTab.Home))
+    }
     val openNotice: (Notice) -> Unit = { notice ->
         val page = notice.buttonPage
         val tabFor: (MainTab) -> Unit = { target ->
             visibleTabs.indexOf(target).takeIf { it >= 0 }?.let(goToTab)
         }
         when {
-            page == "home" -> tabFor(MainTab.Home)
-            page == "lobby" -> tabFor(MainTab.Lobby)
+            page == "home" -> openHome(false)
+            page == "lobby" -> openHome(true)
+            page == "search" -> tabFor(MainTab.Search)
             page == "friends" -> tabFor(MainTab.Friends)
             page == "forum" -> tabFor(MainTab.Forum)
             page == "linksettings" -> tabFor(MainTab.Settings)
@@ -304,7 +344,11 @@ fun MainScreen(
     val selectedTabProvider = remember(pagerState) { { pagerState.targetPage } }
 
     BackHandler(enabled = isActive) {
-        if (tab != firstTab) goToTab(visibleTabs.indexOf(firstTab)) else showExit = true
+        when {
+            tab == MainTab.Home && showLobby -> showLobby = false
+            tab != firstTab -> goToTab(visibleTabs.indexOf(firstTab))
+            else -> showExit = true
+        }
     }
 
     val material = isMaterial()
@@ -314,37 +358,125 @@ fun MainScreen(
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
-            beyondViewportPageCount = if (neighborsReady) 1 else 0,
+            // The pages stop at the first and last tab.
+            overscrollEffect = null,
+            beyondViewportPageCount = readyPages,
             flingBehavior = PagerDefaults.flingBehavior(
                 state = pagerState,
                 snapAnimationSpec = PagerNavigationSpringSpec,
             ),
             key = { visibleTabs.getOrNull(it)?.name ?: "page-$it" },
         ) { index ->
-            when (visibleTabs.getOrNull(index)) {
-                MainTab.Home -> HomeScreen(
-                    bottomPadding = padding,
-                    hasUpdate = availableUpdate != null,
-                    onUpdateClick = { if (availableUpdate != null) showUpdateDialog = true },
-                    showsNotice = firstTab != MainTab.Forum,
-                    onNavigate = onNavigate,
-                    onNoticeAction = openNotice,
-                )
-                MainTab.Lobby -> LobbyScreen(bottomPadding = padding, onNavigate = onNavigate)
-                MainTab.Friends -> FriendsScreen(
-                    bottomPadding = padding,
-                    active = isActive && tab == MainTab.Friends,
-                    onNavigate = onNavigate,
-                )
-                MainTab.Forum -> ForumScreen(
-                    bottomPadding = padding,
-                    active = isActive && tab == MainTab.Forum,
-                    showsNotice = firstTab == MainTab.Forum,
-                    onNavigate = onNavigate,
-                    onNoticeAction = openNotice,
-                )
-                MainTab.Settings -> LinkSettingsScreen(bottomPadding = padding, onNavigate = onNavigate)
-                null -> Unit
+            // Whether this page is the one being opened, and whether the pager rests on it.
+            val chosen by remember(pagerState, index) { derivedStateOf { pagerState.targetPage == index } }
+            val settled by remember(pagerState, index) { derivedStateOf { pagerState.settledPage == index } }
+            val visible by remember(pagerState, index) {
+                derivedStateOf { abs(pagerState.currentPage + pagerState.currentPageOffsetFraction - index) < 1f }
+            }
+            CompositionLocalProvider(LocalPageVisible provides (isActive && visible)) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        // Pages outside the screen are not drawn.
+                        .drawWithContent { if (visible) drawContent() }
+                        // Focus never enters a page beside the open one.
+                        .focusProperties { onEnter = { if (!chosen) cancelFocusChange() } }
+                        .focusGroup(),
+                ) {
+                    when (visibleTabs.getOrNull(index)) {
+                        MainTab.Home -> {
+                            val sections = rememberSaveableStateHolder()
+                            val still = LocalReducedMotion.current
+                            val turns = remember { intArrayOf(0) }
+                            val turn = remember(showLobby) { ++turns[0] }
+                            AnimatedContent(
+                                targetState = showLobby,
+                                modifier = Modifier.fillMaxSize(),
+                                transitionSpec = {
+                                    if (still) {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    } else {
+                                        // The new section fades in over the old one; the bars of the two stay solid.
+                                        ContentTransform(
+                                            targetContentEnter = fadeIn(tween(SectionFadeMillis)),
+                                            initialContentExit = ExitTransition.KeepUntilTransitionsFinished,
+                                            targetContentZIndex = turn.toFloat(),
+                                        )
+                                    }
+                                },
+                                label = "section",
+                            ) { lobby ->
+                                val side = if (lobby) 1 else -1
+                                val motion = if (still) Modifier else Modifier.animateEnterExit(
+                                    enter = slideInHorizontally(tween(SectionSlideMillis)) { side * it / 6 },
+                                    exit = fadeOut(tween(SectionFadeOutMillis)) + slideOutHorizontally(tween(SectionSlideMillis)) { side * it / 6 },
+                                    label = "sectionBody",
+                                )
+                                // The switcher of an arriving section starts at the other one and slides over.
+                                val arriving = remember { transition.currentState == EnterExitState.PreEnter }
+                                var shown by remember { mutableStateOf(if (arriving) !lobby else lobby) }
+                                LaunchedEffect(showLobby) { shown = showLobby }
+                                val switcher: @Composable () -> Unit = {
+                                    if (CampfireService.baseUrl != null) {
+                                        TabRow(
+                                            tabs = listOf(stringResource(R.string.tab_home), stringResource(R.string.tab_lobby)),
+                                            selectedTabIndex = if (shown) 1 else 0,
+                                            onTabSelected = { showLobby = it == 1 },
+                                            contentPadding = PaddingValues(horizontal = 12.dp),
+                                            modifier = Modifier.keepsSidewaysDrags().padding(bottom = 8.dp),
+                                        )
+                                    }
+                                }
+                                sections.SaveableStateProvider(lobby) {
+                                    if (lobby) {
+                                        LobbyScreen(
+                                            bottomPadding = padding,
+                                            active = isActive && settled && chosen,
+                                            onNavigate = onNavigate,
+                                            switcher = switcher,
+                                            bodyModifier = motion,
+                                        )
+                                    } else {
+                                        HomeScreen(
+                                            bottomPadding = padding,
+                                            hasUpdate = availableUpdate != null,
+                                            onUpdateClick = { if (availableUpdate != null) showUpdateDialog = true },
+                                            showsNotice = firstTab != MainTab.Forum,
+                                            onNavigate = onNavigate,
+                                            onNoticeAction = openNotice,
+                                            switcher = switcher,
+                                            bodyModifier = motion,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        MainTab.Search -> SearchScreen(
+                            bottomPadding = padding,
+                            active = isActive && settled && chosen,
+                            onNavigate = onNavigate,
+                            onLobby = { openHome(true) },
+                            onForum = visibleTabs.indexOf(MainTab.Forum).takeIf { it >= 0 }?.let { page -> { goToTab(page) } },
+                        )
+                        MainTab.Friends -> FriendsScreen(
+                            bottomPadding = padding,
+                            active = isActive && chosen,
+                            onNavigate = onNavigate,
+                        )
+                        MainTab.Forum -> ForumScreen(
+                            bottomPadding = padding,
+                            active = isActive && chosen,
+                            showsNotice = firstTab == MainTab.Forum,
+                            onNavigate = onNavigate,
+                            onNoticeAction = openNotice,
+                        )
+                        MainTab.Settings -> {
+                            val near by remember(pagerState, index) { derivedStateOf { abs(pagerState.targetPage - index) <= 1 } }
+                            MineScreen(bottomPadding = padding, near = near, onNavigate = onNavigate)
+                        }
+                        null -> Unit
+                    }
+                }
             }
         }
     }
@@ -352,11 +484,15 @@ fun MainScreen(
     val friends = (context.applicationContext as top.mccampfire.app.CampfireApp).container.friends
     val friendsUnread by remember(friends) { friends.state.map { it.unread }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(remember(friends) { friends.state.value.unread })
-    val showsDot: (MainTab) -> Boolean = { entry -> entry == MainTab.Home && availableUpdate != null }
+    val interactionDot by remember(friends) { friends.state.map { (it.interactions ?: 0) > 0 }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(false)
+    val showsDot: (MainTab) -> Boolean = { entry ->
+        entry == MainTab.Home && availableUpdate != null || entry == MainTab.Forum && interactionDot
+    }
     val unreadOf: (MainTab) -> Int = { entry -> if (entry == MainTab.Friends) friendsUnread else 0 }
     val tabBadge: (MainTab) -> (@Composable () -> Unit)? = { entry ->
         when (entry) {
-            MainTab.Home -> ({ Pop(showsDot(entry)) { Badge() } })
+            MainTab.Home, MainTab.Forum -> ({ Pop(showsDot(entry)) { Badge() } })
             MainTab.Friends -> ({
                 val shown = rememberLastNonNull(unreadOf(entry).takeIf { it > 0 })
                 Pop(unreadOf(entry) > 0) { Badge { MiuixText(unreadText(shown ?: 0)) } }
@@ -523,7 +659,11 @@ fun MainScreen(
                             .liquidSource(liquidBackdrop)
                             .drawBehind {
                                 if (plain == null) return@drawBehind
-                                fun ground(index: Int) = if (visibleTabs.getOrNull(index) in PlainTabs) plain else background
+                                fun ground(index: Int) = when (visibleTabs.getOrNull(index)) {
+                                    MainTab.Home -> if (showLobby) plain else background
+                                    in PlainTabs -> plain
+                                    else -> background
+                                }
                                 val position = pagerState.currentPage + pagerState.currentPageOffsetFraction
                                 val first = floor(position).toInt()
                                 drawRect(lerp(ground(first), ground(first + 1), position - first))

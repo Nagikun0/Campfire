@@ -6,10 +6,54 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FriendModelsTest {
+    @Test
+    fun hiddenAndExpiredRepliesDoNotExposeTheOriginal() {
+        val now = 100L * 86400000
+        val reply = MessageReply(now - 90L * 86400000, "member", "name", "summary")
+        assertFalse(reply.visible(now))
+        assertTrue(reply.visible(now - 1))
+        assertFalse(reply.copy(id = 0).visible(now))
+    }
+
+    @Test
+    fun officialRosterAndCountFollowTheGroupRole() {
+        val group = Group("g", "Campfire", size = 71, official = true)
+        assertFalse(group.canViewMembers)
+        assertEquals("Campfire", group.chatTitle)
+        for (role in listOf(GroupRole.Owner, GroupRole.Admin)) {
+            val staff = group.copy(role = role)
+            assertTrue(staff.canViewMembers)
+            assertEquals("Campfire (71)", staff.chatTitle)
+            assertEquals("Campfire", staff.copy(role = GroupRole.Member).chatTitle)
+        }
+        val normal = group.copy(official = false)
+        assertTrue(normal.canViewMembers)
+        assertEquals("Campfire (71)", normal.chatTitle)
+        assertEquals("Campfire", normal.copy(former = true).chatTitle)
+    }
+
     private val names = setOf("微笑", "赞")
 
     private fun message(id: Long, state: SendState = SendState.Sent, key: String = "k$id") =
         ChatMessage(id, key, mine = true, text = "t$id", state = state)
+
+    @Test
+    fun directChatsCountUnreadWithoutAddingFriends() {
+        val friend = Person("a", "Alice")
+        val guest = Person("b", "Bob", direct = true)
+        val ui = FriendsUi(
+            friends = listOf(friend),
+            direct = listOf(guest),
+            chats = mapOf("a" to Chat(1, message(20)), "b" to Chat(3, message(30))),
+        )
+        assertEquals(listOf(friend), ui.friends)
+        assertEquals(listOf("b", "a"), ui.conversations.map { it.id })
+        assertEquals(4, ui.unread)
+        assertEquals(1, ui.copy(direct = emptyList()).unread)
+        val accepted = ui.copy(friends = listOf(friend, guest.copy(direct = false)), direct = emptyList())
+        assertEquals(4, accepted.unread)
+        assertFalse(accepted.conversations.first().person!!.direct)
+    }
 
     @Test
     fun splitKeepsUnknownTokensAsText() {
@@ -224,5 +268,33 @@ class FriendModelsTest {
         )
 
         assertEquals(listOf("a", "b", "c"), ui.attachable.map { it.id })
+    }
+
+    @Test
+    fun pagesOnlySeeTheirPartOfTheState() {
+        val ui = FriendsUi(
+            stage = FriendsStage.Online, myId = "me", communityVersion = 1,
+            friends = listOf(Person("a", "Alice"), Person("b", "Bob")),
+            groups = listOf(Group("g", "Camp", size = 2)),
+            members = mapOf("g" to listOf(GroupMember(Person("a", "Alice")))),
+            chats = mapOf("a" to Chat(unread = 1, last = message(2), messages = listOf(message(1), message(2))), "b" to Chat()),
+        )
+        val later = ui.copy(
+            friends = listOf(Person("a", "Alice"), Person("b", "Bob", online = true)),
+            chats = ui.chats + ("b" to Chat(last = message(3), messages = listOf(message(3)))),
+        )
+
+        assertEquals(ui.account, later.account)
+        assertEquals("me", ui.account.myId)
+        assertEquals(ui.groups, ui.account.groups)
+        assertEquals(ui.only("a"), later.only("a"))
+        assertEquals(ui.chats["a"], ui.only("a").chats["a"])
+        assertFalse(ui.only("b") == later.only("b"))
+
+        val opened = ui.copy(chats = ui.chats + ("b" to Chat(opened = true, stored = true)))
+        assertEquals(ui.overview, opened.overview)
+        assertEquals(ui.conversations, ui.overview.conversations)
+        assertEquals(ui.unread, ui.overview.unread)
+        assertFalse(ui.overview == later.overview)
     }
 }

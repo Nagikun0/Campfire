@@ -32,6 +32,8 @@ namespace Campfire.Online
         private static bool selected;
         private static int mode;
         private static Route saved;
+        private static List<Route> candidates = new List<Route>();
+        private static List<Route> ranked = new List<Route>();
         private static volatile Route active;
         private static volatile Task selection = Task.CompletedTask;
 
@@ -136,15 +138,14 @@ namespace Campfire.Online
                 {
                     if (mode == 2)
                     {
-                        saved?.Tunnel.Stop();
-                        saved?.Client.Dispose();
+                        ReplaceCandidates(new List<Route>());
                         saved = null;
                         return;
                     }
                     if (now < retry || Origin == null || Origin.Scheme != "https" || Origin.Port != 443) return;
                     generation = version;
                     renew = now >= refresh;
-                    test = mode == 0 && now - measured >= TimeSpan.FromHours(1);
+                    test = now - measured >= TimeSpan.FromHours(1);
                 }
                 if (Proxied() || (!renew && !test && (mode != 1 || active != null))) return;
                 Route route = saved;
@@ -159,7 +160,7 @@ namespace Campfire.Online
                     lock (Gate) { if (generation != version) return; }
                     string ticket = json != null && json.TryGetValue("ticket", out var field) ? field as string : null;
                     if (json == null || !json.TryGetValue("enabled", out var enabled) || !(enabled is bool)) throw new FormatException();
-                    int ttl = Equals(enabled, true) ? Math.Min(21600, Convert.ToInt32(json["expiresIn"])) : 21600;
+                    int ttl = Equals(enabled, true) ? Math.Min(86400, Convert.ToInt32(json["expiresIn"])) : 21600;
                     string host = Equals(enabled, true) ? (string)json["host"] : null;
                     if (ttl < 60 || (Equals(enabled, true) && (Convert.ToInt32(json["port"]) != 443 ||
                         Uri.CheckHostName(host) == UriHostNameType.Unknown || string.IsNullOrEmpty(ticket)))) throw new FormatException();
@@ -182,42 +183,77 @@ namespace Campfire.Online
                             measured = now;
                             refresh = expires;
                         }
-                        route?.Tunnel.Stop();
-                        route?.Client.Dispose();
+                        ReplaceCandidates(new List<Route>());
                         return;
                     }
-                    var tunnel = route?.Host == host ? route.Tunnel : new RelayTunnel(Origin.IdnHost, host);
-                    var client = route?.Tunnel == tunnel ? route.Client : new HttpMessageInvoker(new HttpClientHandler
-                        { Proxy = tunnel.Proxy, AllowAutoRedirect = false, UseCookies = false });
-                    test |= mode == 0 && route?.Host != host;
-                    route = new Route { Host = host, Ticket = ticket, Data = json.TryGetValue("data", out var domain) ? domain as string : null, Expires = expires, Tunnel = tunnel, Client = client };
-                    if (saved != null && saved.Tunnel != tunnel)
+                    var hosts = new List<string> { host };
+                    if (json.TryGetValue("hosts", out var list) && list is object[] names)
+                        foreach (var item in names)
+                            if (hosts.Count < 12 && item is string name && name.Length <= 253 &&
+                                Uri.CheckHostName(name) != UriHostNameType.Unknown &&
+                                !hosts.Exists(x => string.Equals(name, x, StringComparison.OrdinalIgnoreCase))) hosts.Add(name);
+                    var next = new List<Route>();
+                    foreach (string name in hosts)
                     {
-                        saved.Tunnel.Stop();
-                        saved.Client.Dispose();
+                        var old = candidates.Find(x => x.Host == name);
+                        var tunnel = old?.Tunnel ?? new RelayTunnel(Origin.IdnHost, name);
+                        var client = old?.Client ?? new HttpMessageInvoker(new HttpClientHandler
+                            { Proxy = tunnel.Proxy, AllowAutoRedirect = false, UseCookies = false });
+                        next.Add(new Route { Host = name, Ticket = ticket, Data = json.TryGetValue("data", out var domain) ? domain as string : null,
+                            Expires = expires, Tunnel = tunnel, Client = client });
                     }
-                    saved = route;
+                    ReplaceCandidates(next);
+                    saved = route = next[0];
+                    test = true;
                 }
                 if (route == null) return;
                 bool use = selected;
+                var order = new List<Route>();
                 if (test)
                 {
-                    var direct = Latency(null);
-                    var hk = Latency(route);
-                    await Task.WhenAll(direct, hk).ConfigureAwait(false);
-                    use = PreferRelay(direct.Result, hk.Result);
+                    var direct = mode == 0 ? Latency(null) : Task.FromResult(long.MaxValue);
+                    var times = new Dictionary<Route, long>();
+                    foreach (var candidate in candidates)
+                    {
+                        if (generation != version) return;
+                        var ms = await Latency(candidate).ConfigureAwait(false);
+                        if (ms == long.MaxValue) continue;
+                        times[candidate] = ms;
+                        order.Add(candidate);
+                    }
+                    order.Sort((a,b) => times[a].CompareTo(times[b]));
+                    var normal = await direct.ConfigureAwait(false);
+                    if (order.Count > 0) route = order[0];
+                    use = order.Count > 0 && PreferRelay(normal, times[route]);
                 }
                 lock (Gate)
                 {
                     if (generation != version) return;
                     if (renew) refresh = route.Expires;
-                    if (test) measured = now;
+                    if (test)
+                    {
+                        ranked = order;
+                        saved = route;
+                        measured = order.Count == 0 ? DateTime.MinValue : now;
+                        if (order.Count == 0) retry = now.AddMinutes(5);
+                    }
                     selected = use;
-                    active = mode == 1 || use ? route : null;
+                    active = use ? route : null;
                 }
             }
             catch { lock (Gate) retry = DateTime.UtcNow.AddMinutes(5); }
             finally { Updating.Release(); }
+        }
+
+        private static void ReplaceCandidates(List<Route> next)
+        {
+            foreach (var old in candidates)
+                if (!next.Exists(x => x.Tunnel == old.Tunnel))
+                {
+                    old.Tunnel.Stop();
+                    old.Client.Dispose();
+                }
+            candidates = next;
         }
 
         private static async Task<long> Latency(Route route)
@@ -242,6 +278,34 @@ namespace Campfire.Online
         {
             var route = active;
             return route != null && route.Expires > DateTime.UtcNow && !Proxied() ? route : null;
+        }
+
+        private static long photoRetry;
+        private static readonly HttpClient PhotoClient = new HttpClient(new HttpClientHandler
+            { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(6), MaxResponseContentBufferSize = 409600 };
+        internal static string PhotoCacheHost => DateTime.UtcNow.Ticks >= Interlocked.Read(ref photoRetry) ? Current()?.Data : null;
+
+        internal static async Task<string> CachedPhotoAsync(string host, string id, bool thumb, string ticket)
+        {
+            if (host == null || host != PhotoCacheHost || Uri.CheckHostName(host) != UriHostNameType.Dns ||
+                !Guid.TryParseExact(id, "D", out _) || string.IsNullOrEmpty(ticket)) return null;
+            try
+            {
+                using (var request = new HttpRequestMessage(HttpMethod.Get, "https://" + host + "/v1/photos/" + id + (thumb ? "/thumb" : "/full")))
+                {
+                    request.Headers.Add("X-Photo-Ticket", ticket);
+                    using (var response = await PhotoClient.SendAsync(request).ConfigureAwait(false))
+                    {
+                        if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentType?.MediaType != "image/jpeg")
+                            throw new HttpRequestException();
+                        var data = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                        if (data.Length > 0 && data.Length <= (thumb ? 49152 : 409600)) return Convert.ToBase64String(data);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException || ex is FormatException || ex is IOException) { }
+            Interlocked.Exchange(ref photoRetry, DateTime.UtcNow.AddMinutes(1).Ticks);
+            return null;
         }
 
         public static Route Configure(ClientWebSocket socket)
@@ -321,6 +385,12 @@ namespace Campfire.Online
                     nextFailureProbe = DateTime.UtcNow.AddMinutes(5);
                 }
                 version++;
+                int index = route == null ? -1 : ranked.IndexOf(route);
+                if (index >= 0 && index + 1 < ranked.Count && ranked[index + 1].Expires > DateTime.UtcNow)
+                {
+                    active = saved = ranked[index + 1];
+                    return;
+                }
                 active = null;
                 measured = DateTime.MinValue;
                 if (route != null)
@@ -356,15 +426,17 @@ namespace Campfire.Online
                     var result = await PublicData.Fetch(route.Data, path, cancellation).ConfigureAwait(false);
                     if (result != null) return result;
                 }
+                var attempted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                while (route != null && attempted.Add(route.Host))
                 try
                 {
-                    if (route == null) return await base.SendAsync(request, cancellation).ConfigureAwait(false);
                     request.Headers.Add(Header, route.Ticket);
                     var response = await route.Client.SendAsync(request, cancellation).ConfigureAwait(false);
                     if (response.StatusCode != HttpStatusCode.Forbidden ||
                         await response.Content.ReadAsStringAsync().ConfigureAwait(false) != "{\"error\":\"relay\"}") return response;
                     response.Dispose();
                     RefreshTicket(route);
+                    break;
                 }
                 catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException)
                 {
@@ -381,9 +453,11 @@ namespace Campfire.Online
                     bool beforeSend = status == WebExceptionStatus.NameResolutionFailure ||
                         status == WebExceptionStatus.ProxyNameResolutionFailure || status == WebExceptionStatus.ConnectFailure || connectFailed;
                     if (route == null || (request.Method != HttpMethod.Get && !beforeSend) || cancellation.IsCancellationRequested) throw;
+                    route = Current();
                 }
                 finally { request.Headers.Remove(Header); }
-                return await base.SendAsync(request, cancellation).ConfigureAwait(false);
+                try { return await base.SendAsync(request, cancellation).ConfigureAwait(false); }
+                catch (HttpRequestException) { Failed(null); throw; }
             }
         }
     }

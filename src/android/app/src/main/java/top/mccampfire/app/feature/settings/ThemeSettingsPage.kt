@@ -35,7 +35,6 @@ import com.zeroui.kit.components.Card
 import com.zeroui.kit.components.DropdownPreference
 import com.zeroui.kit.components.HighRefreshRate
 import com.zeroui.kit.components.ListRow
-import com.zeroui.kit.components.PreferenceIcon
 import com.zeroui.kit.components.SectionTitle
 import com.zeroui.kit.components.SettingIconStyle
 import com.zeroui.kit.components.SettingIcons
@@ -70,6 +69,7 @@ import top.mccampfire.app.feature.main.navLayout
 import top.mccampfire.app.ui.motion.Swap
 import top.mccampfire.app.ui.motion.animatedColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.mccampfire.app.ui.ItemIcon
 
 @Composable
 internal fun ThemeSettingsPage(
@@ -111,7 +111,7 @@ internal fun ThemeSettingsPage(
                     Column {
                         SwitchPreference(
                             title = stringResource(R.string.monet),
-                            startAction = { PreferenceIcon(SettingIcons.monet) },
+                            startAction = { ItemIcon(SettingIcons.monet) },
                             summary = stringResource(R.string.monet_sub),
                             checked = controller.monet,
                             onCheckedChange = { controller.setMonet(it) }
@@ -129,7 +129,7 @@ internal fun ThemeSettingsPage(
                                         presetIndex < 0 -> stringResource(R.string.monet_key_color_custom)
                                         else -> names[presetIndex]
                                     },
-                                    startAction = { PreferenceIcon(SettingIcons.keyColor) },
+                                    startAction = { ItemIcon(SettingIcons.keyColor) },
                                 )
                                 KeyColorRow(
                                     presets = MonetKeyColors.map { it.argb }.zip(names),
@@ -145,7 +145,7 @@ internal fun ThemeSettingsPage(
                                 Reveal(controller.monetKeyColor != 0) {
                                     DropdownPreference(
                                         title = stringResource(R.string.monet_palette_style),
-                                        startAction = { PreferenceIcon(SettingIcons.paletteStyle) },
+                                        startAction = { ItemIcon(SettingIcons.paletteStyle) },
                                         items = MonetPaletteStyleLabels.map { stringResource(it) },
                                         selectedIndex = controller.monetPaletteStyle.ordinal,
                                         onSelectedIndexChange = {
@@ -162,7 +162,7 @@ internal fun ThemeSettingsPage(
                 Reveal(controller.themeMode != ThemeMode.Light) {
                     SwitchPreference(
                         title = stringResource(R.string.pure_black),
-                        startAction = { PreferenceIcon(SettingIcons.pureBlack) },
+                        startAction = { ItemIcon(SettingIcons.pureBlack) },
                         summary = stringResource(R.string.pure_black_sub),
                         checked = controller.pureBlack,
                         onCheckedChange = { controller.setPureBlack(it) }
@@ -177,7 +177,7 @@ internal fun ThemeSettingsPage(
                 if (UiStyleSelectable) {
                     DropdownPreference(
                         title = stringResource(R.string.ui_style),
-                        startAction = { PreferenceIcon(SettingIcons.uiStyle) },
+                        startAction = { ItemIcon(SettingIcons.uiStyle) },
                         summary = stringResource(R.string.ui_style_sub),
                         items = UiStyle.entries.map { stringResource(it.labelRes) },
                         selectedIndex = controller.uiStyle.ordinal,
@@ -190,7 +190,7 @@ internal fun ThemeSettingsPage(
                 Reveal(!material) {
                     DropdownPreference(
                         title = stringResource(R.string.advanced_material),
-                        startAction = { PreferenceIcon(SettingIcons.material) },
+                        startAction = { ItemIcon(SettingIcons.material) },
                         summary = stringResource(R.string.advanced_material_sub),
                         items = GlassMode.entries.map { stringResource(it.labelRes) },
                         selectedIndex = controller.glassMode.ordinal,
@@ -201,24 +201,26 @@ internal fun ThemeSettingsPage(
                 Reveal(!material && isLiquidEnabled()) {
                     ArrowPreference(
                         title = stringResource(R.string.glass_intensity),
-                        startAction = { PreferenceIcon(SettingIcons.tune) },
+                        startAction = { ItemIcon(SettingIcons.tune) },
                         summary = stringResource(R.string.glass_intensity_sub),
                         onClick = onGlassIntensity
                     )
                 }
                 DropdownPreference(
                     title = stringResource(R.string.icon_style),
-                    startAction = { PreferenceIcon(SettingIcons.iconStyle) },
+                    startAction = { ItemIcon(SettingIcons.iconStyle) },
                     summary = stringResource(R.string.icon_style_sub),
-                    items = SettingIconStyle.entries.map { stringResource(it.labelRes) },
-                    selectedIndex = controller.iconStyle.ordinal,
-                    onSelectedIndexChange = { controller.setIconStyle(SettingIconStyle.entries[it]) }
+                    items = SettingIconStyle.entries.map { stringResource(it.labelRes) } + stringResource(R.string.icon_style_items),
+                    selectedIndex = if (controller.showsItemIcons) SettingIconStyle.entries.size else controller.iconStyle.ordinal,
+                    onSelectedIndexChange = { index ->
+                        SettingIconStyle.entries.getOrNull(index)?.let(controller::setIconStyle) ?: controller.setItemIcons()
+                    }
                 )
 
                 UiScalePreference()
                 DropdownPreference(
                     title = stringResource(R.string.list_density),
-                    startAction = { PreferenceIcon(SettingIcons.listDensity) },
+                    startAction = { ItemIcon(SettingIcons.listDensity) },
                     summary = stringResource(R.string.list_density_sub),
                     items = ListDensity.entries.map { stringResource(it.labelRes) },
                     selectedIndex = extras.listDensity.ordinal,
@@ -228,7 +230,7 @@ internal fun ThemeSettingsPage(
                 Reveal(!material && shaderUsable()) {
                     SwitchPreference(
                         title = stringResource(R.string.smooth_corners),
-                        startAction = { PreferenceIcon(SettingIcons.smoothCorners) },
+                        startAction = { ItemIcon(SettingIcons.smoothCorners) },
                         summary = stringResource(R.string.smooth_corners_sub),
                         checked = extras.smoothCorners,
                         onCheckedChange = { controller.setExtras(extras.copy(smoothCorners = it)) }
@@ -236,7 +238,7 @@ internal fun ThemeSettingsPage(
                 }
                 DropdownPreference(
                     title = stringResource(R.string.top_bar_style),
-                    startAction = { PreferenceIcon(SettingIcons.topBar) },
+                    startAction = { ItemIcon(SettingIcons.topBar) },
                     summary = stringResource(R.string.top_bar_style_sub),
                     items = TopBarStyle.entries.map { stringResource(it.labelRes) },
                     selectedIndex = extras.topBar.ordinal,
@@ -245,7 +247,7 @@ internal fun ThemeSettingsPage(
                 Reveal(!material && shaderUsable()) {
                     SwitchPreference(
                         title = stringResource(R.string.top_bar_blur),
-                        startAction = { PreferenceIcon(SettingIcons.material) },
+                        startAction = { ItemIcon(SettingIcons.material) },
                         summary = stringResource(R.string.top_bar_blur_sub),
                         checked = extras.topBarBlur,
                         onCheckedChange = { controller.setExtras(extras.copy(topBarBlur = it)) }
@@ -253,7 +255,7 @@ internal fun ThemeSettingsPage(
                 }
                 SwitchPreference(
                     title = stringResource(R.string.elastic_scroll),
-                    startAction = { PreferenceIcon(SettingIcons.elasticScroll) },
+                    startAction = { ItemIcon(SettingIcons.elasticScroll) },
                     summary = stringResource(R.string.elastic_scroll_sub),
                     checked = extras.elasticScroll,
                     onCheckedChange = { controller.setExtras(extras.copy(elasticScroll = it)) }
@@ -262,7 +264,7 @@ internal fun ThemeSettingsPage(
                 Reveal(!material) {
                     DropdownPreference(
                         title = stringResource(R.string.dialog_position),
-                        startAction = { PreferenceIcon(SettingIcons.dialogPosition) },
+                        startAction = { ItemIcon(SettingIcons.dialogPosition) },
                         summary = stringResource(R.string.dialog_position_sub),
                         items = DialogPosition.entries.map { stringResource(it.labelRes) },
                         selectedIndex = extras.dialogPosition.ordinal,
@@ -279,7 +281,7 @@ internal fun ThemeSettingsPage(
             ThemeCard {
                 ArrowPreference(
                     title = stringResource(R.string.home_bg_title),
-                    startAction = { PreferenceIcon(SettingIcons.homeBackground) },
+                    startAction = { ItemIcon(SettingIcons.homeBackground) },
                     summary = stringResource(
                         if (controller.homeBackground.isEmpty()) R.string.home_bg_entry_off
                         else R.string.home_bg_entry_on
@@ -288,7 +290,7 @@ internal fun ThemeSettingsPage(
                 )
                 DropdownPreference(
                     title = stringResource(R.string.home_title),
-                    startAction = { PreferenceIcon(SettingIcons.homeTitle) },
+                    startAction = { ItemIcon(SettingIcons.homeTitle) },
                     summary = stringResource(R.string.home_title_sub),
                     items = HomeTitle.entries.map { stringResource(it.labelRes) },
                     selectedIndex = extras.homeTitle.ordinal,
@@ -296,13 +298,13 @@ internal fun ThemeSettingsPage(
                 )
                 ArrowPreference(
                     title = stringResource(R.string.nav_tabs_title),
-                    startAction = { PreferenceIcon(SettingIcons.navTabs) },
+                    startAction = { ItemIcon(SettingIcons.navTabs) },
                     summary = stringResource(R.string.nav_tabs_sub),
                     onClick = onNavTabs
                 )
                 DropdownPreference(
                     title = stringResource(R.string.nav_labels),
-                    startAction = { PreferenceIcon(SettingIcons.navLabels) },
+                    startAction = { ItemIcon(SettingIcons.navLabels) },
                     summary = stringResource(R.string.nav_labels_sub),
                     items = NavLabelMode.entries.map { stringResource(it.labelRes) },
                     selectedIndex = extras.navLabels.ordinal,
@@ -310,7 +312,7 @@ internal fun ThemeSettingsPage(
                 )
                 DropdownPreference(
                     title = stringResource(R.string.wide_nav),
-                    startAction = { PreferenceIcon(SettingIcons.wideNav) },
+                    startAction = { ItemIcon(SettingIcons.wideNav) },
                     summary = stringResource(R.string.wide_nav_sub),
                     items = WideNav.entries.map { stringResource(it.labelRes) },
                     selectedIndex = extras.wideNav.ordinal,
@@ -325,7 +327,7 @@ internal fun ThemeSettingsPage(
             ThemeCard {
                 DropdownPreference(
                     title = stringResource(R.string.reduce_motion),
-                    startAction = { PreferenceIcon(SettingIcons.reduceMotion) },
+                    startAction = { ItemIcon(SettingIcons.reduceMotion) },
                     summary = stringResource(R.string.reduce_motion_sub),
                     items = MotionMode.entries.map { stringResource(it.labelRes) },
                     selectedIndex = controller.reduceMotionMode.ordinal,
@@ -334,7 +336,7 @@ internal fun ThemeSettingsPage(
 
                 DropdownPreference(
                     title = stringResource(R.string.page_transition),
-                    startAction = { PreferenceIcon(SettingIcons.pageTransition) },
+                    startAction = { ItemIcon(SettingIcons.pageTransition) },
                     summary = stringResource(
                         if (LocalReducedMotion.current) R.string.page_transition_reduced else R.string.page_transition_sub
                     ),
@@ -345,7 +347,7 @@ internal fun ThemeSettingsPage(
                 )
                 DropdownPreference(
                     title = stringResource(R.string.predictive_back),
-                    startAction = { PreferenceIcon(SettingIcons.predictiveBack) },
+                    startAction = { ItemIcon(SettingIcons.predictiveBack) },
                     summary = stringResource(R.string.predictive_back_sub),
                     items = PredictiveBackMode.entries.map { stringResource(it.labelRes) },
                     selectedIndex = controller.predictiveBackMode.ordinal,
@@ -353,7 +355,7 @@ internal fun ThemeSettingsPage(
                 )
                 SwitchPreference(
                     title = stringResource(R.string.haptics),
-                    startAction = { PreferenceIcon(SettingIcons.haptics) },
+                    startAction = { ItemIcon(SettingIcons.haptics) },
                     summary = stringResource(R.string.haptics_sub),
                     checked = extras.haptics,
                     onCheckedChange = { controller.setExtras(extras.copy(haptics = it)) }
@@ -368,7 +370,7 @@ internal fun ThemeSettingsPage(
                     }
                     DropdownPreference(
                         title = stringResource(R.string.refresh_rate),
-                        startAction = { PreferenceIcon(SettingIcons.refreshRate) },
+                        startAction = { ItemIcon(SettingIcons.refreshRate) },
                         summary = stringResource(R.string.refresh_rate_sub),
                         items = listOf(stringResource(R.string.refresh_rate_system)) +
                             rates.map { stringResource(R.string.refresh_rate_hz, it) },
@@ -391,7 +393,7 @@ internal fun ThemeSettingsPage(
             ThemeCard {
                 ArrowPreference(
                     title = stringResource(R.string.share_appearance),
-                    startAction = { PreferenceIcon(SettingIcons.share) },
+                    startAction = { ItemIcon(SettingIcons.share) },
                     summary = stringResource(R.string.share_appearance_sub),
                     onClick = {
                         shareCode = AppearanceCode.export(controller.settings)
@@ -400,13 +402,13 @@ internal fun ThemeSettingsPage(
                 )
                 ArrowPreference(
                     title = stringResource(R.string.apply_appearance),
-                    startAction = { PreferenceIcon(SettingIcons.importData) },
+                    startAction = { ItemIcon(SettingIcons.importData) },
                     summary = stringResource(R.string.apply_appearance_sub),
                     onClick = { showApply = true }
                 )
                 ArrowPreference(
                     title = stringResource(R.string.reset_appearance),
-                    startAction = { PreferenceIcon(SettingIcons.resetAppearance) },
+                    startAction = { ItemIcon(SettingIcons.resetAppearance) },
                     summary = stringResource(R.string.reset_appearance_sub),
                     onClick = { showResetConfirm = true }
                 )
@@ -492,7 +494,7 @@ private fun TierPreference(controller: AppController) {
     val names = PerformanceTier.entries.map { stringResource(it.titleRes) }
     DropdownPreference(
         title = stringResource(R.string.setup_tier),
-        startAction = { PreferenceIcon(SettingIcons.tune) },
+        startAction = { ItemIcon(SettingIcons.tune) },
         summary = stringResource(R.string.setup_suggested, names[suggested.ordinal]),
         items = if (tier == null) names + stringResource(R.string.tier_custom) else names,
         selectedIndex = tier?.ordinal ?: names.size,
@@ -511,7 +513,7 @@ private fun ColorSpecPreference(controller: AppController) {
     }
     DropdownPreference(
         title = stringResource(R.string.color_spec),
-        startAction = { PreferenceIcon(SettingIcons.colorSpec) },
+        startAction = { ItemIcon(SettingIcons.colorSpec) },
         summary = stringResource(summary),
         items = ColorSpecMode.entries.map { stringResource(it.labelRes) },
         selectedIndex = controller.colorSpec.ordinal,

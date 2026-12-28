@@ -34,12 +34,14 @@ data class AppSettings(
     val glassIntensity: Int = 100,
     val predictiveBack: PredictiveBackMode = PredictiveBackMode.Custom,
     val iconStyle: SettingIconStyle = SettingIconStyle.Filled,
+    /** Minecraft items as settings icons; null shows them with the default [iconStyle] only. */
+    val itemIcons: Boolean? = null,
     val homeBackground: String = "",
     val homeBackgroundDim: Int = 40,
     val extras: AppearanceExtras = AppearanceExtras(),
     val language: Int = 0,
     val crashLog: Boolean = true,
-    val autoCheckUpdate: Boolean = false,
+    val autoCheckUpdate: Boolean = true,
     val lastUpdateCheck: Long = 0L,
     val receiveNotices: Boolean = true,
     /** Ids of one-time notices already shown, separated by commas. */
@@ -52,16 +54,24 @@ data class AppSettings(
     val statsSentDay: String = "",
     val navOrder: String = "",
     val navHidden: String = "",
+    val searchHistory: List<String> = emptyList(),
     val homeOrder: String = "",
     val homeHidden: String = "",
     /** Notifications of friend messages and requests. */
     val friendNotices: Boolean = true,
+    val interactionsMuted: Boolean = false,
+    val interactionAlertsAfter: Long = 0L,
+    val commentNotices: Boolean = true,
+    val likeNotices: Boolean = true,
+    val followNotices: Boolean = true,
     /** Staying connected in the background, with a permanent notification. */
     val friendRealtime: Boolean = false,
     /** Send button in chats; without it the Enter key sends. */
     val chatSendButton: Boolean = false,
     val link: LinkPrefs = LinkPrefs(),
-)
+) {
+    val showsItemIcons: Boolean get() = itemIcons ?: (iconStyle == SettingIconStyle.Filled)
+}
 
 /** Returns a copy with default appearance values and every other field unchanged. */
 fun AppSettings.withDefaultAppearance(): AppSettings {
@@ -79,6 +89,7 @@ fun AppSettings.withDefaultAppearance(): AppSettings {
         glassIntensity = defaults.glassIntensity,
         predictiveBack = defaults.predictiveBack,
         iconStyle = defaults.iconStyle,
+        itemIcons = defaults.itemIcons,
         homeBackground = defaults.homeBackground,
         homeBackgroundDim = defaults.homeBackgroundDim,
         extras = defaults.extras,

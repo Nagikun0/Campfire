@@ -30,6 +30,7 @@ namespace Campfire.Online
         public bool AllMuted { get; }
         /// <summary>Whether people who join from a post need approval.</summary>
         public bool Approval { get; }
+        public bool Searchable { get; }
         /// <summary>The group number shown to members.</summary>
         public long Number { get; }
         /// <summary>Whether this is the official group, which everyone belongs to.</summary>
@@ -42,6 +43,10 @@ namespace Campfire.Online
         /// <summary>Who sent the invite; <c>null</c> for groups the user belongs to.</summary>
         public string Sender { get; }
 
+        public string Alias { get; }
+        public string Announcement { get; }
+        public long AnnouncementVersion { get; }
+        public bool CanViewMembers => !Former && (!Official || Role != GroupRole.Member);
         public bool IsMuted => MutedUntil > DateTime.Now;
         /// <summary>Whether the mute of everyone applies to the user.</summary>
         public bool IsSilenced => AllMuted && Role == GroupRole.Member;
@@ -49,12 +54,17 @@ namespace Campfire.Online
         public Group(Dictionary<string, object> row, bool former = false)
         {
             Former = former;
+            Alias = row.TryGetValue("alias", out var alias) ? alias as string ?? "" : "";
+            Announcement = row.TryGetValue("announcement", out var notice) ? notice as string ?? "" : "";
+            AnnouncementVersion = row.TryGetValue("announcementVersion", out var version) ? Convert.ToInt64(version) : 0;
             Id = (string)row["id"];
             Name = (string)row["name"];
             AvatarTag = row["avatar"] as string ?? "";
             Size = Convert.ToInt32(row["size"]);
+            Official = row.TryGetValue("official", out var official) && true.Equals(official);
             Sender = row.TryGetValue("sender", out var sender) ? sender as string : null;
             Number = row.TryGetValue("number", out var number) ? Convert.ToInt64(number) : 0;
+            Searchable = !row.TryGetValue("searchable", out var searchable) || true.Equals(searchable);
             Approval = !row.TryGetValue("approval", out var approval) || true.Equals(approval);
             if (!row.ContainsKey("role"))
                 return;
@@ -63,7 +73,6 @@ namespace Campfire.Online
             MutedUntil = DateTimeOffset.FromUnixTimeSeconds(Convert.ToInt64(row["muted"])).LocalDateTime;
             Joined = Convert.ToInt64(row["joined"]) * 1000;
             AllMuted = row.TryGetValue("all_muted", out var all) && true.Equals(all);
-            Official = row.TryGetValue("official", out var official) && true.Equals(official);
             Pinned = row.TryGetValue("pinned", out var pinned) && true.Equals(pinned);
         }
     }
@@ -152,6 +161,11 @@ namespace Campfire.Online
             }
             foreach (var group in current)
             {
+                if (group.Official && FindGroup(group.Id)?.Role != group.Role)
+                {
+                    FreshMembers.Remove(group.Id);
+                    Members.Remove(group.Id);
+                }
                 if (FormerGroups.Remove(group.Id) || FindGroup(group.Id) is Group was && was.Joined != group.Joined)
                     Rejoin(group.Id);
             }
@@ -213,6 +227,7 @@ namespace Campfire.Online
                 Seq = Convert.ToInt64(row["seq"]),
                 Key = (string)row["key"],
                 Mine = by == Me?.Id,
+                Reply = ChatMessage.ReadReply(row),
                 By = by,
                 Name = row["name"] is string name && name.Length > 0 ? name : Localization.Text.Get("Groups.DeletedUser"),
                 Type = (string)row["type"],
@@ -237,13 +252,17 @@ namespace Campfire.Online
         {
             if (State != FriendsState.Online || !FreshMembers.Add(group))
                 return;
+            var access = FindGroup(group)?.CanViewMembers;
             var answer = await RequestAsync("group.members", new Dictionary<string, object> { ["group"] = group });
+            if (FindGroup(group)?.CanViewMembers != access)
+                return;
             if (ErrorOf(answer) != null)
             {
                 FreshMembers.Remove(group);
                 return;
             }
-            _store?.SaveMembers(group, (object[])answer["members"]);
+            if (FindGroup(group)?.Official == false)
+                _store?.SaveMembers(group, (object[])answer["members"]);
             Members[group] = ((object[])answer["members"]).Select(row => new GroupMember((Dictionary<string, object>)row)).ToArray();
             Changed?.Invoke();
         }
@@ -374,6 +393,21 @@ namespace Campfire.Online
             FreshMembers.Remove(group);
             await RefreshGroupsAsync();
             return error;
+        }
+
+        public static async Task<string> ReportMessageAsync(string peer, bool group, long message, string reason, string note) =>
+            ErrorOf(await RequestAsync(group ? "group.messageReport" : "message.report", new Dictionary<string, object>
+            {
+                [group ? "group" : "user"] = peer, ["message"] = message, ["reason"] = reason, ["note"] = note
+            }));
+
+        public static async Task<(int Count, List<Person> People)?> OnlineMembersAsync(string group, bool full)
+        {
+            var answer = await RequestAsync("group.online", new Dictionary<string, object> { ["group"] = group, ["countOnly"] = !full });
+            if (ErrorOf(answer) != null || !answer.TryGetValue("total", out var total)) return null;
+            var people = answer.TryGetValue("online", out var rows) && rows is object[] page
+                ? page.Select(row => new Person((Dictionary<string, object>)row)).ToList() : new List<Person>();
+            return (Convert.ToInt32(total), people);
         }
 
         /// <summary>Reports a group with its latest messages; returns the error, or <c>null</c>.</summary>

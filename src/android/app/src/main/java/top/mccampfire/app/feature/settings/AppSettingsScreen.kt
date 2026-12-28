@@ -62,7 +62,6 @@ import com.zeroui.kit.components.Icon
 import com.zeroui.kit.components.IconHue
 import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.ManagedDialog
-import com.zeroui.kit.components.PreferenceIcon
 import com.zeroui.kit.components.PressFeedback
 import com.zeroui.kit.components.SectionTitle
 import com.zeroui.kit.components.SettingIcon
@@ -104,11 +103,16 @@ import top.yukonga.miuix.kmp.icon.symbol.Messages
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.mccampfire.app.ui.ItemIcon
+import top.mccampfire.app.ui.ItemRowIcon
 
 private val GlassIntensityRange = 0.25f..2f
 
 private val RowCardModifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-private val NoticeIcon = SettingIcon({ MiuixIcons.Symbol.Messages.vector() }, { MiuixIcons.Symbol.Messages.vector() }, IconHue.Orange)
+internal val NoticeIcon = ItemRowIcon(
+    SettingIcon({ MiuixIcons.Symbol.Messages.vector() }, { MiuixIcons.Symbol.Messages.vector() }, IconHue.Orange),
+    R.drawable.item_bell,
+)
 
 /** Application settings list. */
 @Composable
@@ -126,7 +130,7 @@ fun AppSettingsPage(
             ListCard(RowCardModifier) {
                 ArrowPreference(
                     title = stringResource(R.string.theme_settings),
-                    startAction = { PreferenceIcon(SettingIcons.theme) },
+                    startAction = { ItemIcon(SettingIcons.theme) },
                     summary = stringResource(R.string.theme_settings_sub),
                     onClick = onTheme,
                 )
@@ -138,7 +142,7 @@ fun AppSettingsPage(
             ListCard(RowCardModifier) {
                 DropdownPreference(
                     title = stringResource(R.string.language),
-                    startAction = { PreferenceIcon(SettingIcons.translate) },
+                    startAction = { ItemIcon(SettingIcons.translate) },
                     summary = stringResource(R.string.language_sub),
                     items = listOf(
                         stringResource(R.string.lang_system),
@@ -173,7 +177,7 @@ fun AppSettingsPage(
             ListCard(RowCardModifier) {
                 SwitchPreference(
                     title = stringResource(R.string.route_manual),
-                    startAction = { PreferenceIcon(SettingIcons.tune) },
+                    startAction = { ItemIcon(SettingIcons.tune) },
                     summary = stringResource(R.string.route_auto_note),
                     checked = route != 0,
                     onCheckedChange = { selectRoute(if (it) manual else 0) },
@@ -197,7 +201,7 @@ fun AppSettingsPage(
             ListCard(RowCardModifier) {
                 SwitchPreference(
                     title = stringResource(R.string.app_log),
-                    startAction = { PreferenceIcon(SettingIcons.appLog) },
+                    startAction = { ItemIcon(SettingIcons.appLog) },
                     summary = stringResource(R.string.app_log_sub),
                     checked = controller.settings.crashLog,
                     onCheckedChange = {
@@ -213,14 +217,14 @@ fun AppSettingsPage(
             ListCard(RowCardModifier) {
                 SwitchPreference(
                     title = stringResource(R.string.auto_check_update),
-                    startAction = { PreferenceIcon(SettingIcons.autoUpdate) },
+                    startAction = { ItemIcon(SettingIcons.autoUpdate) },
                     summary = stringResource(R.string.auto_check_update_sub),
                     checked = controller.settings.autoCheckUpdate,
                     onCheckedChange = { controller.setAutoCheckUpdate(it) },
                 )
                 SwitchPreference(
                     title = stringResource(R.string.notices_receive),
-                    startAction = { PreferenceIcon(NoticeIcon) },
+                    startAction = { ItemIcon(NoticeIcon) },
                     summary = stringResource(R.string.notices_receive_sub),
                     checked = controller.settings.receiveNotices,
                     onCheckedChange = { controller.setReceiveNotices(it) },
@@ -239,20 +243,20 @@ fun AppSettingsPage(
                 if (telemetry.available) {
                     SwitchPreference(
                         title = stringResource(R.string.stats_title),
-                        startAction = { PreferenceIcon(SettingIcons.share) },
+                        startAction = { ItemIcon(SettingIcons.share) },
                         summary = stringResource(R.string.stats_sub),
                         checked = controller.settings.statsConsent == true,
                         onCheckedChange = telemetry::setConsent,
                     )
                     ArrowPreference(
                         title = stringResource(R.string.stats_preview),
-                        startAction = { PreferenceIcon(SettingIcons.listDensity) },
+                        startAction = { ItemIcon(SettingIcons.listDensity) },
                         summary = stringResource(R.string.stats_preview_sub),
                         onClick = { showStats = true },
                     )
                     ArrowPreference(
                         title = stringResource(R.string.stats_reset),
-                        startAction = { PreferenceIcon(SettingIcons.reset) },
+                        startAction = { ItemIcon(SettingIcons.reset) },
                         summary = stringResource(R.string.stats_reset_sub),
                         onClick = {
                             telemetry.resetId()
@@ -262,7 +266,7 @@ fun AppSettingsPage(
                 }
                 SwitchPreference(
                     title = stringResource(R.string.hide_launcher_icon),
-                    startAction = { PreferenceIcon(SettingIcons.hideLauncher) },
+                    startAction = { ItemIcon(SettingIcons.hideLauncher) },
                     summary = stringResource(R.string.hide_launcher_icon_sub),
                     checked = !iconVisible,
                     onCheckedChange = { hide ->
@@ -316,13 +320,13 @@ fun AppSettingsPage(
             ListCard(RowCardModifier) {
                 ArrowPreference(
                     title = stringResource(R.string.support_title),
-                    startAction = { PreferenceIcon(SupportIcon) },
+                    startAction = { ItemIcon(SupportIcon) },
                     summary = stringResource(R.string.support_entry_sub),
                     onClick = onSupport,
                 )
                 ArrowPreference(
                     title = stringResource(R.string.about),
-                    startAction = { PreferenceIcon(SettingIcons.about) },
+                    startAction = { ItemIcon(SettingIcons.about) },
                     summary = stringResource(R.string.about_sub),
                     onClick = onAbout,
                 )
@@ -534,7 +538,7 @@ fun AboutPage(
                     if (checker != null) StatusRow(
                         opens = true,
                         title = stringResource(R.string.check_update),
-                        startAction = { PreferenceIcon(SettingIcons.checkUpdate) },
+                        startAction = { ItemIcon(SettingIcons.checkUpdate) },
                         summary = if (checking) {
                             stringResource(R.string.update_checking)
                         } else {
@@ -560,19 +564,19 @@ fun AboutPage(
                     )
                     ArrowPreference(
                         title = stringResource(R.string.github_repo),
-                        startAction = { PreferenceIcon(SettingIcons.github) },
+                        startAction = { ItemIcon(SettingIcons.github) },
                         summary = stringResource(R.string.github_repo_sub),
                         onClick = { openDownload(context, CampfireService.RepositoryUrl) },
                     )
                     ArrowPreference(
                         title = stringResource(R.string.open_source_licenses),
-                        startAction = { PreferenceIcon(SettingIcons.licenses) },
+                        startAction = { ItemIcon(SettingIcons.licenses) },
                         summary = stringResource(R.string.licenses_sub),
                         onClick = onLicenses,
                     )
                     ArrowPreference(
                         title = stringResource(R.string.contributors_title),
-                        startAction = { PreferenceIcon(SettingIcons.contributors) },
+                        startAction = { ItemIcon(SettingIcons.contributors) },
                         summary = stringResource(R.string.contributors_sub),
                         onClick = onContributors,
                     )

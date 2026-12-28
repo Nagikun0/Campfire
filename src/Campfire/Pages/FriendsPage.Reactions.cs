@@ -137,8 +137,12 @@ namespace Campfire.Pages
         private void ShowMessageMenu(ChatMessage message)
         {
             var actions = new List<(string, bool, Action)>();
+            if (TxtMessage.IsEnabled && message.State == SendState.Sent && FriendService.JoinedGroup(_peer) != null)
+                actions.Add((Text.Get("Social.reply"), false, () => SetReply(message)));
             if (message.Type.Length == 0)
                 actions.Add((Label("Copy"), false, () => CopyText(message.Text)));
+            if (!message.Mine && !message.IsNote && message.State == SendState.Sent && FriendService.FindGroup(_peer)?.Former != true)
+                actions.Add((GroupLabel("MessageReport"), true, () => ReportContent(message)));
             bool canReact = message.State == SendState.Sent && !(FriendService.FindGroup(_peer) is Group group && (group.IsMuted || group.Former));
             if (!canReact && actions.Count == 0)
                 return;

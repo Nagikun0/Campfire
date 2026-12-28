@@ -21,17 +21,18 @@ private data class StoredDraft(
     val text: String = "",
     val style: String = "",
     val group: String = "",
+    val photos: List<String> = emptyList(),
 )
 
 private val DraftFormat = Json { ignoreUnknownKeys = true }
 
 /** The draft as the content of a file. */
 internal fun ForumDraft.encoded(): String =
-    DraftFormat.encodeToString(StoredDraft.serializer(), StoredDraft(id, at, board, title, body.text, body.style, group))
+    DraftFormat.encodeToString(StoredDraft.serializer(), StoredDraft(id, at, board, title, body.text, body.style, group, photos))
 
 /** Reads the content of a draft file; null when it is damaged. */
 internal fun draftOf(content: String): ForumDraft? = try {
-    DraftFormat.decodeFromString(StoredDraft.serializer(), content).run { ForumDraft(board, title, RichText.of(text, style), group, id, at) }
+    DraftFormat.decodeFromString(StoredDraft.serializer(), content).run { ForumDraft(board, title, RichText.of(text, style), group, id, at, photos) }
 } catch (_: SerializationException) {
     null
 }

@@ -26,13 +26,13 @@ import com.zeroui.kit.components.DialogButtons
 import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.ManagedDialog
 import com.zeroui.kit.components.SectionTitle
-import com.zeroui.kit.components.TextField
 import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
 import top.mccampfire.app.feature.settings.LocalAppController
 import top.mccampfire.app.link.NodeTest
 import top.mccampfire.app.ui.StatusRow
 import top.mccampfire.app.ui.StatusSwitchRow
+import top.mccampfire.app.ui.glass.InputField
 import top.mccampfire.app.ui.motion.FadingBanner
 import top.mccampfire.app.ui.motion.RevealRows
 import top.mccampfire.core.link.LinkSession
@@ -131,7 +131,7 @@ private fun AddNodeDialog(onDismiss: () -> Unit, onAdd: (List<String>) -> Unit) 
     val bad = invalid.isNotEmpty()
     ManagedDialog(onDismiss = onDismiss, title = stringResource(R.string.nodes_add)) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            TextField(
+            InputField(
                 value = text,
                 onValueChange = { if (it.length <= 500) text = it },
                 label = stringResource(R.string.nodes_custom_hint),

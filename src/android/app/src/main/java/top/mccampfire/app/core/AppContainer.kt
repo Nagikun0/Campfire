@@ -39,7 +39,7 @@ class AppContainer(context: Context) {
     val identity: LinkIdentity by lazy { LinkIdentity(appContext) }
     val telemetry: Telemetry by lazy { Telemetry(appContext, settings) }
     val link: LinkController by lazy { LinkController(appContext, settings, identity, telemetry) }
-    val lobby: LobbyRepository by lazy { LobbyRepository(telemetry) }
+    val lobby: LobbyRepository by lazy { LobbyRepository(telemetry, hiddenHosts = appContext.getSharedPreferences("hidden_lobby_hosts", Context.MODE_PRIVATE)) }
     val voice: VoiceController by lazy { VoiceController(appContext, settings, link) }
     val publisher: LobbyPublisher by lazy { LobbyPublisher(link, voice, settings, identity, telemetry, publishingToken = { AccountService.publishingToken(appContext) }) }
     val heads: PlayerHeads by lazy { PlayerHeads(appContext) }

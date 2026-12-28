@@ -19,6 +19,10 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
+internal fun JSONObject.readReply(): MessageReply? = optJSONObject("reply")?.let {
+    MessageReply(it.optLong("id"), it.optString("by"), it.optString("name"), it.optString("text"))
+}
+
 /** A stored avatar: Base64 [data] of the version [tag]. */
 class StoredAvatar(val id: String, val tag: String, val data: String)
 
@@ -146,12 +150,22 @@ class ChatStore private constructor(context: Context, private val file: File) {
         }
     }
 
-    fun saveAnswer(name: String, body: String) = write { db ->
+    fun saveAnswer(name: String, body: String) = saveAnswer(name) { body }
+
+    /** Saves an answer whose text [body] builds on the background thread. */
+    fun saveAnswer(name: String, body: () -> String) = write { db ->
         db.replace("answers", null, ContentValues().apply {
             put("name", name)
-            put("body", body)
+            put("body", body())
         })
     }
+
+    /** The stored answers whose names start with [prefix]. */
+    suspend fun answers(prefix: String): Map<String, String> = read(emptyMap<String, String>()) { db ->
+        db.rows("SELECT name,body FROM answers WHERE name LIKE ?", "$prefix%") { getString(0) to getString(1) }.toMap()
+    }
+
+    fun dropAnswers(prefix: String) = write { db -> db.delete("answers", "name LIKE ?", arrayOf("$prefix%")) }
 
     fun saveAvatars(list: List<StoredAvatar>) = write { db ->
         list.forEach { avatar ->
@@ -323,6 +337,7 @@ class ChatStore private constructor(context: Context, private val file: File) {
             .put("name", message.name)
             .put("type", message.type)
             .put("extra", message.extra)
+            .put("reply", message.reply?.let { JSONObject().put("id", it.id).put("by", it.by).put("name", it.name).put("text", it.text) })
             .put("words", JSONArray(message.blocked))
             .put("reactions", JSONArray(message.reactions.map { JSONObject().put("name", it.name).put("users", JSONArray(it.users)) }))
             .toString()
@@ -340,6 +355,7 @@ class ChatStore private constructor(context: Context, private val file: File) {
                 name = row.getString("name"),
                 type = row.getString("type"),
                 extra = row.getString("extra"),
+                reply = row.readReply(),
                 blocked = BlockedWords.read(row.optJSONArray("words")),
                 reactions = (0 until reactions.length()).map { index ->
                     val item = reactions.getJSONObject(index)

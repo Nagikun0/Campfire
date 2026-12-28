@@ -65,7 +65,6 @@ import com.zeroui.kit.components.DraggableItem
 import com.zeroui.kit.components.Icon
 import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.ListRow
-import com.zeroui.kit.components.PreferenceIcon
 import com.zeroui.kit.components.PressFeedback
 import com.zeroui.kit.components.Scaffold
 import com.zeroui.kit.components.SectionTitle
@@ -109,6 +108,7 @@ import top.mccampfire.app.ui.glass.isGlassStyle
 import top.mccampfire.app.ui.glass.rememberGlassScroll
 import top.mccampfire.app.ui.glass.showsLargeTitle
 import top.mccampfire.app.ui.motion.FadingText
+import top.mccampfire.app.ui.motion.LocalPageVisible
 import top.mccampfire.app.ui.motion.PopIn
 import top.mccampfire.app.ui.motion.RollingText
 import top.mccampfire.core.link.LinkRole
@@ -120,6 +120,7 @@ import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.mccampfire.app.ui.ItemIcon
 
 /** Reorderable cards of the home page. */
 enum class HomeCard { Status, Actions, Guide }
@@ -158,6 +159,8 @@ fun HomeScreen(
     showsNotice: Boolean,
     onNavigate: (AppRoute) -> Unit,
     onNoticeAction: (Notice) -> Unit,
+    switcher: @Composable () -> Unit,
+    bodyModifier: Modifier = Modifier,
 ) {
     val controller = LocalAppController.current
     val container = (LocalContext.current.applicationContext as CampfireApp).container
@@ -299,7 +302,7 @@ fun HomeScreen(
 
             LazyColumn(
                 state = listState,
-                modifier = Modifier
+                modifier = bodyModifier
                     .fillMaxSize()
                     .then(if (glass) Modifier else Modifier.topBarBlurSource(topBarBackdrop))
                     .padding(horizontal = 16.dp)
@@ -373,6 +376,7 @@ fun HomeScreen(
                         large = showsLargeTitle(),
                         onTap = { scope.launch { scrollToTop() } },
                         actions = actions,
+                        bottom = { if (!editing) switcher() },
                     )
                 },
                 content = body,
@@ -391,6 +395,7 @@ fun HomeScreen(
                         backdrop = topBarBackdrop,
                         onTap = { scope.launch { scrollToTop() } },
                         actions = actions,
+                        bottomContent = { if (!editing) switcher() },
                     )
                 }
             },
@@ -446,7 +451,7 @@ private fun StatusCard(
 private fun ConnectingRing(modifier: Modifier = Modifier) {
     val track = ZeroTheme.colors.contentMuted.copy(alpha = 0.14f)
     val color = ZeroTheme.colors.accent
-    val turn = if (LocalReducedMotion.current) null else rememberInfiniteTransition(label = "connecting")
+    val turn = if (LocalReducedMotion.current || !LocalPageVisible.current) null else rememberInfiniteTransition(label = "connecting")
         .animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "turn")
     Canvas(modifier) {
         val stroke = Stroke(size.width * 2.2f / 24f, cap = StrokeCap.Round)
@@ -567,13 +572,13 @@ private fun ActionsCard(onHost: () -> Unit, onJoin: () -> Unit) {
         ArrowPreference(
             title = stringResource(R.string.home_host),
             summary = stringResource(R.string.home_host_sub),
-            startAction = { PreferenceIcon(SettingIcons.share) },
+            startAction = { ItemIcon(SettingIcons.share) },
             onClick = onHost,
         )
         ArrowPreference(
             title = stringResource(R.string.home_join),
             summary = stringResource(R.string.home_join_sub),
-            startAction = { PreferenceIcon(SettingIcons.importData) },
+            startAction = { ItemIcon(SettingIcons.importData) },
             onClick = onJoin,
         )
     }

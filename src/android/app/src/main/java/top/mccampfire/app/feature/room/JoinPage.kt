@@ -30,7 +30,6 @@ import com.zeroui.kit.components.ButtonVariant
 import com.zeroui.kit.components.Card
 import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.Text
-import com.zeroui.kit.components.TextField
 import top.mccampfire.app.R
 import top.mccampfire.app.ui.camp.Bridge
 import top.mccampfire.app.ui.camp.CampCard
@@ -40,6 +39,7 @@ import top.mccampfire.app.ui.camp.Fire
 import top.mccampfire.app.ui.camp.Person
 import top.mccampfire.app.ui.camp.Plot
 import top.mccampfire.app.ui.camp.Sky
+import top.mccampfire.app.ui.glass.InputField
 import top.mccampfire.app.ui.motion.FadingBanner
 import top.mccampfire.app.ui.motion.FadingButton
 import top.mccampfire.core.link.RoomCode
@@ -69,7 +69,7 @@ fun JoinPage(pad: PaddingValues, onJoin: (RoomCode) -> Unit) {
     ) {
         JoinScene(code != null)
         Card(contentPadding = PaddingValues(16.dp)) {
-            TextField(
+            InputField(
                 value = text,
                 onValueChange = { if (it.length <= MaxInput) text = it },
                 label = stringResource(R.string.join_code_hint),

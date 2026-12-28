@@ -31,7 +31,14 @@ data class Group(
     val approval: Boolean = true,
     /** Whether the user is no longer a member. */
     val former: Boolean = false,
+    val searchable: Boolean = true,
+    val alias: String = "",
+    val announcement: String = "",
+    val announcementVersion: Long = 0,
 ) {
+    val canViewMembers: Boolean get() = !former && (!official || role != GroupRole.Member)
+    val chatTitle: String get() = if (canViewMembers) "$name ($size)" else name
+
     /** Whether the mute of everyone applies to the user. */
     val isSilenced: Boolean get() = allMuted && role == GroupRole.Member
 }

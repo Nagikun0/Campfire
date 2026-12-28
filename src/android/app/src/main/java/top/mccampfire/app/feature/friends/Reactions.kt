@@ -153,6 +153,8 @@ internal fun MessageMenu(
     personOf: (String) -> Person?,
     onReact: (String) -> Unit,
     onCopy: (() -> Unit)?,
+    onReply: (() -> Unit)?,
+    onReport: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -214,7 +216,7 @@ internal fun MessageMenu(
                 }
                 Box(Modifier.pointerInput(Unit) { detectTapGestures { } }) {
                     Reveal(!expanded) {
-                        MessageActions(backdrop, message.reactions, personOf, onCopy = onCopy?.let { copy -> { copy(); leave() } })
+                        MessageActions(backdrop, message.reactions, personOf, onReport = onReport?.let { report -> { report(); leave() } }, onReply = onReply?.let { reply -> { reply(); leave() } }, onCopy = onCopy?.let { copy -> { copy(); leave() } })
                     }
                 }
             },
@@ -333,19 +335,32 @@ private fun ReactionCell(name: String, selected: Boolean, modifier: Modifier, on
 
 /** Copying, and who reacted with what. */
 @Composable
-private fun MessageActions(backdrop: PanelBackdrop, reactions: List<Reaction>, personOf: (String) -> Person?, onCopy: (() -> Unit)?) {
+private fun MessageActions(backdrop: PanelBackdrop, reactions: List<Reaction>, personOf: (String) -> Person?, onCopy: (() -> Unit)?, onReply: (() -> Unit)?, onReport: (() -> Unit)?) {
     val rows = reactions.flatMap { reaction -> reaction.users.map { personOf(it) to reaction.name } }
-    if (onCopy == null && rows.isEmpty()) return
+    if (onReport == null && onReply == null && onCopy == null && rows.isEmpty()) return
     FloatingPanel(backdrop, Modifier.frostedShadow(backdrop, 18.dp), cornerRadius = 18.dp) {
         Column(
             Modifier.clip(RoundedCornerShape(18.dp)).background(ZeroTheme.colors.card.copy(alpha = 0.6f)).width(200.dp),
         ) {
+            if (onReply != null) {
+                Text(
+                    text = stringResource(R.string.social_reply), fontSize = 16.sp, color = ZeroTheme.colors.content,
+                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onReply).padding(horizontal = 18.dp, vertical = 14.dp),
+                )
+                if (onCopy != null || rows.isNotEmpty()) Box(Modifier.fillMaxWidth().height(0.5.dp).background(ZeroTheme.colors.content.copy(alpha = 0.12f)))
+            }
             if (onCopy != null) {
                 Text(
                     text = stringResource(R.string.friends_copy),
                     fontSize = 16.sp,
                     color = ZeroTheme.colors.content,
                     modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onCopy).padding(horizontal = 18.dp, vertical = 14.dp),
+                )
+            }
+            if (onReport != null) {
+                Text(
+                    text = stringResource(R.string.groups_message_report), fontSize = 16.sp, color = ZeroTheme.colors.content,
+                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onReport).padding(horizontal = 18.dp, vertical = 14.dp),
                 )
             }
             if (onCopy != null && rows.isNotEmpty()) {

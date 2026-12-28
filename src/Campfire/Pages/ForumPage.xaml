@@ -28,12 +28,15 @@
             </Grid.ColumnDefinitions>
 
             <!-- ======================== Boards ======================== -->
-            <HeaderedContentControl Style="{StaticResource Pane}">
-                <StackPanel>
-                    <Button x:Name="BtnNew" Margin="12,12,12,8" Height="32" FontWeight="Bold" Style="{StaticResource PclButtonHighlight}"
+            <HeaderedContentControl x:Name="BoardsPane" Style="{StaticResource Pane}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Top" x:Name="BtnNew" Margin="12,12,12,8" Height="32" FontWeight="Bold" Style="{StaticResource PclButtonHighlight}"
                             Content="{loc:Text Forum.New}" Click="BtnNew_Click" />
-                    <StackPanel x:Name="ListBoards" />
-                </StackPanel>
+                    <StackPanel DockPanel.Dock="Top" x:Name="FeedModes" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <StackPanel x:Name="ListBoards" />
+                    </ScrollViewer>
+                </DockPanel>
             </HeaderedContentControl>
 
             <HeaderedContentControl Grid.Column="2" Style="{StaticResource Pane}">
@@ -47,9 +50,47 @@
                                     <Path Style="{StaticResource Glyph}" Data="M13.2,8 A5.2,5.2 0 1 1 11.6,4.2 L13.4,6 M13.4,2.6 L13.4,6 L10,6" />
                                 </Button>
                                 <TextBlock x:Name="LabKept" DockPanel.Dock="Right" Margin="12,0,8,0" VerticalAlignment="Center" FontSize="12" />
+                                <Button x:Name="BtnInteractions" DockPanel.Dock="Right" Style="{StaticResource PclTextButton}" Visibility="Collapsed"
+                                        Margin="0,0,6,0" Click="BtnInteractions_Click" ToolTip="{loc:Text Interactions.Title}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Style="{StaticResource Glyph}" Data="M8,2 C5.6,2 4,4 4,7 Q4,9 2.5,11 L2.5,12 L13.5,12 L13.5,11 Q12,9 12,7 C12,4 10.4,2 8,2 Z M7,14 L9,14" />
+                                        <TextBlock VerticalAlignment="Center" Text="{loc:Text Interactions.Title}" Margin="5,0,0,0" />
+                                        <ContentControl x:Name="InteractionCount" Focusable="False" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </Button>
                                 <TextBlock x:Name="LabBoard" VerticalAlignment="Center" Style="{StaticResource PaneTitle}" />
                             </DockPanel>
                         </Border>
+                        <controls:Fold x:Name="FoldNewPosts" DockPanel.Dock="Top" IsOpen="False">
+                            <Button x:Name="BtnNewPosts" Margin="0,8,0,6" HorizontalAlignment="Center" Cursor="Hand" FontSize="12" Foreground="{DynamicResource Brush1}" Click="BtnNewPosts_Click">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Grid Margin="4,3,4,4">
+                                            <Border Margin="-3,-2,-3,-4" CornerRadius="19" BorderThickness="1" BorderBrush="{DynamicResource BrushShadowRing}" Opacity="0.12" />
+                                            <Border Margin="-2,-1,-2,-3" CornerRadius="18" BorderThickness="1" BorderBrush="{DynamicResource BrushShadowRing}" Opacity="0.28" />
+                                            <Border Margin="-1,0,-1,-2" CornerRadius="17" BorderThickness="1" BorderBrush="{DynamicResource BrushShadowRing}" Opacity="0.5" />
+                                            <Border x:Name="PanBody" CornerRadius="16" BorderThickness="1" Padding="7,5,14,5" Background="{DynamicResource BrushSurface}" BorderBrush="{DynamicResource BrushGray7}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Grid Width="18" Height="18" Margin="0,0,7,0">
+                                                        <Ellipse Fill="{DynamicResource Brush3}" />
+                                                        <Path Data="M9,13 L9,5.5 M5.5,9 L9,5.5 L12.5,9" Stroke="{DynamicResource BrushOnAccent}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                                    </Grid>
+                                                    <ContentPresenter VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="PanBody" Property="BorderBrush" Value="{DynamicResource Brush3}" />
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="PanBody" Property="BorderBrush" Value="{DynamicResource Brush3}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </controls:Fold>
                         <ScrollViewer x:Name="ScrollFeed" VerticalScrollBarVisibility="Auto" Focusable="False" ScrollChanged="ScrollFeed_ScrollChanged">
                             <StackPanel Margin="6,6,6,10">
                                 <StackPanel x:Name="ListPosts" />
@@ -72,6 +113,37 @@
                     </DockPanel>
 
                     <pages:ForumStaffPane x:Name="PanStaff" Visibility="Collapsed" />
+                    <DockPanel x:Name="PanInteractions" Visibility="Collapsed">
+                        <DockPanel DockPanel.Dock="Top" Margin="10,9,10,9">
+                            <Button Style="{StaticResource IconButton}" Click="BtnBack_Click" ToolTip="{loc:Text App.Back}">
+                                <Path Style="{StaticResource Glyph}" Data="M10,2 L4,8 L10,14" />
+                            </Button>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Click="BtnInteractions_Click" ToolTip="{loc:Text Forum.Refresh}">
+                                <Path Style="{StaticResource Glyph}" Data="M13.2,8 A5.2,5.2 0 1 1 11.6,4.2 L13.4,6 M13.4,2.6 L13.4,6 L10,6" />
+                            </Button>
+                            <Button DockPanel.Dock="Right" x:Name="ReadAll" Style="{StaticResource IconButton}" Click="ReadAll_Click"
+                                    ToolTip="{loc:Text Interactions.read}" AutomationProperties.Name="{loc:Text Interactions.read}">
+                                <Path Style="{StaticResource Glyph}" Data="M1.5,4 H14.5 M5.5,4 V2 Q5.5,1.5 6,1.5 H10 Q10.5,1.5 10.5,2 V4 M3,4 L3.7,13.5 Q3.8,14.5 4.8,14.5 H11.2 Q12.2,14.5 12.3,13.5 L13,4 M6.5,6.5 V12 M9.5,6.5 V12" />
+                            </Button>
+                            <CheckBox DockPanel.Dock="Right" x:Name="MuteInteractions" Style="{StaticResource PclCheckBox}"
+                                      Margin="6,0" VerticalAlignment="Center" Content="{loc:Text Interactions.Mute}"
+                                      ToolTip="{loc:Text Interactions.MuteHint}" Click="MuteInteractions_Click" />
+                            <TextBlock Margin="6,0" VerticalAlignment="Center" Style="{StaticResource PaneTitle}" Text="{loc:Text Interactions.Title}" />
+                        </DockPanel>
+                        <WrapPanel DockPanel.Dock="Top" Margin="14,0,14,8">
+                            <RadioButton GroupName="Notifications" Style="{StaticResource PclNavItem}" Tag="all" IsChecked="True" Content="{loc:Text Interactions.all}" Click="Segment_Click" />
+                            <RadioButton GroupName="Notifications" Style="{StaticResource PclNavItem}" Tag="likes" Content="{loc:Text Interactions.likes}" Click="Segment_Click" />
+                            <RadioButton GroupName="Notifications" Style="{StaticResource PclNavItem}" Tag="comments" Content="{loc:Text Interactions.comments}" Click="Segment_Click" />
+                            <RadioButton GroupName="Notifications" Style="{StaticResource PclNavItem}" Tag="follows" Content="{loc:Text Interactions.follows}" Click="Segment_Click" />
+                        </WrapPanel>
+                        <ScrollViewer x:Name="InteractionScroll" VerticalScrollBarVisibility="Auto" ScrollChanged="Interactions_Scrolled">
+                            <StackPanel Margin="12,0,12,10">
+                                <StackPanel x:Name="InteractionList" />
+                                <TextBlock x:Name="InteractionStatus" Style="{StaticResource Quiet}" Margin="8,16" TextAlignment="Center" TextWrapping="Wrap" />
+                                <Button x:Name="MoreInteractions" HorizontalAlignment="Center" Style="{StaticResource PclTextButton}" Click="MoreInteractions_Click" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
 
                     <!-- ======================== One post ======================== -->
                     <DockPanel x:Name="PanPost" Visibility="Collapsed">
@@ -130,6 +202,9 @@
                                     <TextBox x:Name="TxtPostTitle" Margin="0,14,0,0" FontSize="17" FontWeight="Bold" />
                                     <TextBlock x:Name="LabPostState" Margin="0,8,0,0" Style="{StaticResource Quiet}" Foreground="{DynamicResource Brush3}" />
                                     <RichTextBox x:Name="TxtPostBody" Margin="-3,10,0,0" FontSize="14" />
+                                    <WrapPanel x:Name="PostPhotos" />
+                                    <TextBlock x:Name="Edited" Foreground="{DynamicResource BrushGray4}" FontSize="12" Margin="0,6,0,0"
+                                               Visibility="Collapsed" Text="{loc:Text Forum.Edited}" />
                                     <StackPanel x:Name="PanPostRest">
                                         <ContentControl x:Name="PostGroup" Margin="0,14,4,0" HorizontalContentAlignment="Stretch" Focusable="False" />
                                         <ContentControl x:Name="PostLike" Margin="-8,12,0,0" HorizontalAlignment="Left" Focusable="False" />
@@ -164,7 +239,7 @@
                                 <Button x:Name="BtnNewBack" Style="{StaticResource IconButton}" ToolTip="{loc:Text App.Back}" Click="BtnBack_Click">
                                     <Path Style="{StaticResource Glyph}" Data="M10,3 L5,8 L10,13" />
                                 </Button>
-                                <TextBlock Margin="4,0,0,0" VerticalAlignment="Center" Style="{StaticResource PaneTitle}" Text="{loc:Text Forum.New}" />
+                                <TextBlock Margin="4,0,0,0" VerticalAlignment="Center" x:Name="EditorTitle" Style="{StaticResource PaneTitle}" Text="{loc:Text Forum.New}" />
                             </DockPanel>
                         </Border>
                         <DockPanel DockPanel.Dock="Bottom" Margin="18,10,18,16">
@@ -200,6 +275,7 @@
                         <controls:Fold x:Name="FoldGroupCard" DockPanel.Dock="Top" IsOpen="False">
                             <ContentControl x:Name="NewGroup" Margin="18,0,18,10" HorizontalContentAlignment="Stretch" Focusable="False" />
                         </controls:Fold>
+                        <WrapPanel x:Name="DraftPhotos" DockPanel.Dock="Bottom" Margin="18,0" />
                         <controls:RichEditor x:Name="TxtBody" Margin="18,0,18,0" Changed="TxtBody_Changed" />
                     </DockPanel>
                 </Grid>

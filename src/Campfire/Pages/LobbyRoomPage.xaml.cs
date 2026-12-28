@@ -53,10 +53,12 @@ namespace Campfire.Pages
 
         /// <summary>Raised when the room turned out to be gone.</summary>
         internal event EventHandler RoomGone;
+        internal event EventHandler HostHidden;
 
         internal void Show(LobbyRoom room)
         {
             _room = room;
+            BtnHide.Visibility = string.IsNullOrEmpty(room.Creator) ? Visibility.Collapsed : Visibility.Visible;
             TxtPassword.Text = "";
             Render();
         }
@@ -153,6 +155,17 @@ namespace Campfire.Pages
                 default:
                     return Text.Get("Lobby.NetworkError");
             }
+        }
+
+        private async void BtnHide_Click(object sender, RoutedEventArgs e)
+        {
+            var room = _room;
+            if (string.IsNullOrEmpty(room?.Creator) || !await Dialogs.Of(this).ConfirmAsync(Text.Get("Lobby.BlockRooms"),
+                    Text.Get("Lobby.BlockRoomsNote"), Text.Get("Dialog.OK"))) return;
+            var hosts = LinkSettings.HiddenHosts;
+            hosts[room.Creator] = string.IsNullOrWhiteSpace(room.Host) ? room.Title : room.Host;
+            LinkSettings.HiddenHosts = hosts;
+            HostHidden?.Invoke(this, EventArgs.Empty);
         }
 
         private async void BtnReport_Click(object sender, RoutedEventArgs e)

@@ -1,5 +1,6 @@
 package top.mccampfire.app.feature.friends
 
+import androidx.compose.foundation.background
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.zeroui.kit.components.AccentBanner
 import com.zeroui.kit.components.ArrowPreference
@@ -46,7 +46,7 @@ import com.zeroui.kit.components.ListCard
 import com.zeroui.kit.components.ManagedBottomSheet
 import com.zeroui.kit.components.SlicePosition
 import com.zeroui.kit.components.Text
-import com.zeroui.kit.components.TextField
+import com.zeroui.kit.components.ConfirmDialog
 import com.zeroui.kit.components.readablePadding
 import com.zeroui.kit.motion.Reveal
 import com.zeroui.kit.motion.rememberLastNonNull
@@ -59,6 +59,7 @@ import top.mccampfire.app.feature.main.MainTab
 import top.mccampfire.app.feature.main.ScrollToTopEffect
 import top.mccampfire.app.feature.settings.AccountAuthSheets
 import top.mccampfire.app.feature.settings.AuthSheet
+import top.mccampfire.app.feature.settings.firstAuthSheet
 import top.mccampfire.app.friends.Chat
 import top.mccampfire.app.friends.Conversation
 import top.mccampfire.app.friends.FriendCenter
@@ -67,25 +68,36 @@ import top.mccampfire.app.friends.messageLine
 import top.mccampfire.app.friends.senderName
 import top.mccampfire.app.navigation.AppRoute
 import top.mccampfire.app.ui.glass.BarIconButton
+import top.mccampfire.app.ui.glass.InputField
+import top.mccampfire.app.ui.glass.MenuButton
+import top.mccampfire.app.ui.glass.MenuEntry
 import top.mccampfire.app.ui.glass.PageFrame
 import top.mccampfire.app.ui.glass.PlainEmpty
 import top.mccampfire.app.ui.glass.PlainMargin
 import top.mccampfire.app.ui.glass.PlainRow
+import top.mccampfire.app.ui.glass.glassColors
 import top.mccampfire.app.ui.glass.isPlainStyle
 import top.mccampfire.app.ui.glass.plainSeparator
 import top.mccampfire.app.ui.motion.Arrivals
 import top.mccampfire.app.ui.motion.FadingText
 import top.mccampfire.app.ui.motion.PopIn
+import top.mccampfire.app.ui.motion.Unfold
 import top.mccampfire.app.ui.motion.animatedColor
 import top.mccampfire.app.ui.motion.arriving
 import top.mccampfire.app.ui.motion.fadingIn
 import top.mccampfire.app.ui.motion.movingRow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.NewMessage
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Tune
 
 private const val RefreshMillis = 60_000L
 private const val FilterThreshold = 10
+
+/** How many chats at the top have their stored messages read ahead, and how long after the tab opens. */
+private const val ReadyChats = 6
+private const val ReadyChatsMillis = 500L
 private val BlockModifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
 
 /** Keeps the friend list fresh while [active] and on screen. */
@@ -107,10 +119,9 @@ internal fun RefreshFriends(friends: FriendCenter, active: Boolean = true) {
 @Composable
 fun FriendsScreen(bottomPadding: Dp, active: Boolean, onNavigate: (AppRoute) -> Unit) {
     val friends = appContainer().friends
-    val ui by friends.state.collectAsStateWithLifecycle()
+    val ui by friends.observe { it.overview }
     var sheet by rememberSaveable { mutableStateOf<AuthSheet?>(null) }
     var filter by rememberSaveable { mutableStateOf("") }
-    var adding by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<Conversation?>(null) }
     var deleting by remember { mutableStateOf<Conversation?>(null) }
     val scope = rememberCoroutineScope()
@@ -118,6 +129,13 @@ fun FriendsScreen(bottomPadding: Dp, active: Boolean, onNavigate: (AppRoute) -> 
     RefreshFriends(friends, active)
     AccountAuthSheets(sheet = sheet, onSheetChange = { sheet = it })
     val signedIn = ui.stage == FriendsStage.Online || ui.stage == FriendsStage.Connecting
+
+    val nearest = remember(ui) { ui.conversations.take(ReadyChats).map { it.id } }
+    LaunchedEffect(active, nearest) {
+        if (!active) return@LaunchedEffect
+        delay(ReadyChatsMillis)
+        nearest.forEach { friends.open(it) }
+    }
 
     val listState = rememberLazyListState()
     val firstStage = remember { ui.stage }
@@ -137,7 +155,12 @@ fun FriendsScreen(bottomPadding: Dp, active: Boolean, onNavigate: (AppRoute) -> 
             null
         } else {
             {
-                BarIconButton(onClick = { adding = true }) {
+                MenuButton(
+                    listOf(
+                        MenuEntry(stringResource(R.string.add_title), MiuixIcons.Symbol.Search.vector()) { onNavigate(AppRoute.FriendAdd) },
+                        MenuEntry(stringResource(R.string.groups_new), MiuixIcons.Symbol.NewMessage.vector()) { onNavigate(AppRoute.GroupNew) },
+                    ),
+                ) {
                     Icon(MiuixIcons.Symbol.Add.vector(), contentDescription = stringResource(R.string.groups_add), tint = ZeroTheme.colors.content)
                 }
                 BarIconButton(onClick = { onNavigate(AppRoute.FriendOptions) }) {
@@ -157,12 +180,12 @@ fun FriendsScreen(bottomPadding: Dp, active: Boolean, onNavigate: (AppRoute) -> 
                     FriendsStage.SignedOut -> item(key = "signedout") {
                         val place = movingRow().fadingIn(changed)
                         if (plain) {
-                            PlainEmpty(R.drawable.ic_tab_friends, stringResource(R.string.friends_signedout), place, action = stringResource(R.string.friends_signin)) { sheet = AuthSheet.SignIn }
+                            PlainEmpty(R.drawable.ic_tab_friends, stringResource(R.string.friends_signedout), place, action = stringResource(R.string.friends_signin)) { sheet = firstAuthSheet(context) }
                         } else ListCard(place.then(BlockModifier)) {
                             ArrowPreference(
                                 title = stringResource(R.string.friends_signin),
                                 summary = stringResource(R.string.friends_signedout),
-                                onClick = { sheet = AuthSheet.SignIn },
+                                onClick = { sheet = firstAuthSheet(context) },
                             )
                         }
                     }
@@ -183,11 +206,11 @@ fun FriendsScreen(bottomPadding: Dp, active: Boolean, onNavigate: (AppRoute) -> 
                         }
                         if (list.size >= FilterThreshold) {
                             item(key = "filter") {
-                                TextField(
+                                InputField(
                                     value = filter,
                                     onValueChange = { filter = it },
                                     label = stringResource(R.string.friends_filter),
-                                    useLabelAsPlaceholder = true,
+                                    placeholder = true,
                                     singleLine = true,
                                     modifier = movingRow().then(BlockModifier).fillMaxWidth(),
                                 )
@@ -207,7 +230,7 @@ fun FriendsScreen(bottomPadding: Dp, active: Boolean, onNavigate: (AppRoute) -> 
                         itemsIndexed(shown, key = { _, row -> row.id }) { index, row ->
                             val place = movingRow().arriving(arrivals, row.id)
                             if (plain) PlainRow(
-                                modifier = place,
+                                modifier = place.background(glassColors().plain),
                                 separated = index < shown.lastIndex,
                                 lineStart = PlainMargin + 60.dp,
                                 onClick = { onNavigate(AppRoute.FriendChat(row.id)) },
@@ -233,12 +256,18 @@ fun FriendsScreen(bottomPadding: Dp, active: Boolean, onNavigate: (AppRoute) -> 
         ManagedBottomSheet(onDismiss = { held = null }, title = row.name) {
             Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
                 val former = row.group?.former == true
+                val direct = row.person?.direct == true
                 ArrowPreference(
-                    title = stringResource(if (former) R.string.friends_deletechat else if (row.pinned) R.string.friends_unpin else R.string.friends_pin),
+                    title = stringResource(when {
+                        direct -> R.string.friends_clear
+                        former -> R.string.friends_deletechat
+                        row.pinned -> R.string.friends_unpin
+                        else -> R.string.friends_pin
+                    }),
                     onClick = {
                         close {
                             held = null
-                            if (former) {
+                            if (former || direct) {
                                 deleting = row
                                 return@close
                             }
@@ -255,27 +284,19 @@ fun FriendsScreen(bottomPadding: Dp, active: Boolean, onNavigate: (AppRoute) -> 
     }
 
     deleting?.let { row ->
-        DeleteChatDialog(row.name, onDismiss = { deleting = null }) {
+        if (row.person?.direct == true) ConfirmDialog(
+            title = stringResource(R.string.friends_clear),
+            message = stringResource(R.string.friends_confirm_clear, row.name),
+            confirmText = stringResource(R.string.friends_clear_button),
+            onDismiss = { deleting = null },
+        ) {
+            deleting = null
+            scope.launch {
+                friends.clearChat(row.id)?.let { Toast.makeText(context, friendError(it), Toast.LENGTH_SHORT).show() }
+            }
+        } else DeleteChatDialog(row.name, onDismiss = { deleting = null }) {
             deleting = null
             friends.deleteFormer(row.id)
-        }
-    }
-
-    if (adding) {
-        ManagedBottomSheet(onDismiss = { adding = false }, title = stringResource(R.string.groups_add)) {
-            Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-                listOf(R.string.friends_add to AppRoute.FriendAdd, R.string.groups_new to AppRoute.GroupNew).forEach { (label, route) ->
-                    ArrowPreference(
-                        title = stringResource(label),
-                        onClick = {
-                            close {
-                                adding = false
-                                onNavigate(route)
-                            }
-                        },
-                    )
-                }
-            }
         }
     }
 }
@@ -323,7 +344,8 @@ private fun ConversationRow(row: Conversation, chat: Chat?, margin: Dp = 16.dp) 
                         modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
                     )
                     if (group?.official == true) Badge(stringResource(R.string.groups_official), Modifier.align(Alignment.CenterVertically).padding(start = 6.dp))
-                    if (group != null && !group.official && !group.former) {
+                    if (person?.direct == true) Badge(stringResource(R.string.profile_stranger), Modifier.align(Alignment.CenterVertically).padding(start = 6.dp), accent = false)
+                    if (group?.canViewMembers == true) {
                         Text(
                             text = "(${group.size})",
                             fontSize = 16.sp,
@@ -343,9 +365,11 @@ private fun ConversationRow(row: Conversation, chat: Chat?, margin: Dp = 16.dp) 
             }
             val last = chat?.last
             val playing = person != null && person.online && person.activity != null
-            Reveal(playing || last == null) {
+            val showStatus = group == null || group.former || group.canViewMembers
+            if (showStatus) Unfold(playing || last == null) {
                 val ink by animatedColor(if (playing) ZeroTheme.colors.accent else ZeroTheme.colors.contentMuted)
                 val status = when {
+                    person?.direct == true -> stringResource(R.string.profile_chat)
                     person != null -> statusText(person)
                     group?.former == true -> stringResource(R.string.groups_former)
                     else -> stringResource(R.string.groups_size, group?.size.toString())

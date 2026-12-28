@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -62,25 +63,27 @@ private fun RichText.part(start: Int, end: Int): AnnotatedString = buildAnnotate
 internal fun RichBody(body: RichText, modifier: Modifier = Modifier) {
     val colors = ZeroTheme.colors
     val plain = TextStyle(fontSize = 15.sp, lineHeight = 24.sp, color = colors.content)
-    val groups = body.lines.fold(mutableListOf<MutableList<RichText.Line>>()) { all, line ->
-        if (all.lastOrNull()?.last()?.block == line.block) all.last() += line else all += mutableListOf(line)
-        all
+    val groups = remember(body) {
+        body.lines.fold(mutableListOf<MutableList<RichText.Line>>()) { all, line ->
+            if (all.lastOrNull()?.last()?.block == line.block) all.last() += line else all += mutableListOf(line)
+            all
+        }
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         groups.forEach { lines ->
             val start = lines.first().start
             val end = lines.last().end
             when (lines.first().block) {
-                RichBlock.Text -> BasicText(body.part(start, end), style = plain)
+                RichBlock.Text -> BasicText(remember(body, start, end) { body.part(start, end) }, style = plain)
                 RichBlock.Heading -> BasicText(
-                    text = body.part(start, end),
+                    text = remember(body, start, end) { body.part(start, end) },
                     style = plain.copy(fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 RichBlock.List -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     lines.forEach { line ->
                         BasicText(
-                            text = body.part(line.start, line.end),
+                            text = remember(body, line) { body.part(line.start, line.end) },
                             style = plain,
                             modifier = Modifier
                                 .drawBehind { drawCircle(colors.contentMuted, 2.5.dp.toPx(), Offset(6.dp.toPx(), 12.sp.toPx())) }
@@ -89,7 +92,7 @@ internal fun RichBody(body: RichText, modifier: Modifier = Modifier) {
                     }
                 }
                 RichBlock.Quote -> BasicText(
-                    text = body.part(start, end),
+                    text = remember(body, start, end) { body.part(start, end) },
                     style = plain.copy(color = colors.contentMuted),
                     modifier = Modifier
                         .drawBehind {

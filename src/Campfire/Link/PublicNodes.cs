@@ -113,7 +113,7 @@ namespace Campfire.Link
         private static readonly TimeSpan ListFreshness = TimeSpan.FromHours(6);
 
         private static IReadOnlyList<PublicNode> _all = LoadSavedList() ?? BuiltIn;
-        private static DateTime? _listFetchedAt;
+        private static DateTime? _listFetchedAt = ReadSavedTime();
 
         /// <summary>The nodes offered in settings and used by rooms: the last service list, or the built-in one.</summary>
         public static IReadOnlyList<PublicNode> All => _all;
@@ -161,6 +161,15 @@ namespace Campfire.Link
             {
             }
             Replace(list);
+        }
+
+        /// <summary>When the list in use was saved, or <c>null</c> when it is the built-in one.</summary>
+        private static DateTime? ReadSavedTime()
+        {
+            if (_all == BuiltIn)
+                return null;
+            var saved = File.GetLastWriteTime(SavedListPath);
+            return saved <= DateTime.Now ? saved : (DateTime?)null;
         }
 
         private static IReadOnlyList<PublicNode> LoadSavedList()

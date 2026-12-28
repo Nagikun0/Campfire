@@ -56,6 +56,8 @@ namespace Campfire.Pages
         /// <summary>Shows a text box with this placeholder below the message; <c>null</c> shows none.</summary>
         public string InputHint { get; set; }
 
+        public string InitialInput { get; set; }
+        public bool Multiline { get; set; }
         public int InputMaxLength { get; set; } = 64;
 
         /// <summary>What was typed in the text box, set when the dialog closes.</summary>

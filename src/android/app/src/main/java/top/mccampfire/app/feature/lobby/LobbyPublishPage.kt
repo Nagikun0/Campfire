@@ -32,7 +32,6 @@ import com.zeroui.kit.components.ListRow
 import com.zeroui.kit.components.SectionTitle
 import com.zeroui.kit.components.SwitchPreference
 import com.zeroui.kit.components.Text
-import com.zeroui.kit.components.TextField
 import com.zeroui.kit.theme.ZeroTheme
 import top.mccampfire.app.CampfireApp
 import top.mccampfire.app.R
@@ -41,6 +40,7 @@ import top.mccampfire.app.feature.settings.observe
 import top.mccampfire.app.lobby.PublishPhase
 import top.mccampfire.app.lobby.PublishState
 import top.mccampfire.app.ui.StatusRow
+import top.mccampfire.app.ui.glass.InputField
 import top.mccampfire.app.ui.motion.FadingBanner
 import top.mccampfire.app.ui.motion.FadingButton
 import top.mccampfire.app.ui.motion.RevealBanner
@@ -101,22 +101,22 @@ fun LobbyPublishPage(pad: PaddingValues, onRoomSettings: () -> Unit) {
             Card(modifier = CardModifier, contentPadding = PaddingValues(16.dp)) {
                 Column {
                     FieldTitle(stringResource(R.string.lobby_publish_description))
-                    TextField(
+                    InputField(
                         value = description,
                         onValueChange = { if (it.length <= MaxDescription) description = it },
                         label = stringResource(R.string.lobby_publish_description_hint),
-                        useLabelAsPlaceholder = true,
+                        placeholder = true,
                         enabled = editable,
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(18.dp))
                     FieldTitle(stringResource(R.string.lobby_publish_password))
-                    TextField(
+                    InputField(
                         value = password,
                         onValueChange = { if (it.length <= MaxPassword) password = it },
                         label = stringResource(R.string.lobby_publish_password_hint),
-                        useLabelAsPlaceholder = true,
+                        placeholder = true,
                         enabled = editable,
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),

@@ -24,7 +24,8 @@ namespace Campfire.Online
         /// <summary>Id of the attached group, or empty.</summary>
         public string Group { get; set; } = "";
 
-        public bool IsEmpty => string.IsNullOrWhiteSpace(Title) && string.IsNullOrWhiteSpace(Body);
+        public string[] Photos { get; set; } = Array.Empty<string>();
+        public bool IsEmpty => Photos.Length == 0 && string.IsNullOrWhiteSpace(Title) && string.IsNullOrWhiteSpace(Body);
 
         /// <summary>The key for publishing <paramref name="content"/> from this draft; the same content always has the same key.</summary>
         public string KeyFor(string content) => ForumDrafts.Hash(Id + "/" + content);
@@ -168,6 +169,7 @@ namespace Campfire.Online
                 Body = Field("text"),
                 Style = Field("style"),
                 Group = Field("group"),
+                Photos = Field("photos").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries),
             };
         }
 
@@ -181,6 +183,7 @@ namespace Campfire.Online
                 ["text"] = draft.Body,
                 ["style"] = draft.Style,
                 ["group"] = draft.Group,
+                ["photos"] = string.Join(",", draft.Photos),
             });
             try
             {

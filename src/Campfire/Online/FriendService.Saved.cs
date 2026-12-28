@@ -37,7 +37,7 @@ namespace Campfire.Online
                     chat.Mentioned = true.Equals(row["mentioned"]);
                     chat.Last = row["last"] is Dictionary<string, object> last ? ChatMessage.FromRow(last) : null;
                 }
-                foreach (var group in saved.Members)
+                foreach (var group in saved.Members.Where(entry => FindGroup(entry.Key)?.Official == false))
                     Members[group.Key] = group.Value.Select(row => new GroupMember((Dictionary<string, object>)row)).ToArray();
             }
             catch (Exception ex) when (ex is KeyNotFoundException || ex is InvalidCastException || ex is FormatException || ex is NullReferenceException)
@@ -150,7 +150,7 @@ namespace Campfire.Online
             _saveTimer?.Stop();
             if (_store == null || Me == null || _people == null || _groups == null)
                 return;
-            var known = new HashSet<string>(Friends.Concat(Blocked).Select(f => f.Id).Concat(Groups.Select(g => g.Id)));
+            var known = new HashSet<string>(Contacts.Concat(Blocked).Select(f => f.Id).Concat(Groups.Select(g => g.Id)));
             _store.SaveLists(new Dictionary<string, object>
             {
                 ["people"] = new Dictionary<string, object>
@@ -158,6 +158,7 @@ namespace Campfire.Online
                     ["me"] = _people["me"],
                     ["share"] = Share,
                     ["friends"] = WithoutPresence(_people["friends"]),
+                    ["direct"] = _people.TryGetValue("direct", out var direct) ? WithoutPresence(direct) : Array.Empty<object>(),
                     ["requests"] = _people["requests"],
                     ["blocked"] = _people["blocked"],
                 },

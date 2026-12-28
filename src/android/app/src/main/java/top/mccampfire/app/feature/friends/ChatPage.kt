@@ -1,5 +1,7 @@
 package top.mccampfire.app.feature.friends
 
+import android.widget.Toast
+import top.mccampfire.app.navigation.AppRoute
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -115,6 +117,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -179,11 +184,14 @@ import top.mccampfire.app.ui.motion.FadingText
 import top.mccampfire.app.ui.motion.PopIn
 import top.mccampfire.app.ui.motion.RevealBanner
 import top.mccampfire.app.ui.motion.Swap
+import top.mccampfire.app.ui.motion.Unfold
+import top.mccampfire.app.ui.motion.afterEntrance
 import top.mccampfire.app.ui.motion.animatedColor
 import top.mccampfire.app.ui.motion.movingRow
 import top.mccampfire.app.ui.motion.popping
 import top.mccampfire.app.ui.motion.rememberSliding
 import top.mccampfire.app.ui.motion.sinking
+import top.mccampfire.app.friends.MessageReply
 import top.mccampfire.app.ui.wavyUnderline
 import top.mccampfire.core.link.LinkRole
 import top.mccampfire.core.link.LinkStage
@@ -212,24 +220,29 @@ private enum class ChatAction(val label: Int, val confirm: Int, val button: Int)
 
 /** Chat with one friend or in one group. */
 @Composable
-fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () -> Unit) {
+fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () -> Unit, onNavigate: (AppRoute) -> Unit) {
     val context = LocalContext.current
     val container = appContainer()
     val friends = container.friends
-    val ui by friends.state.collectAsStateWithLifecycle()
-    val listed = ui.friends.firstOrNull { it.id == peer }
+    val ui by friends.observe(peer) { it.only(peer) }
+    val listed = ui.friends.firstOrNull { it.id == peer } ?: ui.direct.firstOrNull { it.id == peer }
     var remembered by remember(peer) { mutableStateOf(listed) }
     if (listed != null && listed != remembered) remembered = listed
     val person = listed ?: remembered
     val group = ui.group(peer) ?: ui.formerGroup(peer)
     val former = group?.former == true
+    LaunchedEffect(peer, ui.stage, ui.communityVersion) {
+        if (ui.stage == FriendsStage.Online && ui.communityVersion > 0 && group == null && person == null) {
+            friends.profile(peer) { remembered = it.person.copy(direct = it.relation != "friend") }
+        }
+    }
     val members = ui.members[peer].orEmpty()
     val room by container.link.state.collectAsStateWithLifecycle()
     val hosted = room.code.takeIf { group != null && !former && !group.isSilenced && room.stage == LinkStage.Ready && room.role == LinkRole.Host }
     var sharing by remember { mutableStateOf(false) }
     var switching by remember { mutableStateOf<RoomCode?>(null) }
     var draft by rememberSaveable(peer, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
-    val chat = ui.chats[peer] ?: Chat()
+    val chat = afterEntrance(ui.chats[peer] ?: Chat())
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -240,6 +253,58 @@ fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () ->
     val sendButton = LocalAppController.current.observe { it.chatSendButton }
     val mutedAlone = group != null && rememberMuted(group.mutedUntil)
     val muted = former || mutedAlone || group?.isSilenced == true
+    var reporting by remember(peer) { mutableStateOf<Long?>(null) }
+    var showOnline by remember(peer, ui.myId) { mutableStateOf(false) }
+    var onlineCount by remember(peer, ui.myId, ui.stage, former) { mutableStateOf<Int?>(null) }
+    var onlinePeople by remember(peer, ui.myId, ui.stage, former, showOnline) { mutableStateOf<List<Person>?>(null) }
+    var onlineFailed by remember(peer, ui.myId, showOnline) { mutableStateOf(false) }
+    if (group != null && !former && ui.stage == FriendsStage.Online) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(lifecycle, peer, ui.myId, ui.share, showOnline) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                try {
+                    while (true) {
+                        val status = friends.onlineMembers(peer, showOnline)
+                        onlineCount = status?.first
+                        onlineFailed = status == null
+                        onlinePeople = status?.second
+                        delay(30_000)
+                    }
+                } finally {
+                    onlinePeople = null
+                    onlineCount = null
+                }
+            }
+        }
+        if (showOnline) ManagedBottomSheet(onDismiss = { showOnline = false }, title = stringResource(R.string.groups_online_members)) {
+            val online = onlinePeople
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(bottom = 18.dp)) {
+                when {
+                    onlineFailed -> item { Text(stringResource(friendError("network")), Modifier.padding(18.dp)) }
+                    online == null -> item { Text(stringResource(R.string.friends_connecting), Modifier.padding(18.dp)) }
+                    online.isEmpty() -> item { Text(stringResource(R.string.groups_online_count, 0), Modifier.padding(18.dp)) }
+                    else -> items(online, key = { it.id }) { member ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            PersonAvatar(member, 32.dp)
+                            Text(member.nickname, Modifier.padding(start = 12.dp), color = ZeroTheme.colors.content)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    val onlineLine: @Composable () -> Unit = {
+        onlineCount?.let { count ->
+            Row(
+                Modifier.fillMaxWidth().clickable { showOnline = true }
+                    .padding(start = if (isMaterial()) 56.dp else 0.dp, bottom = 6.dp, top = 2.dp),
+                horizontalArrangement = if (isMaterial()) Arrangement.Start else Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(7.dp).background(if (count > 0) ZeroTheme.colors.accent else ZeroTheme.colors.contentMuted, CircleShape))
+                Text(stringResource(R.string.groups_online_count, count), Modifier.padding(start = 5.dp), fontSize = 12.sp, color = ZeroTheme.colors.contentMuted)
+            }
+        }
+    }
     var target by remember { mutableStateOf<MessageTarget?>(null) }
     var panelOpen by rememberSaveable { mutableStateOf(false) }
     val panel = panelOpen && !muted
@@ -249,10 +314,13 @@ fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () ->
 
     BackHandler(enabled = panel) { panelOpen = false }
 
+    var replying by remember(peer) { mutableStateOf<MessageReply?>(null) }
+    var noticeHeight by remember(peer) { mutableIntStateOf(0) }
     fun send() {
         val text = draft.text.trim()
         if (text.isEmpty()) return
-        friends.send(peer, text)
+        friends.send(peer, text, reply = replying)
+        replying = null
         draft = TextFieldValue()
     }
 
@@ -268,7 +336,7 @@ fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () ->
     }
     val connecting = rememberLate(ui.stage == FriendsStage.Connecting)
 
-    if (group != null) LaunchedEffect(peer, ui.stage) { friends.loadMembers(peer) }
+    if (group != null) LaunchedEffect(peer, ui.stage, group.role) { friends.loadMembers(peer) }
 
     fun enter(code: RoomCode) {
         container.link.join(code)
@@ -287,15 +355,26 @@ fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () ->
     val onJoin by rememberUpdatedState(::join)
     val isGroup = group != null
     val myself = Person(ui.myId, stringResource(R.string.friends_me))
-    val rows = remember(peer, isGroup, former, person, members, context, ui.myId) {
+    var selected by remember(peer) { mutableStateOf<Person?>(null) }
+    val profiles = isGroup && ui.communityVersion > 0
+    if (group != null && profiles) GroupDialogs(
+        group, selected, { selected = null }, onNavigate,
+        toast = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
+        run = { action -> scope.launch { error = action() } },
+    )
+    val rows = remember(peer, isGroup, group?.canViewMembers, person, members, context, ui.myId, profiles) {
         val mention: (String) -> Unit = { name -> draft = draft.inserted("@$name ") }
         MessageRows(
             stickers = container.stickers,
+            names = members.associate { it.person.id to it.person.nickname },
             sender = { message ->
                 if (isGroup) members.firstOrNull { it.person.id == message.by }?.person ?: Person(message.by, senderName(context, message)) else person
             },
             onAgain = { friends.send(peer, it.text, it) },
-            onMention = mention.takeIf { isGroup && !former },
+            onProfile = if (profiles) ({ selected = it }) else null,
+            self = if (profiles) members.firstOrNull { it.person.id == ui.myId }?.person ?: myself else null,
+            onMention = mention.takeIf { group?.canViewMembers == true },
+            showSender = isGroup && !former,
             onJoin = { onJoin(it) },
             myId = ui.myId,
             onReact = { message, name -> scope.launch { friends.react(peer, message.id, name)?.let { error = it } } },
@@ -306,7 +385,7 @@ fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () ->
     val glassStyle = isGlassStyle()
     val layer = rememberPageBackdrop(ZeroTheme.colors.page)
     val covered = remember { GlassScroll(Float.MAX_VALUE) }
-    val title = group?.let { if (former) it.name else "${it.name} (${it.size})" } ?: person?.nickname.orEmpty()
+    val title = group?.chatTitle ?: person?.nickname.orEmpty()
     val actions: @Composable RowScope.() -> Unit = {
         PopIn(hosted != null) {
             BarIconButton(onClick = { sharing = true }) {
@@ -330,12 +409,14 @@ fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () ->
                 backdrop = layer,
                 subtitle = when {
                     connecting -> stringResource(R.string.friends_connecting)
+                    person?.direct == true -> stringResource(R.string.profile_stranger)
                     person != null -> statusText(person)
                     else -> ""
                 },
                 leading = { BarBackButton(onBack) },
                 actions = actions,
                 bottom = {
+                    onlineLine()
                     Reveal(group?.official == true) {
                         Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) { Badge(stringResource(R.string.groups_official)) }
                     }
@@ -344,6 +425,7 @@ fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () ->
                 CompositionLocalProvider(LocalTopBarStyle provides TopBarStyle.Compact) {
                     val status = when {
                         connecting -> stringResource(R.string.friends_connecting)
+                        person?.direct == true -> stringResource(R.string.profile_stranger)
                         person != null -> statusText(person)
                         else -> ""
                     }
@@ -356,6 +438,7 @@ fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () ->
                             navigationIcon = { BackButton(onBack) },
                             actions = actions,
                         )
+                        onlineLine()
                         Reveal(group?.official == true) {
                             Box(
                                 Modifier
@@ -394,17 +477,18 @@ fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () ->
                         online = ui.stage == FriendsStage.Online,
                         rows = rows,
                         topPadding = padding.calculateTopPadding(),
+                        bannerHeight = with(LocalDensity.current) { noticeHeight.toDp() },
                         bottomPadding = with(LocalDensity.current) { barHeight.toDp() },
                         onOlder = { friends.load(peer, older = true) },
                     )
-                    RevealBanner(
-                        error?.let { stringResource(friendError(it)) },
-                        Modifier.padding(top = padding.calculateTopPadding()).padding(12.dp).fillMaxWidth(),
-                    )
+                }
+                Column(Modifier.fillMaxWidth().padding(top = padding.calculateTopPadding()).onSizeChanged { noticeHeight = it.height }) {
+                    if (group != null && !former) NoticeStrip(ui.myId, group, glass) { onNavigate(AppRoute.GroupNotice(peer)) }
+                    RevealBanner(error?.let { stringResource(friendError(it)) }, Modifier.padding(12.dp).fillMaxWidth())
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                     if (group != null) {
-                        MentionList(glass, draft, if (muted) emptyList() else members.map { it.person }.filter { it.id != ui.myId }) { draft = it }
+                        MentionList(glass, draft, if (muted || group?.canViewMembers != true) emptyList() else members.map { it.person }.filter { it.id != ui.myId }) { draft = it }
                     }
                     ChatBar(
                         backdrop = glass,
@@ -420,19 +504,23 @@ fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () ->
                                 },
                             )
                         } else {
-                            ChatInput(
-                                stickers = container.stickers,
-                                draft = draft,
-                                panel = panel,
-                                sendButton = sendButton,
-                                onDraftChange = { draft = it },
-                                onPanelChange = { panelOpen = it },
-                                onFocus = {
-                                    typing.value = it
-                                    if (it) panelOpen = false
-                                },
-                                onSend = ::send,
-                            )
+                            Column {
+                                val lastReply = rememberLastNonNull(replying)
+                                Reveal(replying != null) { lastReply?.let { ReplyStrip(it) { replying = null } } }
+                                ChatInput(
+                                    stickers = container.stickers,
+                                    draft = draft,
+                                    panel = panel,
+                                    sendButton = sendButton,
+                                    onDraftChange = { draft = it },
+                                    onPanelChange = { panelOpen = it },
+                                    onFocus = {
+                                        typing.value = it
+                                        if (it) panelOpen = false
+                                    },
+                                    onSend = ::send,
+                                )
+                            }
                         }
                     }
                 }
@@ -463,9 +551,26 @@ fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () ->
                 canReact = message.state == SendState.Sent && !mutedAlone && !former,
                 personOf = { id -> members.firstOrNull { it.person.id == id }?.person ?: person?.takeIf { it.id == id } ?: myself.takeIf { id == ui.myId } },
                 onReact = { name -> rows.onReact(message, name) },
+                onReply = if (group != null && !muted && message.state == SendState.Sent) ({
+                    replying = MessageReply(message.id, message.by, rows.names[message.by] ?: message.name, message.text.replace('\n', ' ').take(100))
+                }) else null,
+                onReport = if (!message.mine && !former && message.state == SendState.Sent) ({ reporting = message.id }) else null,
                 onCopy = if (message.isRoom) null else ({ copyText(context, message.text) }),
                 onDismiss = { target = null },
             )
+        }
+    }
+    reporting?.let { id ->
+        ReportDialog(
+            title = stringResource(R.string.groups_message_report),
+            message = stringResource(R.string.groups_message_evidence),
+            onDismiss = { reporting = null },
+        ) { reason, note ->
+            reporting = null
+            scope.launch {
+                error = friends.reportMessage(peer, isGroup, id, reason, note)
+                if (error == null) Toast.makeText(context, R.string.groups_reported, Toast.LENGTH_SHORT).show()
+            }
         }
     }
     if (menu && former) {
@@ -493,7 +598,7 @@ fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () ->
         ManagedBottomSheet(onDismiss = { menu = false }, title = person?.nickname) {
             Column(Modifier.padding(bottom = 24.dp)) {
                 val pinned = person?.pinned == true
-                ArrowPreference(
+                if (person?.direct != true) ArrowPreference(
                     title = stringResource(if (pinned) R.string.friends_unpin else R.string.friends_pin),
                     onClick = {
                         close {
@@ -503,6 +608,7 @@ fun ChatPage(peer: String, onBack: () -> Unit, onInfo: () -> Unit, onRoom: () ->
                     },
                 )
                 ChatAction.entries.forEach { action ->
+                    if (person?.direct == true && action == ChatAction.Remove) return@forEach
                     ArrowPreference(
                         title = stringResource(action.label),
                         onClick = {
@@ -591,7 +697,7 @@ private fun TextFieldValue.inserted(added: String): TextFieldValue {
 
 /** Members that fit the name typed after an @ sign. */
 @Composable
-private fun MentionList(backdrop: PanelBackdrop, draft: TextFieldValue, people: List<Person>, onPick: (TextFieldValue) -> Unit) {
+internal fun MentionList(backdrop: PanelBackdrop, draft: TextFieldValue, people: List<Person>, side: Dp = 12.dp, onPick: (TextFieldValue) -> Unit) {
     val cursor = draft.selection.start
     val typed = if (draft.selection.collapsed) Mentions.typed(draft.text, cursor) else null
     val found = remember(typed, people) { if (typed == null) emptyList() else people.filter { it.nickname.contains(typed, ignoreCase = true) } }
@@ -603,7 +709,7 @@ private fun MentionList(backdrop: PanelBackdrop, draft: TextFieldValue, people: 
         exit = if (still) ExitTransition.None else fadeOut(tween(120)) + slideOutVertically(tween(160)) { it / 8 },
         label = "mentions",
     ) {
-        FloatingPanel(backdrop, Modifier.padding(horizontal = 12.dp).padding(top = 16.dp).frostedShadow(backdrop, 20.dp).fillMaxWidth(), cornerRadius = 20.dp) {
+        FloatingPanel(backdrop, Modifier.padding(horizontal = side).padding(top = 16.dp).frostedShadow(backdrop, 20.dp).fillMaxWidth(), cornerRadius = 20.dp) {
             LazyColumn(
                 Modifier
                     .clip(RoundedCornerShape(20.dp))
@@ -657,18 +763,20 @@ private class Incoming {
     fun isNew(message: ChatMessage): Boolean = since[message.rowKey]?.let { System.currentTimeMillis() - it < NewMillis } == true
 }
 
-/** Lets a [fresh] message grow out of the lower corner on its side; [shown] fades the whole list. */
+/** Lets a [fresh] message grow out of the lower corner on its side. */
 @Composable
-private fun Modifier.comingIn(fresh: Boolean, mine: Boolean, shown: () -> Float): Modifier {
+private fun Modifier.comingIn(fresh: Boolean, mine: Boolean): Modifier {
     val still = LocalReducedMotion.current
+    val grows = remember { fresh && !still }
+    if (!grows) return this
     val right = mine == (LocalLayoutDirection.current == LayoutDirection.Ltr)
-    val level = remember { Animatable(if (fresh && !still) 0f else 1f) }
-    LaunchedEffect(level) { if (level.value < 1f) level.animateTo(1f, spring(0.74f, 340f)) }
+    val level = remember { Animatable(0f) }
+    LaunchedEffect(level) { level.animateTo(1f, spring(0.74f, 340f)) }
     return graphicsLayer {
         val scale = 0.7f + 0.3f * level.value
         scaleX = scale
         scaleY = scale
-        alpha = (level.value * 1.8f).coerceIn(0f, 1f) * shown()
+        alpha = (level.value * 1.8f).coerceIn(0f, 1f)
         transformOrigin = TransformOrigin(if (right) 1f else 0f, 1f)
     }
 }
@@ -676,10 +784,14 @@ private fun Modifier.comingIn(fresh: Boolean, mine: Boolean, shown: () -> Float)
 /** What the rows of a chat need to show and do. */
 private class MessageRows(
     val stickers: Stickers,
+    val names: Map<String, String>,
     val sender: (ChatMessage) -> Person?,
     val onAgain: (ChatMessage) -> Unit,
     /** Mentions a member by name; null in a chat with a friend. */
     val onMention: ((String) -> Unit)?,
+    val showSender: Boolean,
+    val onProfile: ((Person) -> Unit)?,
+    val self: Person?,
     val onJoin: (ChatMessage) -> Unit,
     val myId: String,
     val onReact: (ChatMessage, String) -> Unit,
@@ -693,6 +805,7 @@ private fun MessageList(
     online: Boolean,
     rows: MessageRows,
     topPadding: Dp,
+    bannerHeight: Dp,
     bottomPadding: Dp,
     onOlder: suspend () -> String?,
 ) {
@@ -703,7 +816,7 @@ private fun MessageList(
     val incoming = remember(messages, chat.loaded) { tracker.apply { follow(messages, chat.loaded) } }
     val sliding = rememberSliding(remember(messages) { messages.map { it.rowKey } })
     val still = LocalReducedMotion.current
-    val shown by animateFloatAsState(if (messages.isEmpty()) 0f else 1f, if (still) snap() else tween(220), label = "messages")
+    val shown = animateFloatAsState(if (messages.isEmpty()) 0f else 1f, if (still) snap() else tween(220), label = "messages")
     var placed by remember { mutableStateOf(messages.isNotEmpty()) }
     LaunchedEffect(newest?.key) {
         when {
@@ -716,6 +829,18 @@ private fun MessageList(
         }
     }
     val older = chat.stored || chat.more && online && chat.loaded
+    var jump by remember { mutableStateOf<Long?>(null) }
+    var flash by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(jump, older, messages.size) {
+        val id = jump ?: return@LaunchedEffect
+        val index = messages.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            state.scrollToItem(index)
+            flash = id
+            jump = null
+        } else if (!older || onOlder() != null) jump = null
+    }
+    LaunchedEffect(flash) { if (flash != null) { delay(650); flash = null } }
     LaunchedEffect(state, older, messages.size) {
         if (!older) return@LaunchedEffect
         snapshotFlow { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= messages.size - 4 }
@@ -725,18 +850,18 @@ private fun MessageList(
     LazyColumn(
         state = state,
         reverseLayout = true,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = topPadding + 8.dp, bottom = bottomPadding),
+        modifier = Modifier.fillMaxSize().padding(top = if (bannerHeight > 0.dp) topPadding + bannerHeight else 0.dp).graphicsLayer { alpha = shown.value },
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = if (bannerHeight > 0.dp) 8.dp else topPadding + 8.dp, bottom = bottomPadding),
     ) {
         itemsIndexed(messages, key = { _, message -> message.rowKey }) { index, message ->
             val previous = messages.getOrNull(index + 1)
             val fresh = remember { incoming.isNew(message) }
             Column(
-                modifier = movingRow(sliding).fillMaxWidth().comingIn(fresh, message.mine) { shown }.padding(vertical = 4.dp),
+                modifier = movingRow(sliding).fillMaxWidth().comingIn(fresh, message.mine).padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (previous == null || message.id - previous.id > GapMillis) TimeLabel(message.id)
-                if (message.isNote) NoteRow(message) else MessageRow(message, rows)
+                if (message.isNote) NoteRow(message) else MessageRow(message, rows, message.id == flash) { jump = it }
             }
         }
         if (older || messages.isEmpty() && !chat.loaded && (online || !chat.opened || chat.last != null)) {
@@ -813,7 +938,7 @@ private class PlaceHolder {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessageRow(message: ChatMessage, rows: MessageRows) {
+private fun MessageRow(message: ChatMessage, rows: MessageRows, flash: Boolean, jump: (Long) -> Unit) {
     val stickers = rows.stickers
     val person = if (message.mine) null else rows.sender(message)
     val context = LocalContext.current
@@ -824,19 +949,21 @@ private fun MessageRow(message: ChatMessage, rows: MessageRows) {
         horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start,
     ) {
         if (person != null) {
-            val mention = if (rows.onMention == null) Modifier else Modifier.clip(CircleShape).combinedClickable(
+            val mention = if (rows.onMention == null && rows.onProfile == null) Modifier else Modifier.clip(CircleShape).combinedClickable(
                 onLongClickLabel = "@" + person.nickname,
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    rows.onMention.invoke(person.nickname)
+                onLongClick = rows.onMention?.let { mention ->
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        mention(person.nickname)
+                    }
                 },
-                onClick = {},
+                onClick = { rows.onProfile?.invoke(person) },
             )
             PersonAvatar(person, 36.dp, modifier = mention)
             Spacer(Modifier.width(8.dp))
         }
-        Column(horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start) {
-            if (person != null && rows.onMention != null) {
+        Column(modifier = Modifier.weight(1f, fill = false), horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start) {
+            if (person != null && rows.showSender) {
                 Text(
                     text = person.nickname,
                     fontSize = 12.sp,
@@ -860,11 +987,12 @@ private fun MessageRow(message: ChatMessage, rows: MessageRows) {
                 onClick = {},
             )
             val solid by animateFloatAsState(if (message.state == SendState.Sending) 0.6f else 1f, if (LocalReducedMotion.current) snap() else tween(200), label = "sent")
-            val faded = Modifier.graphicsLayer { alpha = solid }
+            val highlight by animatedColor(if (flash) ZeroTheme.colors.accent.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent)
+            val faded = Modifier.graphicsLayer { alpha = solid }.background(highlight, CircleShape)
             val single = parts.singleOrNull()?.sticker
             if (message.isRoom) {
                 RoomCard(message, faded.then(press)) { rows.onJoin(message) }
-            } else if (single != null) {
+            } else if (single != null && message.reply == null) {
                 StickerImage(single, faded.then(press).size(80.dp))
             } else {
                 val shape = RoundedCornerShape(
@@ -873,10 +1001,26 @@ private fun MessageRow(message: ChatMessage, rows: MessageRows) {
                     bottomStart = 18.dp,
                     bottomEnd = 18.dp,
                 )
-                val text = remember(parts) {
+                val accent = ZeroTheme.colors.accent
+                val text = remember(parts, rows.names, accent, message.mine) {
                     buildAnnotatedString {
                         parts.forEach { part ->
                             if (part.sticker != null) appendInlineContent(part.sticker, "[" + part.sticker + "]") else append(part.text)
+                        }
+                        if (!message.mine && message.text.any { it in "@＠" }) {
+                            val value = message.text
+                            for (name in rows.names.values) {
+                                if (name.isBlank()) continue
+                                var at = value.indexOf(name, 1)
+                                while (at > 0) {
+                                    val end = at + name.length
+                                    val next = value.getOrNull(end)
+                                    if (value[at - 1] in "@＠" && (next == null || next.isWhitespace() || next == '[')) {
+                                        addStyle(androidx.compose.ui.text.SpanStyle(color = accent), at - 1, end)
+                                    }
+                                    at = value.indexOf(name, at + 1)
+                                }
+                            }
                         }
                     }
                 }
@@ -890,31 +1034,27 @@ private fun MessageRow(message: ChatMessage, rows: MessageRows) {
                 val marked = remember(message.text, message.blocked) { BlockedWords.find(message.text, message.blocked) }
                 var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
                 val filled = message.mine && marked.isEmpty()
-                val fill by animatedColor(if (filled) ZeroTheme.colors.accent else ZeroTheme.colors.card)
-                BasicText(
-                    text = text,
-                    inlineContent = inline,
-                    onTextLayout = { layout = it },
-                    style = TextStyle(
-                        color = if (filled) ZeroTheme.colors.onAccent else ZeroTheme.colors.content,
-                        fontSize = 16.sp,
-                        lineHeight = 23.sp,
-                    ),
-                    modifier = faded
-                        .widthIn(max = 280.dp)
-                        .clip(shape)
-                        .background(fill)
-                        .then(press)
-                        .padding(horizontal = 14.dp, vertical = 9.dp)
-                        .wavyUnderline(marked) { layout },
-                )
+                val base = if (filled) accent else ZeroTheme.colors.card
+                val fill by animatedColor(if (flash) androidx.compose.ui.graphics.lerp(base, if (filled) ZeroTheme.colors.onAccent else accent, 0.28f) else base)
+                Column(Modifier.graphicsLayer { alpha = solid }.widthIn(max = 280.dp).clip(shape).background(fill)
+                    .then(press).padding(horizontal = 14.dp, vertical = 9.dp)) {
+                    message.reply?.let { reply ->
+                        Quoted(reply, filled, rows.names[reply.by] ?: reply.name) { jump(reply.id) }
+                    }
+                    BasicText(
+                        text = text, inlineContent = inline, onTextLayout = { layout = it },
+                        style = TextStyle(color = if (filled) ZeroTheme.colors.onAccent else ZeroTheme.colors.content,
+                            fontSize = 16.sp, lineHeight = 23.sp),
+                        modifier = Modifier.wavyUnderline(marked) { layout },
+                    )
+                }
             }
             val reactions = rememberLastNonNull(message.reactions.takeIf { it.isNotEmpty() })
-            Reveal(message.reactions.isNotEmpty()) {
+            Unfold(message.reactions.isNotEmpty()) {
                 ReactionRow(message.reactions.ifEmpty { reactions.orEmpty() }, rows.myId, message.mine, onReact = { rows.onReact(message, it) }, onMenu = { menu() })
             }
             val failure = rememberLastNonNull(message.error)
-            Reveal(message.state == SendState.Failed) {
+            Unfold(message.state == SendState.Failed) {
                 Row(Modifier.widthIn(max = 280.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(friendError(if (message.blocked.isNotEmpty()) "text_marked" else failure.orEmpty())),
@@ -935,6 +1075,10 @@ private fun MessageRow(message: ChatMessage, rows: MessageRows) {
                     }
                 }
             }
+        }
+        if (message.mine && rows.self != null) {
+            Spacer(Modifier.width(8.dp))
+            PersonAvatar(rows.self, 36.dp, modifier = Modifier.clip(CircleShape).clickable { rows.onProfile?.invoke(rows.self) })
         }
     }
 }

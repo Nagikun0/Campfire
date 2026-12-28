@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -70,6 +71,7 @@ fun GlassPage(
  * @param onScrollToTop Scrolls the content back to its top; runs for taps on the title bar and when [topRequests] increases.
  * @param list State of the list on the page, if it has one.
  * @param plain Uses the background of plain rows in the Liquid Glass layout.
+ * @param bottom Content pinned under the title.
  */
 @Composable
 fun PageFrame(
@@ -84,6 +86,7 @@ fun PageFrame(
     onScrollToTop: (suspend () -> Unit)? = null,
     list: LazyListState? = null,
     plain: Boolean = false,
+    bottom: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val current by rememberUpdatedState(content)
@@ -101,6 +104,7 @@ fun PageFrame(
             snackbarHost = snackbarHost,
             topRequests = topRequests,
             onScrollToTop = onScrollToTop,
+            topBarBottom = bottom,
             content = body,
         )
         return
@@ -126,6 +130,7 @@ fun PageFrame(
                 onTap = if (onScrollToTop == null) null else ({ scope.launch { scrollToTop?.invoke() } }),
                 leading = onBack?.let { back -> { BarBackButton(back, closes) } },
                 actions = actions,
+                bottom = { CompositionLocalProvider(LocalBarGlass provides backdrop, content = bottom) },
             )
         },
     ) { padding ->

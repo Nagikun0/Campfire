@@ -27,7 +27,7 @@ The following principles are enforced in code and held as lasting design constra
 | Campfire account | Campfire service | When registering, signing in, recovering or managing an account, and when checking the sign-in state | Guest mode is available |
 | Human verification | Cloudflare Turnstile | When registering an account or recovering a password by email | Not contacted in guest mode |
 | Friends and chat | Campfire service | Connected while signed in | On by default; ends on sign-out. What friends see can be chosen in the friend settings |
-| Forum | Campfire service | When browsing or posting while signed in | Not contacted unless used |
+| Forum | Campfire service | When browsing, posting or receiving interactions while signed in | Interaction notifications can be disabled separately |
 | Lobby | Campfire service | When browsing the lobby or listing a room | Not contacted unless used |
 | Online maps | Campfire service, CurseForge file servers | When browsing or downloading maps | Not contacted unless used |
 | Suggestions and feedback | Campfire service | Only when **Submit** is selected | Not contacted unless used |
@@ -87,7 +87,7 @@ Reports contain no IP address, game account or UUID, player name, room or invite
 
 ### Campfire account
 
-Sign in with an account ID or a linked email, and a password. The nickname and avatar are public. The account ID is not shown to other players, but anyone who knows it can use it to find you and send a friend request. Account IDs and nicknames are checked against a list of prohibited words. Account requests are sent over HTTPS, and the sign-in session is stored encrypted on the device.
+Sign in with an account ID or a linked email, and a password. Signed-in users can see your account ID, nickname, avatar, join date, public post count, role, level and experience (EXP). They can find you by account ID and send a friend request. Account IDs and nicknames are checked against a list of prohibited words. Account requests are sent over HTTPS, and the sign-in session is stored encrypted on the device.
 
 **Linking an email** is optional. The server stores it encrypted and uses it only for sign-in, password recovery and security notices, which are delivered by Brevo or Resend. Codes are valid for 10 minutes.
 
@@ -104,21 +104,23 @@ Registration, sign-in and recovery create security events with the time, result,
 
 Signed-in devices are listed under account management, where other devices can be signed out. If you are notified of a change of sign-in region, check the devices and sign-in times.
 
-**Deleting an account** takes the password and is requested under account management. The account is deleted 7 days later; until then you can keep using it or cancel the request. The profile, email, friends and chats are then deleted permanently and cannot be restored, including your friends' copies of the chats. Groups you own pass to another member, or are disbanded if there is none. Messages you sent to groups lose your nickname and stay visible to their members for up to 90 days. Security events and group reports are kept for their stated periods.
+**Deleting an account** takes the password and is requested under account management. The account is deleted 7 days later; until then you can keep using it or cancel the request. The profile, email, friends and chats are then deleted permanently and cannot be restored, including your friends' copies of the chats. Groups you own pass to another member, or are disbanded if there is none. Messages you sent to groups lose your nickname and stay visible to their members. Security events and group reports are kept for their stated periods.
 
 ### Friends and chat
 
 While you are signed in, Campfire keeps one encrypted connection to the service to deliver messages and friend status. Without signing in, the connection is never made.
 
 - **What friends can see**: whether you are online, your game version and the name of your room, never the invite code. The friend settings can limit this to your online status or hide it entirely.
-- **Chat history**: kept on the server and deleted after 90 days, which lets every device of yours show it. It is encrypted in transit, but not end to end. Messages consist of text and built-in stickers; pictures and files are not supported.
+- **Direct messages** can come from people outside your friends list if you allow it. This includes people with pending requests. They can still reply in conversations you started or replied to if you turn the option off.
+- **Chat history**: kept permanently on the server, which lets every device of yours show it, and deleted when you clear it, remove the friend or delete your account. It is encrypted in transit, but not end to end. Messages consist of text and built-in stickers; pictures and files are not supported.
 - **Chat history on your device**: your friend and group lists, pictures and the chats you have opened are saved on the device, so you can read them without a connection. The Windows app encrypts them. The Android app keeps them in its private storage, outside system backups. They are not deleted automatically. They stay after you sign out and appear again when you sign in to the same account. You can clear them in the friend settings. Friends and group members may also keep their chats with you on their devices.
 - **Post drafts**: posts you have not published are kept only on the device and are not uploaded. The Windows app encrypts them. The Android app keeps them in its private storage, outside system backups. They stay after you sign out and are removed when you publish or delete them.
 - **Groups**: every member can see the name, picture, members and messages of a group. Invited friends see its name, picture and size. New members do not see messages sent before they joined. Messages you sent stay visible to the others after you leave, and disbanding a group deletes everything at once.
+- **Group search** shows the group name, picture, number, member count and approval requirement when the owner allows lookup by number. Results exclude member lists and chat history.
 - **The official group**: every account joins it automatically. Only its owner and admins can send messages. Other members see only the owner, the admins and themselves in its member list, while the owner and admins can view the members. Reactions are recorded by account.
 - **Group reports**: reporting a group sends the reason, your details, the group name and the last 30 messages you can see. Only the Campfire administrators can open a report, and each view is logged. Reports are kept for 90 days, even if the group is disbanded.
 - **Room invites**: an invite a host sends to a group contains the invite code, which lets the members join. Campfire never sends one on its own.
-- **Word filter**: messages, request notes, group names and room names are compared with a word list on the server. A message with a prohibited word is neither delivered nor stored.
+- **Word filter**: request notes, group names, group announcements and room names are compared with a word list on the server. Text with a prohibited word cannot be submitted.
 - **Deletion**: removing a friend or clearing a chat deletes your copy at once. The other person's copy is not affected.
 - **Blocklist**: a blocked user can no longer message you or see your status.
 
@@ -126,8 +128,12 @@ While you are signed in, Campfire keeps one encrypted connection to the service 
 
 The forum can be read while signed in and shares the encrypted connection of the friends feature.
 
-- **Visibility**: posts and comments, with your nickname and picture, are visible to every signed-in user. A post with a group attached also shows the name, picture, number and size of that group.
+- **Interactions** Campfire stores interactions involving you and their read status to display messages and send notifications. Deleting your account removes the associated interaction messages.
+
+- **Public posts** appear on the author’s profile for signed-in users. Public posts and comments show the author’s nickname, avatar, level and role. An attached group also shows its name, picture, number and member count.
 - **Review**: content goes through the word filter and may be reviewed manually or automatically. Content that breaks the rules is removed and deleted after a period.
+- **Post edits** are marked and may require another review. A report can retain a copy of the content as it appeared before an edit.
+- **Check-ins and community activity** are recorded to display experience and levels. Deleting your account also removes your check-in records and experience.
 - **Deletion**: you can delete your own posts and comments at any time, and they are deleted together with your account. A copy of reported content is kept for a period.
 
 ### Lobby
@@ -250,7 +256,7 @@ The Android app follows the principles above and identifies itself as `Campfire-
 | Feature | Connects to | When | Can it be turned off |
 | --- | --- | --- | --- |
 | Notices | Campfire service | At startup, then every 6 hours | Turn off **Receive notices** in settings |
-| Update check | Campfire service | At startup, or when you tap **Check for updates** in settings | Off by default |
+| Update check | Campfire service | At startup, or when you tap **Check for updates** in settings | On by default; can be turned off in app settings |
 | Campfire account | Campfire service | When registering, signing in, recovering or managing an account, and when checking the sign-in state | Guest mode is available |
 | Human verification | Cloudflare Turnstile | When registering an account or recovering a password by email | Not contacted in guest mode |
 | Friends and chat | Campfire service | Connected while signed in | On by default; ends on sign-out. The Android app stays connected only while it is in use, a room is open or **Instant messages** is on, and otherwise checks for new messages from time to time |

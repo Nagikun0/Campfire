@@ -5,6 +5,7 @@ import com.zeroui.kit.navigation.PredictiveBackMode
 import com.zeroui.kit.theme.ColorSpecMode
 import com.zeroui.kit.theme.GlassMode
 import com.zeroui.kit.theme.MotionMode
+import com.zeroui.kit.components.SettingIconStyle
 import com.zeroui.kit.theme.UiStyle
 import top.mccampfire.app.feature.settings.AppearanceExtras
 import top.mccampfire.app.feature.settings.ThemeMode
@@ -89,6 +90,23 @@ class SettingsCodecTest {
         val decoded = SettingsCodec.decode("""{"schemaVersion":99,"welcomeCompleted":true}""")
 
         assertTrue(decoded.welcomeCompleted)
+    }
+
+    @Test
+    fun itemIconsFollowTheChosenStyle() {
+        assertTrue(AppSettings().showsItemIcons)
+        assertFalse(AppSettings(iconStyle = SettingIconStyle.Colorful).showsItemIcons)
+        assertFalse(AppSettings(itemIcons = false).showsItemIcons)
+        assertTrue(AppSettings(itemIcons = false).withDefaultAppearance().showsItemIcons)
+    }
+
+    @Test
+    fun updateCheckIsOnUnlessTurnedOff() {
+        assertTrue(SettingsCodec.decode("""{"welcomeCompleted":true}""").autoCheckUpdate)
+
+        val off = SettingsCodec.encode(AppSettings(autoCheckUpdate = false))
+
+        assertFalse(SettingsCodec.decode(off).autoCheckUpdate)
     }
 
     @Test

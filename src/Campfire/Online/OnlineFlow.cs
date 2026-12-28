@@ -88,7 +88,7 @@ namespace Campfire.Online
         /// <summary>Looks for an update and new notices. A manual check also offers an update postponed earlier.</summary>
         public async Task<CheckResult> CheckAsync(bool manual)
         {
-            var manifest = await OnlineService.FetchAsync();
+            var manifest = await OnlineService.FetchAsync(saved: !manual);
             if (manifest == null)
                 return CheckResult.Failed;
             _manifest = manifest;

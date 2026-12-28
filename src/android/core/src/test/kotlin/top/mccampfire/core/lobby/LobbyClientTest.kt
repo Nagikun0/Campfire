@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -88,5 +89,15 @@ class LobbyClientTest {
         assertTrue(list.enabled)
         assertEquals(30, list.refreshSeconds)
         assertTrue(list.rooms.isEmpty())
+    }
+
+    @Test
+    fun liveListKeepsKnownPictures() {
+        val first = client.parseLive("""{"event":"rooms","rooms":[{"id":"a","title":"A","icon":"AAAA"},{"id":"b","title":"B"}]}""", null)!!
+        val next = client.parseLive("""{"event":"rooms","rooms":[{"id":"a","title":"A","players":3,"sameIcon":true},{"id":"c","title":"C","sameIcon":true}]}""", first)!!
+        assertEquals(listOf("AAAA", ""), next.rooms.map { it.icon })
+        assertEquals(3, next.rooms[0].players)
+        assertNull(client.parseLive("pong", first))
+        assertNull(client.parseLive("""{"event":"other"}""", first))
     }
 }

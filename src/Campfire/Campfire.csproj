@@ -21,7 +21,7 @@
     <Company>Nagi</Company>
     <Authors>Nagi</Authors>
     <Description>An advanced Minecraft toolbox.</Description>
-    <Version>1.1.37</Version>
+    <Version>1.1.38</Version>
     <Copyright>Copyright © 2026 Nagi</Copyright>
     <RepositoryUrl>https://github.com/Nagikun0/Campfire</RepositoryUrl>
   </PropertyGroup>
@@ -74,6 +74,8 @@
     <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)\runtimes\win-x64\native\WebView2Loader.dll" LogicalName="Campfire.WebView2Loader.X64.dll" />
     <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)\runtimes\win-x86\native\WebView2Loader.dll" LogicalName="Campfire.WebView2Loader.X86.dll" />
     <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)\runtimes\win-arm64\native\WebView2Loader.dll" LogicalName="Campfire.WebView2Loader.Arm64.dll" />
+    <Resource Include="Assets\Levels\*.png" />
+    <Resource Include="Assets\Levels\level_pixel.ttf" />
     <Resource Include="Assets\CampfireFrames.png" />
     <Resource Include="Assets\Avatar.jpg" />
     <Resource Include="Assets\AndroidQr.png" />

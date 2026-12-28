@@ -41,8 +41,10 @@ namespace Campfire.Online
         public string ActivityDetail { get; } = "";
         /// <summary>Whether the chat with this friend stays at the top of the list.</summary>
         public bool Pinned { get; }
+        public bool Mutual { get; }
         /// <summary>Rank in the community: 2 for the owner, 1 for a moderator, 0 for everyone else.</summary>
         public int Role { get; }
+        public int Level { get; }
         /// <summary>The message sent with a friend request.</summary>
         public string Note { get; }
 
@@ -62,6 +64,8 @@ namespace Campfire.Online
             Online = row.TryGetValue("online", out var online) && true.Equals(online);
             Note = row.TryGetValue("note", out var note) ? note as string ?? "" : "";
             Pinned = row.TryGetValue("pinned", out var pinned) && true.Equals(pinned);
+            Mutual = row.TryGetValue("mutual", out var mutual) && true.Equals(mutual);
+            Level = row.TryGetValue("level", out var level) ? Convert.ToInt32(level) : 0;
             Role = row.TryGetValue("role", out var role) ? Convert.ToInt32(role) : 0;
             if (row.TryGetValue("activity", out var value) && value is Dictionary<string, object> activity)
             {
@@ -141,12 +145,21 @@ namespace Campfire.Online
         /// <summary>Whether sending can be tried again as it is.</summary>
         public bool CanRetry => State == SendState.Sending || (State == SendState.Failed && (Error == "network" || Error == "limited" || Error == "unavailable"));
 
+        public ChatMessage Reply { get; set; }
+        public static ChatMessage ReadReply(Dictionary<string, object> row)
+        {
+            if (!row.TryGetValue("reply", out var item) || !(item is Dictionary<string, object> r)) return null;
+            string Field(string name) => r.TryGetValue(name, out var value) ? value as string ?? "" : "";
+            return new ChatMessage { Id = Convert.ToInt64(r["id"]), By = Field("by"), Name = Field("name"), Text = Field("text") };
+        }
+
         public ChatMessage Copy() => (ChatMessage)MemberwiseClone();
 
         /// <summary>The message as saved on this computer.</summary>
         public Dictionary<string, object> ToRow()
         {
             var row = new Dictionary<string, object> { ["id"] = Id, ["key"] = Key, ["mine"] = Mine, ["text"] = Text };
+            if (Reply != null) row["reply"] = new Dictionary<string, object> { ["id"] = Reply.Id, ["by"] = Reply.By, ["name"] = Reply.Name, ["text"] = Reply.Text };
             if (By != null)
             {
                 row["seq"] = Seq;
@@ -177,6 +190,7 @@ namespace Campfire.Online
                 Mine = true.Equals(row["mine"]),
                 Text = Field("text") ?? "",
                 Seq = row.TryGetValue("seq", out var seq) ? Convert.ToInt64(seq) : 0,
+                Reply = ReadReply(row),
                 By = by,
                 Name = by != null && string.IsNullOrEmpty(sender) ? Localization.Text.Get("Groups.DeletedUser") : sender ?? "",
                 Type = Field("type") ?? "",
@@ -282,9 +296,11 @@ namespace Campfire.Online
         private static readonly TimeSpan PongTimeout = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan ReconnectTimeout = TimeSpan.FromSeconds(15);
+        private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
         private static readonly TimeSpan ActivityInterval = TimeSpan.FromMinutes(20);
-        /// <summary>How long the service surely keeps messages.</summary>
-        private static readonly TimeSpan ServiceKeeps = TimeSpan.FromDays(89);
+        /// <summary>Messages sent after this time stay on the service until they are cleared.</summary>
+        private static readonly DateTimeOffset KeptSince = new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero);
 
         private static readonly Dictionary<int, TaskCompletionSource<Dictionary<string, object>>> Waiting =
             new Dictionary<int, TaskCompletionSource<Dictionary<string, object>>>();
@@ -316,7 +332,7 @@ namespace Campfire.Online
         public static IReadOnlyList<Person> Blocked { get; private set; } = Array.Empty<Person>();
 
         /// <summary>Unread messages and unanswered requests; silent groups count only when the user is mentioned.</summary>
-        public static int Unread => PendingRequests + Friends.Sum(f => Chats.TryGetValue(f.Id, out var chat) ? chat.Unread : 0)
+        public static int Unread => PendingRequests + Contacts.Sum(f => Chats.TryGetValue(f.Id, out var chat) ? chat.Unread : 0)
             + Groups.Sum(g => Chats.TryGetValue(g.Id, out var chat) && (!g.Silent || chat.Mentioned) ? chat.Unread : 0);
 
         /// <summary>Whether messages are announced in the notification area.</summary>
@@ -398,6 +414,8 @@ namespace Campfire.Online
         /// <summary>Empties the lists and chats in memory; what is saved stays.</summary>
         private static void Forget()
         {
+            ResetCommunity();
+            ResetInteractions();
             Me = null;
             Handle = null;
             Friends = Requests = Blocked = Array.Empty<Person>();
@@ -640,6 +658,10 @@ namespace Campfire.Online
                 }
                 switch (body.TryGetValue("event", out var name) ? name as string : null)
                 {
+                    case "interactions":
+                        UpdateInteractions(body);
+                        Changed?.Invoke();
+                        break;
                     case "message":
                         ReceiveMessage(body);
                         break;
@@ -668,6 +690,10 @@ namespace Campfire.Online
                     case "groups":
                         ReceiveGroupChange(body);
                         break;
+                    case "forum_post":
+                    case "forum_comment":
+                        ReceiveForumNews(body);
+                        break;
                     case "changed":
                         _ = RefreshAsync();
                         AnnounceChange(body);
@@ -693,11 +719,12 @@ namespace Campfire.Online
             Me = new Person(me);
             Handle = me["handle"] as string;
             Share = answer["share"] as string ?? "all";
-            var before = Friends;
+            var before = Contacts.ToList();
             Friends = People(answer, "friends");
             Requests = People(answer, "requests");
             Blocked = People(answer, "blocked");
-            foreach (var gone in before.Where(f => Find(f.Id) == null && Blocked.All(b => b.Id != f.Id)))
+            ReadDirect(answer);
+            foreach (var gone in before.Where(f => Contact(f.Id) == null && Blocked.All(b => b.Id != f.Id)))
             {
                 Chats.Remove(gone.Id);
                 _store?.Delete(gone.Id);
@@ -715,6 +742,7 @@ namespace Campfire.Online
                 socket.Abort();
                 return;
             }
+            Community = answer.TryGetValue("communityVersion", out var version) && Convert.ToInt32(version) > 0;
             AccountService.SavedNickname = Me.Nickname;
             var chats = ((object[])answer["chats"]).Cast<Dictionary<string, object>>().ToDictionary(row => (string)row["peer"]);
             var talking = new HashSet<string>(chats.Keys.Concat(((object[])answer["groups"]).Cast<Dictionary<string, object>>()
@@ -729,8 +757,8 @@ namespace Campfire.Online
             FreshMembers.Clear();
             ReadGroups(answer);
 
-            // The service forgets old messages by itself; a chat missing there was cleared only when it had newer ones.
-            long recent = (DateTimeOffset.UtcNow - ServiceKeeps).ToUnixTimeMilliseconds();
+            // A chat missing on the service counts as cleared when it had messages after KeptSince.
+            long recent = KeptSince.ToUnixTimeMilliseconds();
             var cleared = Chats.Where(pair => !talking.Contains(pair.Key) && !FormerGroups.ContainsKey(pair.Key) && !pair.Value.Position.IsRejoined
                 && Math.Max(pair.Value.Last?.Id ?? 0, pair.Value.Position.Head) > recent).Select(pair => pair.Key).ToList();
             foreach (string peer in cleared)
@@ -749,16 +777,18 @@ namespace Campfire.Online
             }
             foreach (var chat in Chats.Values)
                 chat.IsUnbroken = chat.Position.IsKnown && (chat.Last?.Id ?? 0) == chat.Position.Head;
-            _ = SaveSyncAsync(cleared, new HashSet<string>(Groups.Select(g => g.Id).Concat(Friends.Concat(Blocked).Select(f => f.Id))));
+            _ = SaveSyncAsync(cleared, new HashSet<string>(Groups.Select(g => g.Id).Concat(Contacts.Concat(Blocked).Select(f => f.Id))));
 
             // Announces the newest message that arrived while there was no connection.
-            var missed = Friends.Select(f => (f.Id, Name: f.Nickname, Chat: ChatWith(f.Id)))
+            var missed = Contacts.Select(f => (f.Id, Name: f.Nickname, Chat: ChatWith(f.Id)))
                 .Concat(Groups.Select(g => (g.Id, g.Name, Chat: ChatWith(g.Id))).Where(c => c.Chat.Mentioned || !FindGroup(c.Id).Silent))
                 .Where(c => c.Chat.Unread > 0 && c.Chat.Last?.Mine == false && c.Chat.Last.Id > _newestSeen)
                 .OrderByDescending(c => c.Chat.Last.Id)
                 .ToList();
             _newestSeen = Chats.Values.Where(c => c.Last != null).Select(c => c.Last.Id).DefaultIfEmpty(_newestSeen).Max();
             State = FriendsState.Online;
+            ReportWatch(true);
+            UpdateInteractions(answer.TryGetValue("interactions", out var counts) ? counts as Dictionary<string, object> : null);
             Changed?.Invoke();
             foreach (string peer in Chats.Keys.ToList())
                 ChatChanged?.Invoke(peer);
@@ -820,7 +850,6 @@ namespace Campfire.Online
             return error != null ? (error, null, null) : (null, new Person((Dictionary<string, object>)answer["user"]), (string)answer["relation"]);
         }
 
-        /// <summary>Runs "accept", "decline", "remove", "block" or "unblock"; returns the error, or <c>null</c>.</summary>
         /// <summary>Keeps a chat at the top of the list, or lets it go; returns the error, or <c>null</c>.</summary>
         public static async Task<string> PinAsync(string peer, bool pinned)
         {
@@ -831,13 +860,75 @@ namespace Campfire.Online
             return error;
         }
 
+        /// <summary>Runs "accept", "decline", "remove", "block" or "unblock"; returns the error, or <c>null</c>.</summary>
         public static async Task<string> ActAsync(string action, string user)
         {
-            string error = ErrorOf(await RequestAsync(action, new Dictionary<string, object> { ["user"] = user }));
+            bool answering = action == "accept" || action == "decline";
+            string error = answering
+                ? await AnswerRequestAsync(action, user)
+                : ErrorOf(await RequestAsync(action, new Dictionary<string, object> { ["user"] = user }));
             if (error == null && action == "remove")
                 Forget(user);
             await RefreshAsync();
+            // an accept that already took effect answers "request_gone"
+            if (action == "accept" && error == "request_gone" && Friends.Any(friend => friend.Id == user))
+                return null;
             return error;
+        }
+
+        /// <summary>Sends "accept" or "decline" over a checked connection, up to two times.</summary>
+        private static async Task<string> AnswerRequestAsync(string action, string user)
+        {
+            string error = "network";
+            for (int attempt = 0; attempt < 2 && error == "network"; attempt++)
+            {
+                if (!await ReconnectedAsync())
+                    return "network";
+                error = ErrorOf(await RequestAsync(action, new Dictionary<string, object> { ["user"] = user }));
+            }
+            return error;
+        }
+
+        /// <summary>Waits for a connection that answers, replacing one that does not.</summary>
+        private static async Task<bool> ReconnectedAsync()
+        {
+            var old = _socket;
+            if (old != null)
+            {
+                if (await AnswersAsync(old))
+                    return true;
+                old.Abort();
+            }
+            var until = DateTime.UtcNow + ReconnectTimeout;
+            while (old != null && _socket == old && DateTime.UtcNow < until)
+                await Task.Delay(PollInterval);
+            await Task.Delay(PollInterval);
+            Retry();
+            while ((_socket == null || _socket == old) && DateTime.UtcNow < until)
+                await Task.Delay(PollInterval);
+            return _socket != null && _socket != old;
+        }
+
+        /// <summary>Pings a connection and tells whether anything came back.</summary>
+        private static async Task<bool> AnswersAsync(ClientWebSocket socket)
+        {
+            var asked = DateTime.UtcNow;
+            try
+            {
+                await SendAsync(socket, "ping");
+            }
+            catch (Exception ex) when (ex is WebSocketException || ex is OperationCanceledException || ex is ObjectDisposedException
+                                       || ex is InvalidOperationException || ex is IOException)
+            {
+                return false;
+            }
+            while (DateTime.UtcNow - asked < ProbeTimeout)
+            {
+                if (_heard >= asked)
+                    return _socket == socket;
+                await Task.Delay(PollInterval);
+            }
+            return false;
         }
 
         /// <summary>Asks someone to become a friend; returns the error, or the new relation.</summary>
@@ -879,6 +970,7 @@ namespace Campfire.Online
         private static void ReceiveMessage(Dictionary<string, object> body)
         {
             string peer = (string)body["peer"];
+            if (Community && (Contact(peer) == null || _startingChat?.Id == peer)) _ = RefreshAsync();
             var message = ChatMessage.Parse(body["message"]);
             var chat = ChatWith(peer);
             Keep(peer, chat, message);
@@ -1065,9 +1157,9 @@ namespace Campfire.Online
         }
 
         /// <summary>Sends a message, or sends a failed one again.</summary>
-        public static async Task SendAsync(string peer, string text, ChatMessage again = null)
+        public static async Task SendAsync(string peer, string text, ChatMessage again = null, ChatMessage reply = null)
         {
-            var message = again ?? new ChatMessage { Key = Guid.NewGuid().ToString("N"), Mine = true, Text = text };
+            var message = again ?? new ChatMessage { Reply = reply, Key = Guid.NewGuid().ToString("N"), Mine = true, Text = text };
             var chat = ChatWith(peer);
             message.Id = Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), (chat.Last?.Id ?? 0) + 1);
             bool isGroup = FindGroup(peer) != null;
@@ -1086,6 +1178,7 @@ namespace Campfire.Online
                 fields["text"] = message.Text;
             if (isGroup)
                 fields["at"] = MentionedIn(peer, message.Text);
+            if (isGroup && message.Reply != null) fields["replyTo"] = message.Reply.Id;
             var answer = await RequestAsync(isGroup ? "group.send" : "send", fields);
             message.Error = ErrorOf(answer);
             message.Blocked = BlockedWords.Of(answer);
@@ -1093,6 +1186,7 @@ namespace Campfire.Online
             {
                 var sent = isGroup ? ParseGroupMessage(answer["message"]) : ChatMessage.Parse(answer["message"]);
                 Keep(peer, chat, sent);
+                if (!isGroup && _startingChat?.Id == peer) _ = RefreshAsync();
                 chat.Seq = Math.Max(chat.Seq, sent.Seq);
                 chat.Read = Math.Max(chat.Read, sent.Seq);
                 if (again == null)

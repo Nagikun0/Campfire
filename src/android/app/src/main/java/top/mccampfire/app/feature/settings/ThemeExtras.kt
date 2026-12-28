@@ -60,7 +60,6 @@ import com.zeroui.kit.components.ButtonVariant
 import com.zeroui.kit.components.Icon
 import com.zeroui.kit.components.Text
 import com.zeroui.kit.components.TextButton
-import com.zeroui.kit.components.TextField
 import com.zeroui.kit.components.WindowDialog
 import com.zeroui.kit.motion.LocalReducedMotion
 import com.zeroui.kit.motion.Reveal
@@ -68,6 +67,7 @@ import kotlinx.coroutines.flow.drop
 import top.mccampfire.app.R
 import top.mccampfire.app.core.vector
 import top.mccampfire.app.data.AppearanceCode
+import top.mccampfire.app.ui.glass.InputField
 import top.mccampfire.app.ui.motion.FadingButton
 import top.mccampfire.app.ui.motion.animatedColor
 import top.yukonga.miuix.kmp.basic.ColorPalette
@@ -448,10 +448,10 @@ internal fun ApplyAppearanceDialog(show: Boolean, onDismiss: () -> Unit, onApply
         onDismissRequest = onDismiss,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            TextField(
+            InputField(
                 state = input,
                 label = stringResource(R.string.apply_appearance_hint),
-                useLabelAsPlaceholder = true,
+                placeholder = true,
                 lineLimits = TextFieldLineLimits.SingleLine,
                 modifier = Modifier.fillMaxWidth(),
             )

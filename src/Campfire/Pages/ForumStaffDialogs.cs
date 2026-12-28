@@ -50,12 +50,13 @@ namespace Campfire.Pages
         public static async Task<(bool Done, string Error)> MoveAsync(DependencyObject owner, ForumPost post)
         {
             var boards = FriendService.Boards;
-            int current = System.Math.Max(0, boards.ToList().IndexOf(post.Board));
+            if (boards.Count == 0) return (false, "board_denied");
+            int current = boards.ToList().IndexOf(post.Board);
             var request = new DialogRequest
             {
                 Title = Text.Get("Forum.Staff.Move"),
                 Message = Text.Get("Forum.Staff.Move.Message"),
-                Options = boards.Select(board => Text.Get("Forum.Board." + board)).ToArray(),
+                Options = boards.Select(FriendService.BoardTitle).ToArray(),
                 SelectedOption = current,
                 PrimaryText = Text.Get("Forum.Staff.Move.Button"),
                 SecondaryText = Text.Get("Dialog.Cancel"),

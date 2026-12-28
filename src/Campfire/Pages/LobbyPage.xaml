@@ -28,7 +28,10 @@
                 <ColumnDefinition Width="128" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <Button x:Name="BtnHidden" Grid.Column="4" Visibility="Collapsed" Margin="8,0,0,0"
+                    Style="{StaticResource PclTextButton}" Content="{loc:Text Lobby.BlockedHosts}" Click="BtnHidden_Click" />
             <TextBox x:Name="TxtSearch" Height="30" Style="{StaticResource PclTextBox}" Tag="{loc:Text Lobby.SearchHint}"
                      MaxLength="40" TextChanged="TxtSearch_TextChanged" />
             <ComboBox x:Name="CmbVersion" Grid.Column="1" Margin="8,0,0,0" MaxDropDownHeight="300"

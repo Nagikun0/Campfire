@@ -58,11 +58,16 @@ namespace Campfire.Online
         public bool Pinned { get; set; }
         /// <summary>Whether only moderators can comment.</summary>
         public bool Locked { get; set; }
+        public long EditedAt { get; }
 
         public override string Kind => "post";
 
+        public List<(string Id, int State)> Photos { get; } = new List<(string, int)>();
         public ForumPost(Dictionary<string, object> row) : base(row)
         {
+            if (row.TryGetValue("photos", out var photos) && photos is object[] list)
+                foreach (var item in list.OfType<Dictionary<string, object>>())
+                    Photos.Add(((string)item["id"], Convert.ToInt32(item["state"])));
             Board = (string)row["board"];
             Title = (string)row["title"];
             Style = row.TryGetValue("style", out var style) ? style as string : null;
@@ -70,6 +75,7 @@ namespace Campfire.Online
             Comments = Convert.ToInt32(row["comments"]);
             Saved = row.TryGetValue("saved", out var saved) && true.Equals(saved);
             Pinned = row.TryGetValue("pinned", out var pinned) && true.Equals(pinned);
+            EditedAt = row.TryGetValue("edited_at", out var edited) ? Convert.ToInt64(edited) : 0;
             Locked = row.TryGetValue("locked", out var locked) && true.Equals(locked);
         }
     }
@@ -82,6 +88,8 @@ namespace Campfire.Online
         public long ReplyId { get; }
         /// <summary>Who wrote the comment this one replies to; <c>null</c> when that comment is gone.</summary>
         public Person ReplyTo { get; }
+        /// <summary>The accounts the text mentions.</summary>
+        public IReadOnlyList<Person> Mentions { get; }
         /// <summary>Number of replies on a floor.</summary>
         public int Replies { get; set; }
         /// <summary>Whether the floor was removed and only its replies are left.</summary>
@@ -96,6 +104,8 @@ namespace Campfire.Online
             ReplyTo = reply?["author"] is Dictionary<string, object> author ? new Person(author) : null;
             Replies = row.TryGetValue("replies", out var replies) ? Convert.ToInt32(replies) : 0;
             Gone = row.TryGetValue("gone", out var gone) && true.Equals(gone);
+            Mentions = row.TryGetValue("at_users", out var users) && users is object[] list
+                ? list.OfType<Dictionary<string, object>>().Select(user => new Person(user)).ToArray() : Array.Empty<Person>();
         }
     }
 
@@ -113,9 +123,6 @@ namespace Campfire.Online
     /// <summary>The community, reached over the same connection as friends.</summary>
     internal static partial class FriendService
     {
-        /// <summary>The boards of the community in display order.</summary>
-        public static readonly IReadOnlyList<string> Boards = new[] { "link", "help", "maps", "chat" };
-
         /// <summary>Reasons for reporting a post or comment.</summary>
         public static readonly IReadOnlyList<string> ForumReasons = new[] { "ad", "abuse", "adult", "fraud", "other" };
 
@@ -136,9 +143,9 @@ namespace Campfire.Online
         private static IEnumerable<Dictionary<string, object>> Rows(Dictionary<string, object> answer, string name) =>
             ((object[])answer[name]).Cast<Dictionary<string, object>>();
 
-        /// <summary>One page of posts, the newest first. An empty <paramref name="board"/> means all boards; Next is 0 on the last page.</summary>
-        public static Task<(string Error, List<ForumPost> Posts, long Next)> ForumPostsAsync(string board, long before) =>
-            ReadPostsAsync("forum.feed", new Dictionary<string, object> { ["board"] = board, ["before"] = before });
+        /// <summary>One page of posts, the newest first. An empty <paramref name="board"/> means all boards; Next is 0 on the last page. <paramref name="fresh"/> skips the short-lived copy of the service.</summary>
+        public static Task<(string Error, List<ForumPost> Posts, long Next)> ForumPostsAsync(string board, long before, bool fresh = false) =>
+            ReadPostsAsync("forum.feed", new Dictionary<string, object> { [board == ":hot" ? "sort" : "board"] = board == ":hot" ? "hot" : board, ["before"] = before, ["fresh"] = fresh });
 
         /// <summary>One page of the user's own posts, the newest first.</summary>
         public static Task<(string Error, List<ForumPost> Posts, long Next)> MyForumPostsAsync(long before) =>
@@ -151,9 +158,17 @@ namespace Campfire.Online
         private static async Task<(string Error, List<ForumPost> Posts, long Next)> ReadPostsAsync(string op, Dictionary<string, object> fields)
         {
             var answer = await RequestAsync(op, fields);
+            if (op == "forum.feed" && ErrorOf(answer) == null)
+            {
+                PhotosEnabled = answer.TryGetValue("photosEnabled", out var enabled) && true.Equals(enabled);
+                ReadBoards(answer);
+            }
             string error = ErrorOf(answer);
             if (error == null && answer.TryGetValue("total", out var total))
-                CountSaved(Convert.ToInt32(total));
+            {
+                if (op == "forum.saved") CountSaved(Convert.ToInt32(total));
+                if (op == "forum.mine") MyPostCount = Convert.ToInt32(total);
+            }
             return error != null
                 ? (error, null, 0)
                 : (null, Rows(answer, "posts").Select(row => new ForumPost(row)).ToList(), Convert.ToInt64(answer["next"]));
@@ -184,20 +199,46 @@ namespace Campfire.Online
         }
 
         /// <summary>Publishes a post once per <paramref name="key"/>; returns the error with the refused parts of the text, or the number of the post. <paramref name="group"/> is the attached group, or empty.</summary>
-        public static async Task<(string Error, IReadOnlyList<string> Blocked, long Id)> PublishForumPostAsync(string key, string board, string title, string body, string style, string group)
+        public static bool PhotosEnabled { get; private set; }
+        public static async Task<(string Error, string Id)> UploadPhotoAsync(string full, string thumb)
+        {
+            var result = await RequestAsync("forum.photoUpload", new Dictionary<string, object> { ["full"] = full, ["thumb"] = thumb });
+            return (ErrorOf(result), result.TryGetValue("photo", out var id) ? id as string : null);
+        }
+
+        public static async Task<string> ReadPhotoAsync(string photo, bool thumb)
+        {
+            var host = Relay.PhotoCacheHost;
+            var args = new Dictionary<string, object> { ["photo"] = photo, ["thumb"] = thumb, ["cache"] = host != null };
+            var result = await RequestAsync("forum.photoRead", args);
+            if (result.TryGetValue("ticket", out var ticket))
+            {
+                var cached = await Relay.CachedPhotoAsync(host, photo, thumb, ticket as string);
+                if (cached != null) return cached;
+                result = await RequestAsync("forum.photoRead", new Dictionary<string, object> { ["photo"] = photo, ["thumb"] = thumb });
+            }
+            return result.TryGetValue("data", out var image) ? image as string : null;
+        }
+
+        public static async Task<string> ReportPhotoAsync(string photo) =>
+            ErrorOf(await RequestAsync("forum.photoReport", new Dictionary<string, object> { ["photo"] = photo }));
+
+        public static async Task<(string Error, IReadOnlyList<string> Blocked, long Id)> PublishForumPostAsync(string key, string board, string title, string body, string style, string group, string[] photos)
         {
             var answer = await RequestAsync("forum.publish",
-                new Dictionary<string, object> { ["key"] = key, ["board"] = board, ["title"] = title, ["body"] = body, ["style"] = style, ["group"] = group });
+                new Dictionary<string, object> { ["photos"] = photos, ["key"] = key, ["board"] = board, ["title"] = title, ["body"] = body, ["style"] = style, ["group"] = group });
             string error = ErrorOf(answer);
+            if (error == null) ReadReward(answer);
             return error != null ? (error, BlockedWords.Of(answer), 0) : (null, null, Convert.ToInt64(answer["post"]));
         }
 
         /// <summary>Publishes a comment once per <paramref name="key"/>; <paramref name="reply"/> is the comment it answers, or 0.</summary>
-        public static async Task<(string Error, IReadOnlyList<string> Blocked, long Id)> PublishForumCommentAsync(string key, long post, string body, long reply)
+        public static async Task<(string Error, IReadOnlyList<string> Blocked, long Id)> PublishForumCommentAsync(string key, long post, string body, long reply, IReadOnlyList<string> mentions)
         {
             var answer = await RequestAsync("forum.comment",
-                new Dictionary<string, object> { ["key"] = key, ["post"] = post, ["body"] = body, ["reply"] = reply });
+                new Dictionary<string, object> { ["key"] = key, ["post"] = post, ["body"] = body, ["reply"] = reply, ["at"] = mentions });
             string error = ErrorOf(answer);
+            if (error == null) ReadReward(answer);
             return error != null ? (error, BlockedWords.Of(answer), 0) : (null, null, Convert.ToInt64(answer["comment"]));
         }
 
@@ -208,6 +249,7 @@ namespace Campfire.Online
             string error = ErrorOf(answer);
             if (error != null)
                 return error;
+            ReadReward(answer);
             item.Likes = Convert.ToInt32(answer["likes"]);
             item.Liked = true.Equals(answer["liked"]);
             return null;

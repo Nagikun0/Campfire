@@ -119,7 +119,7 @@ While you are signed in, Campfire keeps one encrypted connection to the service 
 - **The official group**: every account joins it automatically. Only its owner and admins can send messages. Other members see only the owner, the admins and themselves in its member list, while the owner and admins can view the members. Reactions are recorded by account.
 - **Group reports**: reporting a group sends the reason, your details, the group name and the last 30 messages you can see. Only the Campfire administrators can open a report, and each view is logged. Reports are kept for 90 days, even if the group is disbanded.
 - **Room invites**: an invite a host sends to a group contains the invite code, which lets the members join. Campfire never sends one on its own.
-- **Word filter**: messages, request notes, group names and room names are compared with a word list on the server. A message with a prohibited word is neither delivered nor stored.
+- **Word filter**: request notes, group names, group announcements and room names are compared with a word list on the server. Text with a prohibited word cannot be submitted.
 - **Deletion**: removing a friend or clearing a chat deletes your copy at once. The other person's copy is not affected.
 - **Blocklist**: a blocked user can no longer message you or see your status.
 
@@ -249,7 +249,7 @@ The Android app follows the principles above and identifies itself as `Campfire-
 | Feature | Connects to | When | Can it be turned off |
 | --- | --- | --- | --- |
 | Notices | Campfire service | At startup, then every 6 hours | Turn off **Receive notices** in settings |
-| Update check | Campfire service | At startup, or when you tap **Check for updates** in settings | Off by default |
+| Update check | Campfire service | At startup, or when you tap **Check for updates** in settings | On by default; can be turned off in app settings |
 | Campfire account | Campfire service | When registering, signing in, recovering or managing an account, and when checking the sign-in state | Guest mode is available |
 | Human verification | Cloudflare Turnstile | When registering an account or recovering a password by email | Not contacted in guest mode |
 | Friends and chat | Campfire service | Connected while signed in | On by default; ends on sign-out. The Android app stays connected only while it is in use, a room is open or **Instant messages** is on, and otherwise checks for new messages from time to time |

@@ -153,7 +153,7 @@ class Stickers(context: Context) {
     /** Reads the picture of a sticker. */
     suspend fun load(name: String): ImageBitmap? = cached(name) ?: withContext(Dispatchers.IO) {
         val file = files[name] ?: return@withContext null
-        assets.open("stickers/$file.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()?.also { images.put(name, it) }
+        assets.open("stickers/$file.webp").use { BitmapFactory.decodeStream(it) }?.also { it.prepareToDraw() }?.asImageBitmap()?.also { images.put(name, it) }
     }
 
     private companion object {

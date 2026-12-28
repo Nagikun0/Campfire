@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +48,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import top.mccampfire.app.R
 import top.mccampfire.app.data.AccountService
+import top.mccampfire.app.feature.forum.LevelBlock
 import top.mccampfire.app.feature.friends.LoadFailed
 import top.mccampfire.app.ui.motion.FadeOver
 import top.mccampfire.app.ui.motion.FadingText
@@ -58,40 +60,49 @@ internal enum class AuthSheet(val action: String, val title: Int) {
     Reset("reset", R.string.account_reset_title),
 }
 
+/** The sheet shown first: registration until an account has been used on this device. */
+internal fun firstAuthSheet(context: Context) =
+    if (AccountService.wasUsed(context)) AuthSheet.SignIn else AuthSheet.Register
+
 @Composable
-internal fun ProfileHeader(name: String?, avatar: String?, onClick: () -> Unit) {
+internal fun ProfileHeader(name: String?, avatar: String?, level: Int, subtitle: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(8.dp),
+            .padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         FadeOver(avatar, Modifier.size(72.dp)) { ProfileAvatar(it) }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FadingText(name ?: stringResource(R.string.account_signed_out)) {
-                Text(
-                    text = it,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ZeroTheme.colors.content,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FadingText(name ?: stringResource(R.string.account_signed_out), Modifier.weight(1f, fill = false)) {
+                    Text(
+                        text = it,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ZeroTheme.colors.content,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (name != null) LevelBlock(level)
             }
-            FadingText(stringResource(if (name == null) R.string.account_tap_login else R.string.account_profile)) {
+            FadingText(subtitle) {
                 Text(
                     text = it,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     color = ZeroTheme.colors.contentMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
+        Icon(
+            painterResource(R.drawable.ic_chevron_down), null,
+            Modifier.size(18.dp).rotate(-90f), tint = ZeroTheme.colors.contentMuted,
+        )
     }
 }
 
@@ -103,7 +114,7 @@ private fun ProfileAvatar(avatar: String?, modifier: Modifier = Modifier) {
         return
     }
     Box(
-        modifier = modifier.clip(CircleShape).background(ZeroTheme.colors.card),
+        modifier = modifier.clip(CircleShape).background(ZeroTheme.colors.content.copy(alpha = 0.06f)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -210,7 +221,12 @@ private fun SignInSheet(
                     }
                 } else {
                     signingIn = false
-                    error = resources.getString(accountError(result.error.orEmpty()))
+                    val wrong = result.error == "credentials" || result.error == "password"
+                    error = resources.getString(when {
+                        !wrong -> accountError(result.error.orEmpty())
+                        AccountService.wasUsed(context) -> R.string.account_credentials
+                        else -> R.string.account_credentials_new
+                    })
                 }
             }
         }
@@ -539,7 +555,7 @@ private fun AccountSheet(mode: AuthSheet, switch: (AuthSheet?) -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Gap()
-            LinkButton(R.string.account_back, Modifier.fillMaxWidth(), !busy) { closeSheet { switch(AuthSheet.SignIn) } }
+            LinkButton(if (register) R.string.account_have else R.string.account_back, Modifier.fillMaxWidth(), !busy) { closeSheet { switch(AuthSheet.SignIn) } }
             AgreementLine()
         }
     }

@@ -51,7 +51,6 @@ import com.zeroui.kit.components.ManagedDialog
 import com.zeroui.kit.components.TabRow
 import com.zeroui.kit.components.Text
 import com.zeroui.kit.components.TextButton
-import com.zeroui.kit.components.TextField
 import com.zeroui.kit.motion.LocalReducedMotion
 import com.zeroui.kit.motion.Reveal
 import com.zeroui.kit.theme.ZeroTheme
@@ -67,6 +66,7 @@ import top.mccampfire.app.ui.camp.Fire
 import top.mccampfire.app.ui.camp.Person
 import top.mccampfire.app.ui.camp.Plot
 import top.mccampfire.app.ui.camp.Sky
+import top.mccampfire.app.ui.glass.InputField
 import top.mccampfire.app.ui.motion.FadingBanner
 import top.mccampfire.app.ui.motion.popping
 import top.mccampfire.core.link.GameEdition
@@ -236,7 +236,7 @@ private fun PortDialog(onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
     val port = text.toIntOrNull()?.takeIf { it in 1..65535 }
     ManagedDialog(onDismiss = onDismiss, title = stringResource(R.string.host_manual)) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            TextField(
+            InputField(
                 value = text,
                 onValueChange = { value -> if (value.length <= 5 && value.all(Char::isDigit)) text = value },
                 label = stringResource(R.string.host_port_hint),

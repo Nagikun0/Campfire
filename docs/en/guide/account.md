@@ -10,7 +10,9 @@ A Campfire account is used for friends, chat and the forum, on both Windows and 
 
 Register or sign in under **Settings › Account** on Windows, or at the top of the **Me** tab on Android. You can then set a nickname and a picture; rooms and the lobby show the account nickname.
 
-Your nickname and picture are public. Anyone who knows your account ID can use it to send you a friend request.
+On Android, tap your account at the top of **Me** to open your profile. Use the gear in the upper right to manage your account. On Windows, go to **Settings › Account** to manage your account and select **View profile** to open your profile.
+
+Other signed-in users can see your [public profile](./security#campfire-account) and public posts. They can also send a friend request using your account ID.
 
 ## Recovering a password
 

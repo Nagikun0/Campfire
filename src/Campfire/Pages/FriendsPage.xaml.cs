@@ -61,6 +61,7 @@ namespace Campfire.Pages
             _joinRows = new FoldList(ListJoinRequests);
             _pane = PanEmpty;
             ResetInput();
+            _onlineTimer.Tick += (sender, e) => RefreshOnline(true);
             _offline.Tick += (sender, e) =>
             {
                 _offline.Stop();
@@ -123,6 +124,7 @@ namespace Campfire.Pages
         private void Watch()
         {
             FriendService.Watching = IsVisible && IsHitTestVisible && Window.GetWindow(this)?.IsActive == true;
+            RefreshOnline();
         }
 
         /// <summary>Raised when the user wants to sign in.</summary>
@@ -137,7 +139,7 @@ namespace Campfire.Pages
                 OpenChat(peer);
         }
 
-        private static bool IsKnown(string peer) => FriendService.Find(peer) != null || FriendService.FindGroup(peer) != null;
+        private static bool IsKnown(string peer) => FriendService.Contact(peer) != null || FriendService.FindGroup(peer) != null;
 
         private bool IsViewing(string peer)
         {
@@ -148,7 +150,8 @@ namespace Campfire.Pages
 
         private static string Label(string key) => Text.Get("Friends." + key);
 
-        private static string Problem(string error) => Text.Get(Text.Has("Friends.Error." + error) ? "Friends.Error." + error : "Friends.Error.unavailable");
+        private static string Problem(string error) => error == "nickname" || error == "nickname_blocked" ? Text.Get("Social.invalid_name") :
+            error == "message_gone" ? Text.Get("Social.missing") : Text.Get(Text.Has("Friends.Error." + error) ? "Friends.Error." + error : "Friends.Error.unavailable");
 
         // ======================== Page ========================
 
@@ -188,6 +191,7 @@ namespace Campfire.Pages
         {
             var state = FriendService.State;
             bool away = state == FriendsState.SignedOut || state == FriendsState.Banned || state == FriendsState.Unsupported;
+            RefreshOnline();
             if (away)
             {
                 SetText(LabAway, Label(state == FriendsState.Banned ? "Banned" : state == FriendsState.Unsupported ? "Unsupported" : "SignedOut"));
@@ -235,6 +239,7 @@ namespace Campfire.Pages
             LabHandle.Visibility = BtnCopyHandle.Visibility = ShownWhen(HasLists);
             if (!HasLists)
                 return;
+            if (_peer != null && _pane == PanChat && _roster != FriendService.MembersOf(_peer)) RenderMessages();
             foreach (var row in _rows)
                 row.Value.Avatar?.Update(row.Key[0] == '1' ? FriendService.Me : SenderOf(row.Value.Message.By, row.Value.Message.Name));
         }
@@ -261,6 +266,7 @@ namespace Campfire.Pages
                 return;
             var before = _pane;
             _pane = pane;
+            RefreshOnline();
             Motion.SwitchPane(before, pane, DepthOf(pane) >= DepthOf(before) ? 1 : -1, IsVisible && !_instant);
             _listed = null;
             RenderFriends();
@@ -300,7 +306,7 @@ namespace Campfire.Pages
         private void RenderFriends()
         {
             string query = TxtFilter.Text.Trim();
-            var friends = FriendService.Friends
+            var friends = FriendService.Contacts
                 .Where(f => query.Length == 0 || f.Nickname.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
                 .OrderByDescending(f => f.Online)
                 .ThenBy(f => f.Nickname, StringComparer.CurrentCultureIgnoreCase)
@@ -318,7 +324,7 @@ namespace Campfire.Pages
             foreach (var group in groups)
             {
                 var chat = FriendService.ChatWith(group.Id);
-                content.Append('\n').Append(group.Id).Append(group.Name).Append(group.Size).Append(group.Silent).Append(group.Former).Append(group.Pinned).Append(group.Official).Append(chat.Unread).Append(chat.Mentioned)
+                content.Append('\n').Append(group.Id).Append(group.Name).Append(group.Size).Append(group.Role).Append(group.Silent).Append(group.Former).Append(group.Pinned).Append(group.Official).Append(chat.Unread).Append(chat.Mentioned)
                     .Append(chat.Last?.Id).Append(FriendService.Avatar(group.Id, group.AvatarTag)?.GetHashCode());
             }
             string listed = content.ToString();
@@ -417,6 +423,8 @@ namespace Campfire.Pages
             row.Look = look;
             row.Title.Set(look.Title, null);
             row.Detail.Set(look.Detail, look.DetailBrush);
+            if (row.Detail.Parent is DockPanel detailLine)
+                detailLine.Visibility = ShownWhen(!look.Official || look.Unread > 0 || !string.IsNullOrEmpty(look.Detail));
             foreach (var (part, text, brush) in new[] { (row.Time, look.Time, "BrushGray5"), (row.Suffix, look.Suffix, (string)null) })
             {
                 if (text != null)
@@ -572,7 +580,8 @@ namespace Campfire.Pages
                 made.Button.MouseRightButtonUp += (sender, e) =>
                 {
                     e.Handled = true;
-                    ShowPinMenu(made, peer);
+                    if (FriendService.Find(peer) != null) ShowPinMenu(made, peer);
+                    else ((MainWindow)Window.GetWindow(this)).Drawer.Open(FriendService.Contact(peer), false);
                 };
             });
             row.Avatar.Update(friend);
@@ -587,7 +596,7 @@ namespace Campfire.Pages
 
         private void BtnAdd_Click(object sender, RoutedEventArgs e)
         {
-            ShowMenu(BtnAdd, PlacementMode.Bottom, new List<(string, bool, Action)>
+            var items = new List<(string, bool, Action)>
             {
                 (Label("Add"), false, () =>
                 {
@@ -595,7 +604,10 @@ namespace Campfire.Pages
                     TxtHandle.Focus();
                 }),
                 (GroupLabel("New"), false, () => ShowInvite(null)),
-            });
+            };
+            if (FriendService.Community)
+                items.Insert(1, (Text.Get("Community.Search"), false, () => ((MainWindow)Window.GetWindow(this)).Drawer.Search()));
+            ShowMenu(BtnAdd, PlacementMode.Bottom, items);
         }
 
         private void BtnOptions_Click(object sender, RoutedEventArgs e)
@@ -615,6 +627,7 @@ namespace Campfire.Pages
             {
                 if (_peer != null)
                     _drafts[_peer] = Stickers.Split(MessageText());
+                SetReply(null);
                 _peer = peer;
                 var picture = stays ? Ghost.Capture(ScrollChat) : null;
                 _rows.Clear();
@@ -647,6 +660,7 @@ namespace Campfire.Pages
         {
             var group = _peer == null ? null : FriendService.FindGroup(_peer);
             RenderMuted(group);
+            RenderNotice(group);
             RoomChanged();
             BtnMore.ToolTip = group == null || group.Former ? Label("More") : GroupLabel("Info");
             if (_peer == null)
@@ -657,12 +671,13 @@ namespace Campfire.Pages
                 RenderGroupHeader(group);
                 return;
             }
-            var friend = _peer == null ? null : FriendService.Find(_peer);
+            var friend = _peer == null ? null : FriendService.Contact(_peer);
             if (friend == null)
                 return;
             SetText(LabPeer, friend.Nickname);
             BtnPin.Content = Label(friend.Pinned ? "Unpin" : "Pin");
-            SetText(LabPeerState, StateText(friend));
+            BtnPin.Visibility = BtnRemoveFriend.Visibility = ShownWhen(FriendService.Find(_peer) != null);
+            SetText(LabPeerState, FriendService.Find(_peer) == null ? Text.Get("Community.Stranger") : StateText(friend));
             LabPeerState.Visibility = Visibility.Visible;
             FriendsMotion.Paint(LabPeerState, TextBlock.ForegroundProperty, friend.Online ? "BrushGreen" : "BrushGray4", !_instant);
         }
@@ -713,6 +728,7 @@ namespace Campfire.Pages
             var changed = new List<Action<bool>>();
             var times = new Dictionary<string, FrameworkElement>();
             DateTime last = DateTime.MinValue;
+            RefreshNames();
             foreach (var message in chat.Messages)
             {
                 if (message.Time - last > TimeGap)
@@ -725,7 +741,7 @@ namespace Campfire.Pages
                 }
                 last = message.Time;
                 string id = (message.Mine ? "1" : "0") + message.Key;
-                if (!_rows.TryGetValue(id, out var row) || row.Text != message.Text || row.Extra != message.Extra)
+                if (!_rows.TryGetValue(id, out var row) || row.Text != message.Text || row.Extra != message.Extra || row.Message.Reply != message.Reply)
                     _rows[id] = row = message.IsNote ? new MessageView(message) { Row = NoteRow(message) } : MessageRow(message);
                 row.Message = message;
                 if (!row.IsDrawn)
@@ -888,7 +904,7 @@ namespace Campfire.Pages
             {
                 content = RoomCard(message);
             }
-            else if (parts.Count == 1 && parts[0].Sticker != null)
+            else if (message.Reply == null && parts.Count == 1 && parts[0].Sticker != null)
             {
                 content = StickerImage(parts[0].Sticker, 72);
                 content.ToolTip = parts[0].Sticker;
@@ -901,28 +917,58 @@ namespace Campfire.Pages
                 if (parts.Any(part => part.Sticker != null))
                     text.LineHeight = 26;
                 text.SetResourceReference(TextBlock.ForegroundProperty, "Brush1");
-                var bubble = new Border { Padding = new Thickness(11, 7, 11, 7), CornerRadius = new CornerRadius(8), Child = text };
+                var bubble = new Border { Padding = new Thickness(11, 7, 11, 7), CornerRadius = new CornerRadius(8), Child = WithQuote(text, message.Reply) };
                 bubble.SetResourceReference(Border.BackgroundProperty, message.Mine ? "Brush6" : "BrushSurface");
                 content = bubble;
             }
             content.MaxWidth = 330;
             content.MouseRightButtonUp += (sender, e) => ShowMessageMenu(view.Message);
+            DispatcherTimer hold = null;
+            void StopHold()
+            {
+                hold?.Stop();
+                hold = null;
+            }
+            content.PreviewMouseLeftButtonDown += (sender, e) =>
+            {
+                StopHold();
+                hold = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(550) };
+                hold.Tick += (s, args) =>
+                {
+                    StopHold();
+                    if (content.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed && IsViewing(_peer))
+                        ShowMessageMenu(view.Message);
+                };
+                hold.Start();
+            };
+            content.PreviewMouseLeftButtonUp += (sender, e) => StopHold();
+            content.MouseLeave += (sender, e) => StopHold();
+            content.Unloaded += (sender, e) => StopHold();
 
             bool named = message.By != null && !message.Mine;
-            var avatar = new AvatarView(message.Mine ? FriendService.Me : SenderOf(message.By, message.Name), 32);
+            var senderPerson = message.Mine ? FriendService.Me : SenderOf(message.By, DisplayNameOf(message));
+            var avatar = new AvatarView(senderPerson, 32);
+            if (FriendService.Community && FriendService.FindGroup(_peer) != null)
+                BindMember(avatar, _peer, senderPerson);
+            else if (FriendService.Community && !message.Mine)
+                CommunityDrawer.Bind(avatar, senderPerson);
             if (named)
             {
                 avatar.Cursor = Cursors.Hand;
-                avatar.ToolTip = "@" + message.Name;
-                avatar.MouseLeftButtonUp += (sender, e) => Mention(message.Name);
+                avatar.ToolTip = "@" + DisplayNameOf(message);
+                if (!FriendService.Community)
+                    avatar.MouseLeftButtonUp += (sender, e) => Mention(DisplayNameOf(message));
+                avatar.MouseRightButtonUp += (sender, e) => Mention(DisplayNameOf(message));
             }
             var column = new StackPanel { Margin = new Thickness(8, 0, 8, 0) };
             var side = message.Mine ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             content.HorizontalAlignment = side;
             if (named)
             {
-                var name = new TextBlock { Text = message.Name, FontSize = 11, Margin = new Thickness(1, 0, 0, 3) };
+                var name = new TextBlock { Text = DisplayNameOf(message), FontSize = 11, Margin = new Thickness(1, 0, 0, 3) };
                 name.SetResourceReference(TextBlock.ForegroundProperty, "BrushGray4");
+                name.Cursor = Cursors.Hand;
+                name.MouseLeftButtonUp += (sender, e) => Mention(DisplayNameOf(message));
                 column.Children.Add(name);
             }
             column.Children.Add(content);
@@ -964,10 +1010,14 @@ namespace Campfire.Pages
                     view.Label.Inlines.Add(new Run(part.Text.Substring(at)));
                 start += part.Text.Length;
             }
+            if (!view.Message.Mine && view.Text.Contains("@"))
+                foreach (Run run in view.Label.Inlines.OfType<Run>().Where(r => r.Text.Contains("@")).ToList())
+                    HighlightMentions(view.Label, run);
             if (view.Marked && view.Lines == null && view.Content is Border bubble)
             {
+                if (bubble.Child is StackPanel children) children.Children.Remove(view.Label);
                 bubble.Child = null;
-                bubble.Child = new Grid { Children = { view.Label, (view.Lines = new WavyUnderline.Layer()) } };
+                bubble.Child = WithQuote(new Grid { Children = { view.Label, (view.Lines = new WavyUnderline.Layer()) } }, view.Message.Reply);
                 if (Motion.Enabled)
                 {
                     view.Lines.Opacity = 0;
@@ -1074,7 +1124,7 @@ namespace Campfire.Pages
         {
             PopMore.IsOpen = false;
             string action = (string)((Button)sender).Tag, peer = _peer;
-            var friend = peer == null ? null : FriendService.Find(peer);
+            var friend = peer == null ? null : FriendService.Contact(peer);
             if (friend == null)
                 return;
             if (action == "pin")
@@ -1256,7 +1306,8 @@ namespace Campfire.Pages
             ResetInput();
             _drafts.Remove(_peer);
             _atBottom = true;
-            _ = FriendService.SendAsync(_peer, text);
+            _ = FriendService.SendAsync(_peer, text, reply: _reply);
+            SetReply(null);
         }
 
         // ======================== Stickers ========================
@@ -1545,7 +1596,14 @@ namespace Campfire.Pages
                 radio.IsChecked = HasLists && FriendService.Share == (string)radio.Tag;
                 radio.IsEnabled = HasLists;
             }
+            ChkDirect.Visibility = ShownWhen(FriendService.Community && HasLists);
+            ChkDirect.IsChecked = FriendService.AllowDirect;
             ChkNotices.IsChecked = FriendService.Notices;
+            ChkMuteInteractions.IsChecked = FriendService.InteractionsMuted;
+            ChkComments.IsEnabled = ChkLikes.IsEnabled = ChkFollows.IsEnabled = ChkMuteInteractions.IsChecked != true;
+            ChkComments.IsChecked = FriendService.CommentNotices;
+            ChkLikes.IsChecked = FriendService.LikeNotices;
+            ChkFollows.IsChecked = FriendService.FollowNotices;
             var blocked = FriendService.Blocked;
             Note(LabBlocked, HasLists && blocked.Count == 0 ? Label("NoBlocked") : null, "BrushGray4");
             _blockedRows.Show(blocked, person => person.Id, person => PersonRow(person, null, ActionButton("Unblock", "PclTextButton", "unblock", person, LabBlocked)),
@@ -1576,6 +1634,28 @@ namespace Campfire.Pages
                 return;
             bool done = await FriendService.EraseSavedAsync();
             ShowSaved(Label(done ? "SavedCleared" : "SavedNotCleared"), !done);
+        }
+
+        private async void ChkDirect_Click(object sender, RoutedEventArgs e)
+        {
+            ChkDirect.IsEnabled = false;
+            var error = await FriendService.SetDirectAsync(ChkDirect.IsChecked == true);
+            ChkDirect.IsEnabled = true;
+            ChkDirect.IsChecked = FriendService.AllowDirect;
+            if (error != null) Note(LabBlocked, Problem(error), "BrushRed");
+        }
+
+        private void InteractionSetting_Click(object sender, RoutedEventArgs e)
+        {
+            FriendService.CommentNotices = ChkComments.IsChecked == true;
+            FriendService.LikeNotices = ChkLikes.IsChecked == true;
+            FriendService.FollowNotices = ChkFollows.IsChecked == true;
+        }
+
+        private void ChkMuteInteractions_Click(object sender, RoutedEventArgs e)
+        {
+            FriendService.InteractionsMuted = ChkMuteInteractions.IsChecked == true;
+            ChkComments.IsEnabled = ChkLikes.IsEnabled = ChkFollows.IsEnabled = !FriendService.InteractionsMuted;
         }
 
         private void ChkNotices_Click(object sender, RoutedEventArgs e)

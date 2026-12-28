@@ -14,6 +14,7 @@ namespace Campfire.Link.Lobby
     internal sealed class LobbyRoom
     {
         public string Id { get; set; }
+        public string Creator { get; set; }
 
         public string Title { get; set; }
 
@@ -192,6 +193,12 @@ namespace Campfire.Link.Lobby
                 await Task.Delay(OnlineService.RateLimitWait, cancellation).ConfigureAwait(false);
                 json = await SendAsync(HttpMethod.Get, "/v1/lobby", null, null, cancellation).ConfigureAwait(false);
             }
+            return Parse(json);
+        }
+
+        /// <summary>Reads a list; pictures it leaves out are taken from <paramref name="known"/>.</summary>
+        internal static LobbyList Parse(Dictionary<string, object> json, LobbyList known = null)
+        {
             return new LobbyList
             {
                 Enabled = !(Value(json, "enabled") is bool enabled) || enabled,
@@ -204,6 +211,7 @@ namespace Campfire.Link.Lobby
                     Id = Str(r, "id"),
                     Title = Str(r, "title"),
                     Host = Str(r, "host"),
+                    Creator = Str(r, "creator"),
                     Version = Str(r, "version"),
                     Map = Str(r, "map"),
                     Tags = Strings(r, "tags"),
@@ -212,7 +220,7 @@ namespace Campfire.Link.Lobby
                     Country = Str(r, "country"),
                     Region = Str(r, "region"),
                     Locked = Value(r, "locked") is bool locked && locked,
-                    Icon = Base64(Str(r, "icon")),
+                    Icon = Value(r, "sameIcon") is bool same && same ? known?.Rooms.FirstOrDefault(old => old.Id == Str(r, "id"))?.Icon : Base64(Str(r, "icon")),
                     Description = Str(r, "description"),
                     Voice = Value(r, "voice") is bool voice && voice,
                     CreatedAt = Value(r, "createdAt") is double ms ? DateTimeOffset.FromUnixTimeMilliseconds((long)ms).UtcDateTime : DateTime.UtcNow,

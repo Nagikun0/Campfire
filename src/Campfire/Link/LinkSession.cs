@@ -513,6 +513,7 @@ namespace Campfire.Link
             var run = Begin(LinkRole.Guest);
             var token = run.Token;
             Code = code;
+            Online.Telemetry.Count("join.start");
             try
             {
                 EnsureSupportedSystem();
@@ -602,6 +603,7 @@ namespace Campfire.Link
             var hostPlayer = Players.FirstOrDefault(p => p.Kind == PlayerKind.Host);
             RoomHistory.Record(false, Code, hostPlayer?.Name, Edition);
             Online.Telemetry.Count("link.join");
+            Online.Telemetry.Count(HostPeer?.IsDirect == true ? "join.direct" : "join.relay");
             OnChanged();
         }
 
@@ -1544,6 +1546,8 @@ namespace Campfire.Link
             if (Stage == LinkStage.Idle)
                 return;
             LinkLog.Info("Room stopped by the user.");
+            if (Role == LinkRole.Guest && Stage == LinkStage.Working)
+                Online.Telemetry.Count("join.cancel");
             Release();
             Role = LinkRole.None;
             Stage = LinkStage.Idle;
@@ -1655,12 +1659,22 @@ namespace Campfire.Link
                 ex = new LinkException(rejected.Full ? "Link.Error.RoomFull" : rejected.NotAllowed ? "Link.Error.NotAllowed"
                     : rejected.Blocked ? "Link.Error.Blocked" : "Link.Error.Removed");
             Error = ex as LinkException ?? new LinkException(ex, "Link.Error.Unexpected", ex.Message);
+            CountFailedJoin();
             LinkLog.Error("Room failed: " + Error.Message, ex is LinkException ? ex.InnerException : ex);
             if (_network != null)
                 LinkLog.Info("Recent network output:" + Environment.NewLine + _network.GetRecentOutput());
             Release();
             Stage = LinkStage.Failed;
             OnChanged();
+        }
+
+        /// <summary>Counts why a room could not be entered, without anything about the room.</summary>
+        private void CountFailedJoin()
+        {
+            if (Role != LinkRole.Guest || Stage != LinkStage.Working)
+                return;
+            string reason = new string(Error.TextKey.Split('.').Last().ToLowerInvariant().Where(c => c >= 'a' && c <= 'z').Take(20).ToArray());
+            Online.Telemetry.Count("join.fail." + reason);
         }
 
         /// <summary>

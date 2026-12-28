@@ -1,5 +1,17 @@
 package top.mccampfire.app.feature.forum
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.TextFieldValue
+import top.mccampfire.app.feature.friends.MentionList
+import top.mccampfire.app.feature.friends.observe
+import top.mccampfire.app.friends.ForumCenter
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -60,6 +72,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -84,6 +97,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeroui.kit.components.AccentBanner
 import com.zeroui.kit.components.ArrowPreference
@@ -121,13 +135,13 @@ import top.mccampfire.app.feature.friends.appContainer
 import top.mccampfire.app.feature.friends.frostedShadow
 import top.mccampfire.app.feature.friends.messageTime
 import top.mccampfire.app.friends.BlockedWords
-import top.mccampfire.app.friends.ForumBoards
 import top.mccampfire.app.friends.ForumComment
 import top.mccampfire.app.friends.ForumItem
 import top.mccampfire.app.friends.ForumPost
 import top.mccampfire.app.friends.ForumReplies
 import top.mccampfire.app.friends.ForumThread
 import top.mccampfire.app.friends.FriendsStage
+import top.mccampfire.app.friends.Mentions
 import top.mccampfire.app.friends.Person
 import top.mccampfire.app.friends.RichText
 import top.mccampfire.app.friends.canManage
@@ -142,6 +156,8 @@ import top.mccampfire.app.ui.glass.isPlainStyle
 import top.mccampfire.app.ui.motion.Arrivals
 import top.mccampfire.app.ui.motion.RevealRows
 import top.mccampfire.app.ui.motion.Swap
+import top.mccampfire.app.ui.motion.Unfold
+import top.mccampfire.app.ui.motion.afterEntrance
 import top.mccampfire.app.ui.motion.animatedColor
 import top.mccampfire.app.ui.motion.arriving
 import top.mccampfire.app.ui.motion.movingRow
@@ -151,13 +167,14 @@ import top.mccampfire.app.ui.wavyUnderline
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.More
 
-private enum class ItemAction { Pin, Lock, Move, Approve, Remove, Ban, Delete, Report, Block }
+private enum class ItemAction { Edit, Pin, Lock, Move, Approve, Remove, Ban, Delete, Report, Block }
 
 /** One post with its comments. */
 @Composable
-fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
+fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenChat: (String) -> Unit, onOpenPost: (Long) -> Unit, onOpenProfile: (String) -> Unit, onEdit: () -> Unit, targetId: Long = 0, answering: Boolean = false) {
     val container = appContainer()
     val forum = container.forum
+    val boards by forum.boards.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -167,28 +184,76 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
     val reduced = LocalReducedMotion.current
     val glass = rememberPanelBackdrop()
     var barHeight by remember { mutableIntStateOf(0) }
-    val ui by container.friends.state.collectAsStateWithLifecycle()
+    val ui by container.friends.observe { it.account }
     val opened by forum.thread.collectAsStateWithLifecycle()
-    val thread = opened?.takeIf { it.id == id } ?: ForumThread(id, loading = true)
+    val thread = afterEntrance(opened?.takeIf { it.id == id } ?: forum.previousThread(id) ?: remember(id) { ForumThread(id, loading = true, preview = forum.listed(id)) })
     val post = thread.post
     val card = post ?: thread.preview
     val online = ui.stage == FriendsStage.Online
-    var text by rememberSaveable(id) { mutableStateOf("") }
+    var draft by rememberSaveable(id, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var reply by remember(id) { mutableStateOf<ForumComment?>(null) }
     var sent by remember(id) { mutableStateOf<Long?>(null) }
     var fresh by remember(id) { mutableStateOf<Long?>(null) }
-    val arrivals = remember(id) { Arrivals(listState) }
+    val arrivals = remember(id) { Arrivals(listState, if (card == null) emptyList() else listOf("post")) }
     val sliding = rememberSliding(thread.floors.map { it.id })
     var busy by remember { mutableStateOf(false) }
     var joining by remember(id) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var blocked by remember(id) { mutableStateOf(emptyList<String>()) }
-    val marked = remember(blocked, text) { BlockedWords.find(text, blocked) }
+    val marked = remember(blocked, draft.text) { BlockedWords.find(draft.text, blocked) }
     var menu by remember { mutableStateOf<ForumItem?>(null) }
     var asking by remember { mutableStateOf<Pair<ItemAction, ForumItem>?>(null) }
+    val personSaver = remember {
+        listSaver<Person?, Any>(
+            save = { if (it == null) emptyList() else listOf(it.id, it.nickname, it.avatarTag, it.role, it.level) },
+            restore = { Person(it[0] as String, it[1] as String, it[2] as String, role = it[3] as Int, level = it[4] as Int) },
+        )
+    }
+    var viewing by rememberSaveable(id, ui.myId, stateSaver = personSaver) { mutableStateOf<Person?>(null) }
+    val onAuthor: ((Person) -> Unit)? = if (ui.communityVersion > 0) { user ->
+        focus.clearFocus()
+        viewing = user
+    } else null
 
-    LaunchedEffect(id, online) { if (online) forum.open(id) }
+    var located by rememberSaveable(id, targetId) { mutableStateOf(false) }
+    ViewingInteractions(id)
+    LifecycleResumeEffect(id) {
+        forum.watch(id)
+        onPauseOrDispose { forum.unwatch(id) }
+    }
+    LaunchedEffect(id, online, targetId) { if (online) forum.open(id, targetId) }
+    LaunchedEffect(id, targetId, thread) {
+        if (targetId == 0L || located || thread.loading || post == null || thread.error != null) return@LaunchedEffect
+        val index = thread.floors.indexOfFirst { floor ->
+            floor.id == targetId || thread.replies[floor.id]?.comments?.any { it.id == targetId } == true
+        }
+        if (index < 0) return@LaunchedEffect
+        val floor = thread.floors[index]
+        val target = if (floor.id == targetId) floor else thread.replies.getValue(floor.id).comments.first { it.id == targetId }
+        withFrameNanos { }
+        listState.scrollToItem(index + if (post.locked || !post.isPublic) 3 else 2)
+        sent = targetId
+        fresh = targetId
+        if (answering && post.isPublic && (!post.locked || ui.isForumStaff)) {
+            reply = target
+            withFrameNanos { }
+            field.requestFocus()
+            keyboard?.show()
+        }
+        located = true
+        delay(1500)
+        if (fresh == targetId) fresh = null
+    }
     LaunchedEffect(ui.stage) { if (ui.stage == FriendsStage.SignedOut || ui.stage == FriendsStage.Banned) onBack() }
+
+    // Who can be mentioned: the writers in the loaded thread and the friends.
+    val friendList by container.friends.observe { it.friends }
+    val people = remember(thread, friendList, ui.myId) {
+        val writers = thread.floors + thread.replies.values.flatMap { it.comments }
+        (listOfNotNull(card?.author) + writers.flatMap { listOfNotNull(it.author, it.replyTo) } + friendList)
+            .filter { it.id != ui.myId && it.nickname.isNotBlank() }
+            .distinctBy { it.id }
+    }
 
     fun run(action: suspend () -> String?) {
         scope.launch { error = action() }
@@ -201,12 +266,12 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
         blocked = emptyList()
         scope.launch {
             val target = reply
-            val answer = forum.comment(id, text, target)
+            val answer = forum.comment(id, draft.text, target, Mentions.find(draft.text, people))
             busy = false
             error = answer.error
             blocked = answer.blocked
             if (answer.error != null) return@launch
-            text = ""
+            draft = TextFieldValue()
             reply = null
             focus.clearFocus()
             if (target != null) {
@@ -224,7 +289,7 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
     val plain = isPlainStyle()
     val base = if (plain) glassColors().plain else ZeroTheme.colors.page
     PageFrame(
-        title = stringResource(card?.let { boardName(it.board) } ?: R.string.forum_post),
+        title = card?.let { boardName(it.board) } ?: stringResource(R.string.forum_post),
         list = listState,
         plain = plain,
         onBack = onBack,
@@ -263,7 +328,7 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
                             }
                         }
                         item(key = "post") {
-                            PostBody(card, plain, movingRow(sliding).arriving(arrivals, "post"), onLike = { run { forum.like(card) } }, onSave = { run { forum.save(card) } }, loaded = post != null) {
+                            PostBody(card, plain, movingRow(sliding).arriving(arrivals, "post"), onAuthor, onLike = { run { forum.like(card) } }, onSave = { run { forum.save(card) } }, loaded = post != null) {
                                 val joined = card.group?.let { ui.group(it.id) }
                                 GroupAction(
                                     step = when {
@@ -282,7 +347,7 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
                                             joining = false
                                         }
                                     },
-                                    onOpen = { joined?.let { onOpenGroup(it.id) } },
+                                    onOpen = { joined?.let { onOpenChat(it.id) } },
                                 )
                             }
                         }
@@ -323,6 +388,7 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
                                     keyboard?.show()
                                 },
                                 onMenu = { menu = it },
+                                onAuthor = onAuthor,
                                 onToggle = {
                                     val top = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == floor.id }
                                     if (thread.replies[floor.id]?.open == true && top != null && top.offset < 0) {
@@ -340,7 +406,7 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
                             AccentBanner(stringResource(forumError(problem)), ForumBlock.fillMaxWidth(), danger = true)
                         }
                         problem != null -> item(key = "error") {
-                            Problem(problem, alone = card == null, modifier = if (card == null) Modifier else Modifier.delayedFadeIn(0)) { if (post == null || thread.next == 0L) forum.open(id) else forum.loadMoreComments() }
+                            Problem(problem, alone = card == null, modifier = if (card == null) Modifier else Modifier.delayedFadeIn(0)) { if (post == null || thread.next == 0L || !located && targetId > 0) forum.open(id, targetId) else forum.loadMoreComments() }
                         }
                         post == null -> item(key = "loading") { Busy() }
                         thread.loading && thread.next != 0L -> item(key = "more") { Busy() }
@@ -371,6 +437,7 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
                         danger = true,
                     )
                 }
+                if (canComment) MentionList(glass, draft, people, side = 0.dp) { draft = it }
                 AnimatedVisibility(
                     visible = canComment,
                     enter = if (reduced) EnterTransition.None else slideInVertically(tween(320)) { it } + fadeIn(tween(220)),
@@ -378,15 +445,16 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
                 ) {
                     CommentBar(
                         backdrop = glass,
-                        text = text,
+                        draft = draft,
                         marked = marked,
                         reply = reply,
                         enabled = online && !busy,
                         busy = busy,
                         field = field,
-                        onTextChange = {
+                        onDraftChange = {
                             error = null
-                            text = it.limited(ForumComment.BodyLimit)
+                            val kept = it.text.limited(ForumComment.BodyLimit)
+                            draft = if (kept == it.text) it else TextFieldValue(kept, TextRange(kept.length))
                         },
                         onCancelReply = { reply = null },
                         onSend = ::send,
@@ -396,12 +464,35 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
         }
     }
 
+    viewing?.takeIf { ui.communityVersion > 0 }?.let { user ->
+        UserSheet(
+            initial = user,
+            onDismiss = { viewing = null },
+            onChat = onOpenChat,
+            onHome = {
+                forum.keepPosition(id)
+                onOpenProfile(it)
+            },
+            onPost = { target ->
+                if (target != id) {
+                    forum.keepPosition(id)
+                    onOpenPost(target)
+                }
+            },
+            onBlocked = {
+                if (post?.author?.id == user.id) onBack()
+                if (reply?.author?.id == user.id || thread.floors.any { it.author?.id == user.id && it.id == reply?.let(thread::floorOf) }) reply = null
+            },
+        )
+    }
+
     menu?.let { item ->
         val mine = item.author?.id == ui.myId
         ManagedBottomSheet(onDismiss = { menu = null }, title = authorName(item.author)) {
             Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
                 val manages = !mine && ui.canManage(item.author)
                 val actions = buildList {
+                    if (mine && item is ForumPost && ui.communityVersion > 0 && !item.removed && !item.locked) add(ItemAction.Edit)
                     if (item is ForumPost && (manages || mine && ui.isForumStaff)) addAll(listOf(ItemAction.Pin, ItemAction.Lock, ItemAction.Move))
                     when {
                         mine -> add(ItemAction.Delete)
@@ -418,6 +509,7 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
                     ArrowPreference(
                         title = stringResource(
                             when (action) {
+                                ItemAction.Edit -> R.string.forum_edit
                                 ItemAction.Pin -> if ((item as? ForumPost)?.pinned == true) R.string.forum_staff_unpin else R.string.forum_staff_pin
                                 ItemAction.Lock -> if ((item as? ForumPost)?.locked == true) R.string.forum_staff_unlock else R.string.forum_staff_lock
                                 ItemAction.Move -> R.string.forum_staff_move
@@ -433,6 +525,10 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
                             close {
                                 menu = null
                                 when {
+                                    action == ItemAction.Edit && item is ForumPost -> {
+                                        forum.revision = ForumCenter.Revision(item)
+                                        onEdit()
+                                    }
                                     action == ItemAction.Pin && item is ForumPost -> run { forum.pin(item, !item.pinned) }
                                     action == ItemAction.Lock && item is ForumPost -> run { forum.lock(item, !item.locked) }
                                     action == ItemAction.Approve && item is ForumPost -> run { forum.approve(item) }
@@ -448,11 +544,11 @@ fun ForumPostPage(id: Long, onBack: () -> Unit, onOpenGroup: (String) -> Unit) {
 
     asking?.let { (action, item) ->
         when (action) {
-            ItemAction.Pin, ItemAction.Lock, ItemAction.Approve -> Unit
+            ItemAction.Edit, ItemAction.Pin, ItemAction.Lock, ItemAction.Approve -> Unit
             ItemAction.Move -> ChoiceDialog(
                 title = stringResource(R.string.forum_staff_move),
                 message = stringResource(R.string.forum_staff_move_message),
-                options = ForumBoards.map { it to stringResource(boardName(it)) },
+                options = boards.map { it.key to boardName(it.key) },
                 confirmText = stringResource(R.string.forum_staff_move_button),
                 chosen = (item as? ForumPost)?.board,
                 onDismiss = { asking = null },
@@ -540,15 +636,16 @@ private fun PostBody(
     post: ForumPost,
     plain: Boolean,
     modifier: Modifier,
+    onAuthor: ((Person) -> Unit)?,
     onLike: () -> Unit,
     onSave: () -> Unit,
     loaded: Boolean = true,
     groupAction: @Composable () -> Unit,
 ) {
-    val ui by appContainer().friends.state.collectAsStateWithLifecycle()
+    val ui by appContainer().friends.observe { it.account }
     val growing = if (LocalReducedMotion.current) Modifier else Modifier.animateContentSize()
     Block(plain, modifier, PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 6.dp), PaddingValues(start = PlainMargin, top = 10.dp, end = PlainMargin, bottom = 4.dp)) {
-        AuthorLine(post, 40.dp) { StateBadge(post, Modifier.padding(start = 8.dp)) }
+        AuthorLine(post, 40.dp, onAuthor = onAuthor) { StateBadge(post, Modifier.padding(start = 8.dp)) }
         Spacer(Modifier.height(14.dp))
         SelectionContainer {
             Column(growing) {
@@ -557,9 +654,11 @@ private fun PostBody(
                 RichBody(remember(post.body, post.style) { RichText.of(post.body, post.style) })
             }
         }
+        PostPhotos(post)
         post.group?.let { GroupCard(ui.group(it.id) ?: it, 40.dp, Modifier.padding(top = 14.dp), groupAction) }
         Reveal(loaded) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (post.editedAt > 0) Text(stringResource(R.string.forum_edited), color = ZeroTheme.colors.contentMuted, fontSize = 12.sp)
                 Spacer(Modifier.weight(1f))
                 SaveButton(post, onSave)
                 LikeButton(post, onLike)
@@ -633,19 +732,20 @@ private fun FloorCard(
     onLike: (ForumComment) -> Unit,
     onReply: (ForumComment) -> Unit,
     onMenu: (ForumComment) -> Unit,
+    onAuthor: ((Person) -> Unit)?,
     onToggle: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier,
 ) {
     Block(plain, modifier, PaddingValues(start = 14.dp, top = 12.dp, end = 4.dp, bottom = 4.dp), PaddingValues(start = PlainMargin, top = 14.dp, end = 10.dp, bottom = 2.dp), separated) {
-        CommentRow(floor, floor.id, 36.dp, canReply, shown, onLike, onReply, onMenu)
+        CommentRow(floor, floor.id, 36.dp, canReply, shown, onLike, onReply, onMenu, onAuthor)
         Column(Modifier.padding(start = FloorIndent)) {
-            Reveal(replies?.open == true && replies.comments.isNotEmpty()) {
-                RevealRows(replies?.comments.orEmpty(), { it.id }) { CommentRow(it, floor.id, 26.dp, canReply, shown, onLike, onReply, onMenu) }
+            Unfold(replies?.open == true && replies.comments.isNotEmpty()) {
+                RevealRows(replies?.comments.orEmpty(), { it.id }) { CommentRow(it, floor.id, 26.dp, canReply, shown, onLike, onReply, onMenu, onAuthor) }
             }
             val footer = when {
                 replies?.loading == true -> FloorFooter.Loading
-                replies?.open == true && replies.comments.isNotEmpty() -> if (replies.next != 0L) FloorFooter.More else FloorFooter.Hide
+                replies?.open == true && replies.comments.isNotEmpty() -> if (replies.next != 0L || !replies.loaded && floor.replies > replies.comments.size) FloorFooter.More else FloorFooter.Hide
                 floor.replies > 0 -> FloorFooter.Show
                 else -> FloorFooter.None
             }
@@ -697,6 +797,7 @@ private fun CommentRow(
     onLike: (ForumComment) -> Unit,
     onReply: (ForumComment) -> Unit,
     onMenu: (ForumComment) -> Unit,
+    onAuthor: ((Person) -> Unit)?,
 ) {
     val colors = ZeroTheme.colors
     if (comment.gone) {
@@ -709,27 +810,37 @@ private fun CommentRow(
         return
     }
     val context = LocalContext.current
-    Row(Modifier.shownIn(shown, comment.id).flashing(shown.fresh == comment.id, colors.accent).fillMaxWidth()) {
-        PersonAvatar(comment.author ?: Person("", ""), avatar, modifier = Modifier.padding(top = 2.dp))
+    Row(Modifier.shownIn(shown, comment.id).flashing(shown.fresh == comment.id, colors.accent).fillMaxWidth()
+        .then(if (canReply && comment.isPublic) Modifier.clickable(onClickLabel = stringResource(R.string.forum_reply)) { onReply(comment) } else Modifier)) {
+        PersonAvatar(comment.author ?: Person("", ""), avatar, modifier = Modifier.padding(top = 2.dp).authorTap(comment.author, onAuthor) { onMenu(comment) })
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val name = authorName(comment.author)
                 val answered = comment.replyId != 0L && comment.replyId != floor
                 Text(
-                    text = if (answered) "$name ▸ ${authorName(comment.replyTo)}" else name,
+                    text = name,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = colors.contentMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f, fill = false).authorTap(comment.author, onAuthor) { onMenu(comment) },
                 )
+                if (onAuthor != null) LevelBadge(comment.author)
                 RoleBadge(comment.author)
+                if (answered) {
+                    Text(" ▸ ", fontSize = 13.sp, color = colors.contentMuted)
+                    Text(
+                        authorName(comment.replyTo), fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        color = colors.contentMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).authorTap(comment.replyTo, onAuthor) { onMenu(comment) },
+                    )
+                }
                 StateBadge(comment, Modifier.padding(start = 8.dp))
             }
             SelectionContainer(Modifier.padding(top = 2.dp, end = 10.dp)) {
-                Text(text = comment.body, fontSize = 15.sp, lineHeight = 22.sp, color = colors.content)
+                BasicText(text = mentionText(comment, onAuthor), style = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, color = colors.content))
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -738,18 +849,6 @@ private fun CommentRow(
                     color = colors.contentMuted,
                     maxLines = 1,
                 )
-                if (canReply && comment.isPublic) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(role = Role.Button) { onReply(comment) }
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(text = stringResource(R.string.forum_reply), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.contentMuted, maxLines = 1)
-                    }
-                }
                 Spacer(Modifier.weight(1f))
                 LikeButton(comment, { onLike(comment) })
                 IconButton(onClick = { onMenu(comment) }) {
@@ -759,6 +858,29 @@ private fun CommentRow(
                         tint = colors.contentMuted,
                         modifier = Modifier.size(18.dp),
                     )
+                }
+            }
+        }
+    }
+}
+
+/** The text of [comment] with the mentioned names marked; a tap on one opens that account. */
+@Composable
+private fun mentionText(comment: ForumComment, onAuthor: ((Person) -> Unit)?): AnnotatedString {
+    val accent = ZeroTheme.colors.accent
+    val open by rememberUpdatedState(onAuthor)
+    return remember(comment.body, comment.mentions, accent) {
+        buildAnnotatedString {
+            append(comment.body)
+            for (person in comment.mentions) {
+                if (person.nickname.isEmpty()) continue
+                var at = comment.body.indexOf(person.nickname, 1)
+                while (at > 0) {
+                    if (comment.body[at - 1] in "@＠") {
+                        val link = LinkAnnotation.Clickable(person.id, TextLinkStyles(SpanStyle(color = accent))) { open?.invoke(person) }
+                        addLink(link, at - 1, at + person.nickname.length)
+                    }
+                    at = comment.body.indexOf(person.nickname, at + 1)
                 }
             }
         }
@@ -776,13 +898,13 @@ private const val CommentLines = 5
 @Composable
 private fun CommentBar(
     backdrop: PanelBackdrop,
-    text: String,
+    draft: TextFieldValue,
     marked: List<IntRange>,
     reply: ForumComment?,
     enabled: Boolean,
     busy: Boolean,
     field: FocusRequester,
-    onTextChange: (String) -> Unit,
+    onDraftChange: (TextFieldValue) -> Unit,
     onCancelReply: () -> Unit,
     onSend: () -> Unit,
 ) {
@@ -817,8 +939,8 @@ private fun CommentBar(
             var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
             Row(Modifier.heightIn(min = BarHeight).padding(end = 6.dp), verticalAlignment = Alignment.Bottom) {
                 BasicTextField(
-                    value = text,
-                    onValueChange = onTextChange,
+                    value = draft,
+                    onValueChange = onDraftChange,
                     textStyle = fieldStyle(16.sp, 22.sp, colors.content),
                     cursorBrush = SolidColor(colors.accent),
                     onTextLayout = { layout = it },
@@ -832,12 +954,12 @@ private fun CommentBar(
                         .focusRequester(field),
                     decorationBox = { inner ->
                         Box(Modifier.wavyUnderline(marked) { layout }) {
-                            if (text.isEmpty()) BasicText(stringResource(R.string.forum_commenthint), style = fieldStyle(16.sp, 22.sp, colors.contentMuted), maxLines = 1)
+                            if (draft.text.isEmpty()) BasicText(stringResource(R.string.forum_commenthint), style = fieldStyle(16.sp, 22.sp, colors.contentMuted), maxLines = 1)
                             inner()
                         }
                     },
                 )
-                val ready = enabled && text.isNotBlank()
+                val ready = enabled && draft.text.isNotBlank()
                 val source = remember { MutableInteractionSource() }
                 val fill by animatedColor(if (ready || busy) colors.accent else colors.content.copy(alpha = 0.1f))
                 val tint by animatedColor(if (ready || busy) colors.onAccent else colors.contentMuted)

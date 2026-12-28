@@ -44,7 +44,6 @@ import top.mccampfire.app.R
 import top.mccampfire.app.feature.friends.PersonAvatar
 import top.mccampfire.app.feature.friends.messageTime
 import top.mccampfire.app.feature.lobby.ageText
-import top.mccampfire.app.friends.ForumBoards
 import top.mccampfire.app.friends.ForumFeed
 import top.mccampfire.app.friends.ForumPost
 import top.mccampfire.app.friends.Person
@@ -59,30 +58,13 @@ import top.mccampfire.app.ui.glass.PlainRow
 
 private const val DayMillis = 24 * 60 * 60_000L
 
-/** The boards in the capsule under the title. */
-internal val SegmentBoards = listOf(ForumFeed.All) + ForumBoards
-
-/** Short name of a board. */
-internal fun boardShortName(board: String): Int = when (board) {
-    "link" -> R.string.forum_board_link_short
-    "maps" -> R.string.forum_board_maps_short
-    else -> boardName(board)
-}
-
-internal fun boardIcon(board: String): Int = when (board) {
-    "link" -> R.drawable.ic_tab_link
-    "help" -> R.drawable.ic_board_help
-    "maps" -> R.drawable.ic_board_maps
-    else -> R.drawable.ic_tab_forum
-}
-
 @Composable
 internal fun boardColor(board: String): Color {
     val dark = ZeroTheme.isDark
-    return when (board) {
-        "link" -> if (dark) Color(0xFF30D158) else Color(0xFF2FB457)
-        "help" -> if (dark) Color(0xFFFF9F0A) else Color(0xFFF59000)
-        "maps" -> if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+    return when (boardOf(board)?.icon) {
+        "game", "server" -> if (dark) Color(0xFF30D158) else Color(0xFF2FB457)
+        "help", "bell", "star" -> if (dark) Color(0xFFFF9F0A) else Color(0xFFF59000)
+        "map", "chip", "tools", "code" -> if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
         else -> if (dark) Color(0xFFBF5AF2) else Color(0xFFAF52DE)
     }
 }
@@ -91,9 +73,9 @@ internal fun boardColor(board: String): Color {
 @Composable
 internal fun BoardLabel(board: String, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(boardIcon(board)), contentDescription = null, tint = boardColor(board), modifier = Modifier.size(15.dp))
+        BoardIcon(board, 15.dp, boardColor(board))
         Spacer(Modifier.width(5.dp))
-        Text(text = stringResource(boardName(board)), fontSize = 13.sp, color = ZeroTheme.colors.contentMuted, maxLines = 1)
+        Text(text = boardName(board), fontSize = 13.sp, color = ZeroTheme.colors.contentMuted, maxLines = 1)
     }
 }
 
@@ -121,10 +103,14 @@ internal fun ForumGlassBar(
     backdrop: Backdrop,
     plain: Boolean,
     onTop: () -> Unit,
-    onBoard: (String) -> Unit,
+    labels: List<String>,
+    selected: Int,
+    onBoard: (Int) -> Unit,
     onMine: (() -> Unit)?,
     onBack: () -> Unit,
     onNew: (() -> Unit)?,
+    unread: Int?,
+    onMessages: () -> Unit,
     onStaff: (() -> Unit)? = null,
 ) {
     val mine = board == ForumFeed.Mine
@@ -144,6 +130,7 @@ internal fun ForumGlassBar(
             null
         } else {
             {
+                if (unread != null) InteractionBell(unread, onMessages)
                 AnimatedVisibility(
                     visible = onStaff != null && !mine,
                     enter = if (reduced) EnterTransition.None else expandHorizontally(spring(stiffness = 500f)) + fadeIn(),
@@ -177,9 +164,9 @@ internal fun ForumGlassBar(
             ) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     GlassSegments(
-                        labels = SegmentBoards.map { stringResource(boardShortName(it)) },
-                        selected = SegmentBoards.indexOf(board).coerceAtLeast(0),
-                        onSelect = { onBoard(SegmentBoards[it]) },
+                        labels = labels,
+                        selected = selected,
+                        onSelect = onBoard,
                         modifier = Modifier.widthIn(max = ReadableContentWidth).padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp),
                     )
                 }
@@ -205,6 +192,7 @@ internal fun PostRow(post: ForumPost, showBoard: Boolean, separated: Boolean, mo
                 modifier = Modifier.weight(1f),
             )
             StateBadge(post, Modifier.padding(start = 10.dp, top = 2.dp))
+            PhotoStrip(post, true)
         }
         Spacer(Modifier.height(9.dp))
         Row(
