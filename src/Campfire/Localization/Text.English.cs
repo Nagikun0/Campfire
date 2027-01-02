@@ -1950,6 +1950,8 @@ namespace Campfire.Localization
             "PatchState.NotFound", "Not found",
 
             // Patches
+            "Patch.DownloadPolicy.Title", "Game downloads and modpacks",
+            "Patch.DownloadPolicy.Description", "Restore the version list, game downloads and modpack installs from files and online sources",
             "Patch.DownloadEntry.Title", "Download page entry",
             "Patch.DownloadEntry.Description", "Restores the hidden Install entry on the Download page, which no longer redirects to the Mod tab",
             "Patch.VersionList.Title", "Minecraft version list",

@@ -123,7 +123,7 @@ namespace Campfire.Pages
         {
             PatchRow.Show(ListPatches, _report != null && _report.Patches.Count > 0
                 ? _report.Patches.Select(p => PatchRow.From(p, _report.Status)).ToList()
-                : PatchCatalog.All.Select(PatchRow.Placeholder).ToList());
+                : PatchCatalog.Legacy.Select(PatchRow.Placeholder).ToList());
         }
 
         // ======================== Fix / restore ========================

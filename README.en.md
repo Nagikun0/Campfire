@@ -165,6 +165,7 @@ The complete guide is available in the [documentation](https://mccampfire.top/en
 
 | Launcher | Result |
 | --- | --- |
+| [Official PCL 2.100.0.0](https://github.com/Meloong-Git/PCL/releases/tag/2.100.0.0) | ✅ Repairable |
 | Official PCL 2.99.0.0 | ✅ Repairable |
 | Official PCL before 2.99 | Downloads work; no repair needed |
 | [PCL Community Edition](https://github.com/PCL-Community/PCL-CE) 2.15.1 and later | ✅ Region lock can be lifted |
@@ -195,7 +196,7 @@ Confirm that the invite code is correct and that the room is still open. When bo
 Campfire attaches a small Java agent to the host's game process, supporting vanilla 1.7.2 and later as well as loaders that keep the official names. When the game runs on a JRE without `jdk.attach`, or a loader such as Fabric or Quilt remaps its classes, Campfire falls back to the LAN entry and the connection is unaffected. The cause is recorded in `%LocalAppData%\Campfire\agent.log`.
 
 **Is the launcher repair safe?**
-Campfire changes only download-related methods: four in the official build and one region check in the Community Edition, with no network behavior added. The repaired launcher is built in memory, reloaded and verified item by item before anything is written; should any step fail, the original remains untouched.
+For PCL 2.100.0.0, Campfire changes only the download check and the auto-update entry point. For the Community Edition it changes only the region check. Neither repair adds network behavior. The repaired launcher is built in memory, reloaded and verified item by item before anything is written; should any step fail, the original remains untouched.
 
 **An antivirus product flags Campfire.**
 Tools that modify other programs are occasionally flagged in error. Campfire is fully open source; the code can be reviewed and built from source.
@@ -213,6 +214,7 @@ Click **Restore** in Campfire, or delete `Plain Craft Launcher 2.exe` and rename
 
 | Repair | Method changed | Description |
 | --- | --- | --- |
+| Game downloads and modpacks (2.100) | `ModDownload.get_CanDownloadMc` | Restores the version list, game downloads and modpack installation |
 | Minecraft version list | `PageDownloadInstall.LoaderInit` | Binds the Download page back to the version list loader `ModDownload.DlClientListLoader` |
 | Install modpack from file | `ModModpack.ModpackInstall()` | Restores file selection and installs in a background thread |
 | Modpack installation | `ModModpack.ModpackInstall(File, …)` | Calls the installer that matches the detected modpack format |

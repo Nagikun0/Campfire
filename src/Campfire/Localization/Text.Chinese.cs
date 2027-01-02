@@ -1961,6 +1961,8 @@ namespace Campfire.Localization
             "PatchState.NotFound", "未找到",
 
             // Patches
+            "Patch.DownloadPolicy.Title", "游戏下载与整合包安装",
+            "Patch.DownloadPolicy.Description", "恢复 Minecraft 版本列表、游戏下载和本地及在线整合包安装",
             "Patch.DownloadEntry.Title", "下载页入口",
             "Patch.DownloadEntry.Description", "恢复“下载”页左侧被隐藏的“安装游戏”入口，不再自动跳转到资源页",
             "Patch.VersionList.Title", "Minecraft 版本列表",

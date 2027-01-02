@@ -50,7 +50,7 @@ namespace Campfire.Launcher
                 if (!report.CanFix)
                     throw new LauncherException(report.MessageKey, report.MessageArgs);
 
-                foreach (var patch in PatchCatalog.All.Where(p => p.GetState(module) == PatchState.Pending))
+                foreach (var patch in PatchCatalog.For(module).Where(p => p.GetState(module) == PatchState.Pending))
                 {
                     try
                     {

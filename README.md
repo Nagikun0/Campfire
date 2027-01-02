@@ -165,6 +165,7 @@ Campfire 的更新、公告、联机大厅、在线地图、账号、好友与�
 
 | 启动器 | 结果 |
 | --- | --- |
+| [PCL 正式版 2.100.0.0](https://github.com/Meloong-Git/PCL/releases/tag/2.100.0.0) | ✅ 可修复 |
 | PCL 正式版 2.99.0.0 | ✅ 可修复 |
 | PCL 正式版 2.99 之前的版本 | 下载功能正常，无需修复 |
 | [PCL 社区版](https://github.com/PCL-Community/PCL-CE) 2.15.1 及以上 | ✅ 可解除地区限制 |
@@ -195,7 +196,7 @@ Campfire 依据方法名称与代码特征定位修改位置，不依赖固定�
 Campfire 会将一个小型 Java Agent 附加到房主的游戏进程，支持 1.7.2 及以上的原版，以及沿用官方名称的加载器。若游戏所用的 JRE 不提供 `jdk.attach`，或类名经 Fabric、Quilt 等加载器重映射，Campfire 将退回仅在局域网条目中显示信息，游戏连接不受影响。原因记录于 `%LocalAppData%\Campfire\agent.log`。
 
 **启动器修复是否安全？**
-Campfire 仅修改启动器中与下载相关的方法：正式版 4 处，社区版 1 处地区判定方法，且不添加任何联网行为。修复结果先在内存中生成，重新加载并逐项校验后方才写入磁盘；任一步骤失败，原文件均保持不变。
+PCL 2.100.0.0 的修复只改动游戏下载判断和自动更新入口，社区版只改动地区判断。修复不会增加联网行为。修复结果先在内存中生成，重新加载并逐项校验后方才写入磁盘；任一步骤失败，原文件均保持不变。
 
 **杀毒软件报告风险。**
 修改其他程序文件的工具偶有误报。Campfire 完全开源，可自行审阅源代码并从源码构建。
@@ -213,6 +214,7 @@ Campfire 仅修改启动器中与下载相关的方法：正式版 4 处，社�
 
 | 修复项 | 修改的方法 | 说明 |
 | --- | --- | --- |
+| 游戏下载与整合包安装（2.100） | `ModDownload.get_CanDownloadMc` | 恢复版本列表、游戏下载和整合包安装 |
 | Minecraft 版本列表 | `PageDownloadInstall.LoaderInit` | 下载页重新绑定版本列表加载器 `ModDownload.DlClientListLoader` |
 | 手动安装整合包 | `ModModpack.ModpackInstall()` | 恢复文件选择，并在后台线程安装 |
 | 整合包安装 | `ModModpack.ModpackInstall(File, …)` | 按识别出的整合包格式调用对应的安装方法 |

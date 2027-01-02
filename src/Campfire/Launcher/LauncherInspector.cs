@@ -48,17 +48,24 @@ namespace Campfire.Launcher
                 return NotLauncher(path, "Inspect.NotOfficial");
 
             string version = module.Assembly.Version.ToString();
-            var patches = PatchCatalog.All
+            var catalog = PatchCatalog.For(module);
+            var patches = catalog
                 .Select(p => new PatchReport(p, p.GetState(module)))
                 .Where(p => !(p.IsHiddenWhenNotFound && p.State == PatchState.NotFound))
                 .ToList();
             var required = patches.Where(p => p.IsRequired).ToList();
             bool hasMarker = module.Resources.Any(r => r.Name == LauncherSignature.PatchMarkerResource);
 
-            // A missing patch point only counts when something is disabled.
+            // Old versions can lack all legacy patch points. A shared policy must be
+            // recognised before reporting success or offering to modify the launcher.
             LauncherStatus status;
             string messageKey;
-            if (required.All(p => p.State != PatchState.Pending))
+            if (catalog == PatchCatalog.SharedPolicy && patches.Any(p => p.State == PatchState.NotFound))
+            {
+                status = LauncherStatus.Unsupported;
+                messageKey = "Inspect.Unsupported";
+            }
+            else if (required.All(p => p.State != PatchState.Pending))
             {
                 status = hasMarker ? LauncherStatus.Patched : LauncherStatus.NotBlocked;
                 messageKey = hasMarker ? "Inspect.Patched" : "Inspect.NotBlocked";
